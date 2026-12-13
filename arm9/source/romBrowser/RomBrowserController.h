@@ -120,6 +120,8 @@ public:
     void ToggleHiddenOfSelected() override;
 
     void Update() override;
+    /// @brief Starts a game data save that was waiting for the one before it.
+    void SavePendingGameData();
 
     void NotifyBigStepJump() override { _bigStepJumpPending = true; }
     bool ConsumeBigStepJump() override
