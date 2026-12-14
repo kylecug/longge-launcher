@@ -17,6 +17,16 @@
   on the GBA slot page. Start it from any launcher (DSpico or a DLDI flashcart) to try the GBA
   slot without replacing `_picoboot.nds`. It keeps its settings in `/_pico/longge/settings.json`,
   away from the launcher's, and its Back button powers the console off.
+- Longge DS 0.11: firmware tools in the GBA slot page's Tools menu. "Check the firmware" reads
+  the flash's CFI data, the firmware headers at 0 and 0x20000 and the main firmware's checksum
+  (read only). "Copy the flash to the DS card" saves the first 2 MiB to
+  `/_pico/longge/flash/` (the newest 3 are kept, every copy is read back). "Update the firmware"
+  takes a Longge SC `.fw` from `/_pico/longge/` or the GBA card's SD root, checks the file (magic,
+  SuperChis build, whole-file and main checksums, rescue loader), needs the rescue loader already
+  in the cart and a flash with 128 KiB-aligned sectors, asks twice, copies the flash first, then
+  erases and writes only the main firmware at 0x20000 (its header last) and reads it all back.
+  The first 128 KiB (the rescue loader) are never written. Message boxes now wrap long text.
+  Compile-only: not run on hardware yet.
 - Longge DS 0.10: the NDS works on the Supercard's SD card itself (a port of SuperFW's SD driver
   in `arm9/source/gbaSlot/scsd`, GPLv3, see `licenses/SuperFW-GPLv3.txt`; every write is read
   back and compared). New on the GBA page:

@@ -10,6 +10,8 @@
 ///        the screen, the DS Lite brightness and the border, and switches the
 ///        console to GBA mode. A Longge SC cart first gets the handoff block
 ///        (clock, name, settings) in its SDRAM.
+class GbaBrowser;
+
 class alignas(32) GbaSlotProcess : public IProcess
 {
 public:
@@ -102,6 +104,11 @@ private:
     void OpenTools();
     void OpenFiles();
     void ShowGbaError();
+    bool FlashReady(GbaBrowser& browser);
+    void CheckFirmware(GbaBrowser& browser);
+    void BackupFlash(GbaBrowser& browser);
+    void UpdateFirmware(GbaBrowser& browser);
+    int FindFirmwareFiles(char (*paths)[GBA_PATH_MAX], int max);
     void StartUsb();
     void DrawUsb();
     void UsbLoop();

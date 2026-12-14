@@ -24,6 +24,7 @@
 #include "GbaSlotProcess.h"
 #include "GbaBrowser.h"
 #include "GbaSaves.h"
+#include "GbaFirmware.h"
 #include "scsd/scsd.h"
 #include "sharedMemory.h"
 
@@ -50,7 +51,7 @@ extern u8 gDldiStub[];
 #endif
 
 /// @brief This app's own version, on the border and in the handoff.
-#define LONGGE_DS_VERSION   "0.10"
+#define LONGGE_DS_VERSION   "0.11"
 #define CUSTOM_BORDER_PATH  "/_pico/longge/gbaborder.bmp"
 
 #define ROW_X       8
@@ -1135,8 +1136,8 @@ void GbaSlotProcess::OpenFiles()
 void GbaSlotProcess::OpenTools()
 {
     GbaBrowser browser(_font, _titleFont, _accent, _zh, false);
-    const char* options[6];
-    int ids[6];
+    const char* options[8];
+    int ids[8];
     int count = 0;
     ids[count] = 0;
     options[count++] = T("Files (DS card and GBA card)", "文件管理（DS 卡和 GBA 卡）");
@@ -1145,6 +1146,12 @@ void GbaSlotProcess::OpenTools()
         ids[count] = 1;
         options[count++] = T("USB: the DS card as a USB drive", "USB：DS 卡当 U 盘");
     }
+    ids[count] = 2;
+    options[count++] = T("Check the firmware (read only)", "检查固件（只读）");
+    ids[count] = 3;
+    options[count++] = T("Copy the flash to the DS card", "备份闪存到 DS 卡");
+    ids[count] = 4;
+    options[count++] = T("Update the firmware", "升级固件");
     ids[count] = 9;
     options[count++] = T("Back", "返回");
     int choice = browser.Choose(T("Tools", "工具"), options, count);
@@ -1159,7 +1166,276 @@ void GbaSlotProcess::OpenTools()
             UnmountGba();
             StartUsb();
             break;
+        case 2:
+            CheckFirmware(browser);
+            break;
+        case 3:
+            BackupFlash(browser);
+            break;
+        case 4:
+            UpdateFirmware(browser);
+            break;
     }
+    DrawTop();
+    DrawBottom();
+}
+
+static void formatVersion(char* dst, int size, const GbaFwHeader& h, bool zh)
+{
+    if (!h.superFw)
+        mini_snprintf(dst, size, "%s", zh ? "没有 SuperFW" : "no SuperFW");
+    else if (h.longgeVersion)
+        mini_snprintf(dst, size, "Longge SC v0.%02u", h.longgeVersion);
+    else
+        mini_snprintf(dst, size, "SuperFW %s", h.variant);
+}
+
+bool GbaSlotProcess::FlashReady(GbaBrowser& browser)
+{
+    _cart = GbaCart::Detect();
+    if (_dsiMode || !_cart.present)
+    {
+        browser.Alert(T("No GBA card", "没有 GBA 卡"),
+            T("Put the Supercard in the GBA slot", "GBA 槽要插 Supercard"));
+        return false;
+    }
+    UnmountGba(); // the flash and the SD card share the bus
+    return true;
+}
+
+void GbaSlotProcess::CheckFirmware(GbaBrowser& browser)
+{
+    if (!FlashReady(browser))
+        return;
+    browser.Busy(T("Reading the flash", "正在读闪存"), nullptr);
+    GbaFlashInfo flash = gbaFlash_identify();
+    browser.SetOperation(T("Checking the firmware", "正在校验固件"), false);
+    GbaFwFlashCheck check = gbaFw_checkFlash(&browser);
+
+    char line1[96], line2[160], version[48];
+    if (flash.ok)
+        mini_snprintf(line1, sizeof(line1), T("Flash %08lx, %lu MiB, %lu KiB sectors", "闪存 %08lx，%lu MiB，扇区 %lu KiB"),
+            flash.deviceId, flash.size >> 20, flash.blockSize >> 10);
+    else
+        mini_snprintf(line1, sizeof(line1), "%s", T("The flash doesn't answer (no CFI)", "闪存没有应答（读不到 CFI）"));
+    formatVersion(version, sizeof(version), check.main, _zh);
+    const char* sum = !check.mainChecked ? T("not checked", "没校验")
+        : check.mainOk ? T("checksum OK", "校验通过") : T("CHECKSUM BAD", "校验失败！");
+    if (check.boot.rescueVersion)
+        mini_snprintf(line2, sizeof(line2), T("%s, %s; rescue loader %u", "%s，%s；救砖程序 %u"),
+            version, sum, check.boot.rescueVersion);
+    else
+        mini_snprintf(line2, sizeof(line2), T("%s, %s; no rescue loader", "%s，%s；没有救砖程序"), version, sum);
+    char detail[260];
+    mini_snprintf(detail, sizeof(detail), "%s\n%s", line1, line2);
+    browser.Alert(T("Firmware in the GBA card", "GBA 卡里的固件"), detail);
+}
+
+void GbaSlotProcess::BackupFlash(GbaBrowser& browser)
+{
+    if (!FlashReady(browser))
+        return;
+    char path[GBA_PATH_MAX];
+    browser.SetOperation(T("Copying the flash", "正在备份闪存"), true);
+    GbaFileResult result = gbaFlash_backup(GBA_FW_MAX_SIZE, path, sizeof(path), &browser);
+    if (result == GbaFileResult::Ok)
+        browser.Alert(T("Flash copied", "闪存已备份"), path);
+    else if (result != GbaFileResult::Cancelled)
+        browser.Alert(T("Copy failed", "备份失败"), browser.ResultText(result));
+}
+
+int GbaSlotProcess::FindFirmwareFiles(char (*paths)[GBA_PATH_MAX], int max)
+{
+    static FILINFO info;
+    static const char* const kDirs[2] = { GBA_FW_DS_DIR, "gba:/" };
+    int count = 0;
+    bool gba = MountGba();
+    for (int d = 0; d < 2 && count < max; d++)
+    {
+        if (d == 1 && !gba)
+            break;
+        DIR dir;
+        if (f_opendir(&dir, kDirs[d]) != FR_OK)
+            continue;
+        while (count < max && f_readdir(&dir, &info) == FR_OK && info.fname[0])
+        {
+            if (info.fattrib & AM_DIR)
+                continue;
+            int len = strlen(info.fname);
+            if (len < 4 || strcasecmp(info.fname + len - 3, ".fw") != 0)
+                continue;
+            if (info.fsize < 512 || info.fsize > GBA_FW_MAX_SIZE)
+                continue;
+            const char* sep = kDirs[d][strlen(kDirs[d]) - 1] == '/' ? "" : "/";
+            mini_snprintf(paths[count++], GBA_PATH_MAX, "%s%s%s", kDirs[d], sep, info.fname);
+        }
+        f_closedir(&dir);
+    }
+    return count;
+}
+
+// Loads a .fw and checks it: NULL with the reason in error when it won't do.
+static u8* loadFirmware(const char* path, u32& size, const char*& error, bool zh)
+{
+    #define TT(en, zhs) (zh ? zhs : en)
+    FIL fil;
+    if (f_open(&fil, path, FA_READ) != FR_OK)
+    {
+        error = TT("Can't open the file", "打不开文件");
+        return nullptr;
+    }
+    size = f_size(&fil);
+    u8* image = size >= 512 && size <= GBA_FW_MAX_SIZE ? (u8*)malloc(size) : nullptr;
+    if (!image)
+    {
+        f_close(&fil);
+        error = TT("Too big, or not enough memory", "文件太大或者内存不够");
+        return nullptr;
+    }
+    UINT got = 0;
+    bool ok = f_read(&fil, image, size, &got) == FR_OK && got == size;
+    f_close(&fil);
+    if (!ok)
+    {
+        free(image);
+        error = TT("Can't read the file", "读文件出错");
+        return nullptr;
+    }
+    GbaFwHeader boot = gbaFw_parseHeader(image);
+    error = nullptr;
+    if (!boot.superFw || boot.size != size)
+        error = TT("Not a SuperFW firmware", "不是 SuperFW 固件");
+    else if (strcmp(boot.variant, "Chis") != 0)
+        error = TT("Not for the SuperChis", "不是 SuperChis 版的固件");
+    else if (!gbaFw_checksumOk(image, size))
+        error = TT("The file is damaged (checksum)", "文件损坏（校验不对）");
+    else if (!boot.rescueVersion || size <= GBA_FW_RESCUE_OFFSET + 512)
+        error = TT("No rescue loader in it (needs Longge SC v0.59 or later)", "没有救砖程序（要 Longge SC v0.59 以后的版本）");
+    else
+    {
+        GbaFwHeader main = gbaFw_parseHeader(image + GBA_FW_RESCUE_OFFSET);
+        if (!main.superFw || !main.longgeVersion || main.size < 512
+            || GBA_FW_RESCUE_OFFSET + main.size > size
+            || !gbaFw_checksumOk(image + GBA_FW_RESCUE_OFFSET, main.size))
+            error = TT("Its main firmware is damaged", "里面的主固件损坏");
+    }
+    if (error)
+    {
+        free(image);
+        return nullptr;
+    }
+    return image;
+    #undef TT
+}
+
+void GbaSlotProcess::UpdateFirmware(GbaBrowser& browser)
+{
+    if (_dsiMode)
+        return;
+    static char paths[7][GBA_PATH_MAX];
+    int count = FindFirmwareFiles(paths, 7);
+    if (!count)
+    {
+        UnmountGba();
+        browser.Alert(T("No .fw file", "没找到 .fw 文件"),
+            T("Put it in /_pico/longge on the DS card, or in the GBA card's SD root",
+              "放到 DS 卡的 /_pico/longge 里，或者 GBA 卡 SD 卡的根目录"));
+        return;
+    }
+    const char* options[8];
+    static char labels[7][80];
+    for (int i = 0; i < count; i++)
+    {
+        mini_snprintf(labels[i], sizeof(labels[i]), "%s %s",
+            strncmp(paths[i], "gba:", 4) == 0 ? T("GBA:", "GBA 卡：") : T("DS:", "DS 卡："), gbaPath_name(paths[i]));
+        options[i] = labels[i];
+    }
+    options[count] = T("Back", "返回");
+    int choice = browser.Choose(T("Which firmware?", "用哪个固件？"), options, count + 1);
+    if (choice < 0 || choice >= count)
+    {
+        UnmountGba();
+        return;
+    }
+
+    browser.Busy(T("Reading the file", "正在读文件"), gbaPath_name(paths[choice]));
+    u32 size = 0;
+    const char* error = nullptr;
+    u8* image = loadFirmware(paths[choice], size, error, _zh);
+    UnmountGba();
+    if (!image)
+    {
+        browser.Alert(T("Can't use this file", "这个文件不能用"), error);
+        return;
+    }
+    GbaFwHeader newMain = gbaFw_parseHeader(image + GBA_FW_RESCUE_OFFSET);
+
+    // the card: a rescue loader that stays, and sectors that fit
+    if (!FlashReady(browser))
+    {
+        free(image);
+        return;
+    }
+    browser.Busy(T("Reading the flash", "正在读闪存"), nullptr);
+    GbaFlashInfo flash = gbaFlash_identify();
+    browser.SetOperation(T("Checking the firmware", "正在校验固件"), false);
+    GbaFwFlashCheck check = gbaFw_checkFlash(&browser);
+    const char* refuse = nullptr;
+    if (!flash.ok || flash.regions != 1 || !flash.blockSize || (GBA_FW_RESCUE_OFFSET % flash.blockSize) != 0
+        || flash.size < GBA_FW_RESCUE_OFFSET + newMain.size)
+        refuse = T("This flash isn't one I know how to write", "这块闪存的规格我没把握写");
+    else if (!check.boot.superFw || !check.boot.rescueVersion)
+        refuse = T("No rescue loader in the card: update it once from the card itself (v0.59 or later)",
+                   "卡里还没有救砖程序：先在卡上自己升级一次（v0.59 以后）");
+    if (refuse)
+    {
+        free(image);
+        browser.Alert(T("Not updating", "不升级"), refuse);
+        return;
+    }
+
+    char now[48], next[48], question[160], detail[160];
+    formatVersion(now, sizeof(now), check.main, _zh);
+    formatVersion(next, sizeof(next), newMain, _zh);
+    mini_snprintf(question, sizeof(question), T("Update %s to %s?", "把 %s 升级成 %s？"), now, next);
+    mini_snprintf(detail, sizeof(detail), T("Rescue loader %u stays; flash copied first", "救砖程序 %u 不动，先备份闪存"),
+        check.boot.rescueVersion);
+    if (!browser.Confirm(question, detail, T("Update", "升级"), T("Cancel", "取消"))
+        || !browser.Confirm(T("Sure? Keep the power on", "真的升级？中途别断电"),
+            gbaPath_name(paths[choice]), T("Yes, update", "确定升级"), T("Cancel", "取消")))
+    {
+        free(image);
+        return;
+    }
+
+    char backup[GBA_PATH_MAX];
+    browser.SetOperation(T("Copying the flash", "正在备份闪存"), false);
+    GbaFileResult copied = gbaFlash_backup(GBA_FW_MAX_SIZE, backup, sizeof(backup), &browser);
+    if (copied != GbaFileResult::Ok)
+    {
+        free(image);
+        browser.Alert(T("Flash copy failed, not updating", "闪存备份失败，不升级"), browser.ResultText(copied));
+        return;
+    }
+
+    static const char* steps[2][3] = {
+        { "Erasing", "Writing", "Checking" },
+        { "擦除", "写入", "校验" } };
+    browser.SetOperation(T("Updating the firmware", "正在升级固件"), false);
+    GbaFwUpdateResult result = gbaFw_writeMain(image, newMain.size, flash, &browser, steps[_zh ? 1 : 0]);
+    free(image);
+    if (result == GbaFwUpdateResult::Ok)
+    {
+        _cart = GbaCart::Detect();
+        browser.Alert(T("Firmware updated", "固件升级好了"), next);
+        return;
+    }
+    const char* what = result == GbaFwUpdateResult::EraseError ? T("Erase failed", "擦除失败")
+        : result == GbaFwUpdateResult::WriteError ? T("Write failed", "写入失败") : T("Check failed", "校验不对");
+    mini_snprintf(detail, sizeof(detail),
+        T("%s. The rescue loader is untouched: hold L while turning the GBA card on, with longge-rescue.fw in its SD root.",
+          "%s。救砖程序没动：把 longge-rescue.fw 放到 GBA 卡 SD 根目录，按住 L 开机。"), what);
+    browser.Alert(T("Update failed", "升级失败"), detail);
 }
 
 void GbaSlotProcess::Launch()

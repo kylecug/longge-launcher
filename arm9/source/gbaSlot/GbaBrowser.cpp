@@ -428,14 +428,54 @@ bool GbaBrowser::Confirm(const char* question, const char* detail, const char* y
     }
 }
 
+// Splits text into lines of at most width pixels (at '\n' and between UTF-8 characters)
+static int wrapLines(const nft2_header_t* font, const char* text, char (*lines)[128], int maxLines, int width)
+{
+    int count = 0;
+    while (*text && count < maxLines)
+    {
+        int len = 0;
+        int fit = 0;
+        while (text[len] && text[len] != '\n' && len < 126)
+        {
+            int next = len + 1;
+            while ((text[next] & 0xC0) == 0x80)
+                next++;
+            memcpy(lines[count], text, next);
+            lines[count][next] = 0;
+            if (gbaText_measure(font, lines[count]) > width)
+                break;
+            len = next;
+            fit = next;
+        }
+        if (!fit && text[0] && text[0] != '\n')
+        {
+            // one character wider than the line: take it anyway
+            fit = 1;
+            while ((text[fit] & 0xC0) == 0x80)
+                fit++;
+        }
+        memcpy(lines[count], text, fit);
+        lines[count][fit] = 0;
+        count++;
+        text += fit;
+        if (*text == '\n')
+            text++;
+    }
+    return count;
+}
+
 void GbaBrowser::Alert(const char* title, const char* detail)
 {
     vu16* fb = BOTTOM_FB;
-    int y = 56, h = 80;
+    static char lines[6][128];
+    int count = detail ? wrapLines(_font, detail, lines, 6, 220) : 0;
+    int h = 80 + (count > 1 ? (count - 1) * 15 : 0);
+    int y = (192 - h) / 2;
     drawDialogFrame(fb, y, h, _accent);
     gbaText_draw(fb, 192, 128, y + 10, 228, title, kText, _font, GbaTextAlign::Center);
-    if (detail)
-        gbaText_drawTail(fb, 18, y + 30, 220, detail, kDim, _font);
+    for (int i = 0; i < count; i++)
+        gbaText_draw(fb, 192, 18, y + 30 + i * 15, 220, lines[i], kDim, _font);
     gbaFill(fb, 78, y + h - 28, 100, 20, gbaMix(kPanel, _accent, 140));
     gbaText_draw(fb, 192, 128, y + h - 25, 100, T("OK", "确定"), kText, _font, GbaTextAlign::Center);
     while (true)
@@ -619,7 +659,7 @@ bool GbaBrowser::Progress(const char* name, u32 done, u32 total, int item, int i
     // stop on B (checked every time, drawn a few times a second)
     PadInputSource pad;
     u16 keys = (u16)pad.Sample();
-    bool cancel = (keys & (u16)InputKey::B) && !(_prevKeys & (u16)InputKey::B);
+    bool cancel = _cancellable && (keys & (u16)InputKey::B) && !(_prevKeys & (u16)InputKey::B);
     _prevKeys = keys;
     if (cancel)
     {
@@ -653,7 +693,8 @@ bool GbaBrowser::Progress(const char* name, u32 done, u32 total, int item, int i
         gbaFill(fb, 18, 114, 220, 12, kPanel);
         gbaText_draw(fb, 192, 20, 114, 120, line, kFaded, _font);
     }
-    gbaText_draw(fb, 192, 236, 114, 110, T("B: stop", "B 停止"), kFaded, _font, GbaTextAlign::Right);
+    if (_cancellable)
+        gbaText_draw(fb, 192, 236, 114, 110, T("B: stop", "B 停止"), kFaded, _font, GbaTextAlign::Right);
     return true;
 }
 
@@ -992,6 +1033,7 @@ void GbaBrowser::CopyMarked()
         return;
 
     _operation = T("Copying", "正在复制");
+    _cancellable = true;
     _conflictAll = 0;
     _lastProgressFrame = -100;
     DrawManage();
@@ -1034,6 +1076,7 @@ void GbaBrowser::DeleteMarked()
         return;
 
     _operation = T("Deleting", "正在删除");
+    _cancellable = true;
     _lastProgressFrame = -100;
     DrawManage();
     GbaFileResult result = GbaFileResult::Ok;

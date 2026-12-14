@@ -54,7 +54,7 @@ static int bcdValue(u8 value)
     return (value >> 4) * 10 + (value & 0xF);
 }
 
-static void timeStamp(char* dst, int size)
+void gbaSaves_timeStamp(char* dst, int size)
 {
     rtc_datetime_t dt;
     rtc_readDateTime(&dt);
@@ -75,7 +75,7 @@ static void backupDir(char* dst, int size, const char* anyPath)
 }
 
 /// @brief Deletes the oldest backups beyond KEEP_BACKUPS (names start with the date).
-static void prune(const char* dir)
+void gbaSaves_prune(const char* dir, int keep)
 {
     GbaDirList* list = new GbaDirList();
     if (list->Load(dir, nullptr, false))
@@ -85,7 +85,7 @@ static void prune(const char* dir)
             files += !list->At(i).dir;
         // sorted by name, oldest first
         char path[GBA_PATH_MAX];
-        for (int i = 0; i < list->Count() && files > KEEP_BACKUPS; i++)
+        for (int i = 0; i < list->Count() && files > keep; i++)
         {
             if (list->At(i).dir)
                 continue;
@@ -136,7 +136,7 @@ GbaSaveBackupResult gbaSaves_backup(const char* gamePath)
 {
     GbaSaveBackupResult result;
     char stamp[32];
-    timeStamp(stamp, sizeof(stamp));
+    gbaSaves_timeStamp(stamp, sizeof(stamp));
     char save[GBA_PATH_MAX], dir[GBA_PATH_MAX], target[GBA_PATH_MAX], name[64];
 
     // the game's save as it is on the SD card
@@ -151,7 +151,7 @@ GbaSaveBackupResult gbaSaves_backup(const char* gamePath)
             result.files++;
         else
             result.error = true;
-        prune(dir);
+        gbaSaves_prune(dir, KEEP_BACKUPS);
     }
 
     // a game still in the SRAM: the firmware writes it to the SD card at its
@@ -179,7 +179,7 @@ GbaSaveBackupResult gbaSaves_backup(const char* gamePath)
                 result.files++;
             else
                 result.error = true;
-            prune(dir);
+            gbaSaves_prune(dir, KEEP_BACKUPS);
         }
     }
     return result;

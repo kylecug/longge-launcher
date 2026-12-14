@@ -22,3 +22,9 @@ GbaSaveBackupResult gbaSaves_backup(const char* gamePath);
 void gbaSaves_savePath(const char* gamePath, char* savePath, int size);
 
 #define GBA_SAVE_BACKUP_DIR "fat:/_pico/longge/saves"
+
+/// @brief "YYYY-MM-DD HHMMSS" from the NDS clock (sorts by time).
+void gbaSaves_timeStamp(char* dst, int size);
+
+/// @brief Deletes the oldest files of a folder (by name) until keep are left.
+void gbaSaves_prune(const char* dir, int keep);

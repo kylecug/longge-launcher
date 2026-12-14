@@ -39,6 +39,8 @@ public:
     void Alert(const char* title, const char* detail);
     /// @brief The on-screen keyboard; false when cancelled.
     bool EditText(const char* title, char* text, int textSize);
+    /// @brief What the progress panel's first line says, and whether B can stop it.
+    void SetOperation(const char* operation, bool cancellable) { _operation = operation; _cancellable = cancellable; }
     /// @brief Draws a busy panel (without waiting).
     void Busy(const char* title, const char* detail);
 
@@ -88,6 +90,7 @@ private:
 
     // copies and deletes
     const char* _operation = "";
+    bool _cancellable = true;
     int _conflictAll = 0; // 0 ask, 1 overwrite all, 2 skip all
     int _lastProgressFrame = -100;
 
