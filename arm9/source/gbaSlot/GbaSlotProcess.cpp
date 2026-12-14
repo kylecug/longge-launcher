@@ -23,6 +23,10 @@
 #include "GbaBorder.h"
 #include "GbaSlotProcess.h"
 #include "GbaBrowser.h"
+#include "GbaPages.h"
+#include "ui/Ui.h"
+#include "ui/UiDialogs.h"
+#include "ui/UiList.h"
 #include "GbaSaves.h"
 #include "GbaFirmware.h"
 #include "scsd/scsd.h"
@@ -51,24 +55,9 @@ extern u8 gDldiStub[];
 #endif
 
 /// @brief This app's own version, on the border and in the handoff.
-#define LONGGE_DS_VERSION   "0.12"
+#define LONGGE_DS_VERSION   "0.13"
 #define CUSTOM_BORDER_PATH  "/_pico/longge/gbaborder.bmp"
 
-#define ROW_X       8
-#define ROW_W       240
-#define ROW_Y       26
-#define ROW_H       19
-#define ROW_STEP    21
-#define ROW_TEXT_Y  3
-#define BUTTON_Y    156
-#define BUTTON_H    30
-#define BACK_X      8
-// Back, Tools and Start share the row
-#define BACK3_W     64
-#define USB3_X      78
-#define USB3_W      56
-#define LAUNCH3_X   140
-#define LAUNCH3_W   108
 // the first Longge SC that opens the game picked here
 #define LONGGE_LAUNCH_VERSION 65
 
@@ -88,29 +77,9 @@ static const char* const kLanguagesEn[8] =
 static const char* const kLanguagesZh[8] =
     { "日语", "英语", "法语", "德语", "意大利语", "西班牙语", "中文", "韩语" };
 
-#ifdef LONGGE_APP
-// the stand-alone app has no launcher behind it, so Back powers off
-#define BACK_LABEL  T("Power off", "关机")
-#define HINT_LABEL  T("A: choose  B: power off  START: launch", "A 选择  B 关机  START 启动")
-#else
-#define BACK_LABEL  T("Back", "返回")
-#define HINT_LABEL  T("A: choose  B: back  START: launch", "A 选择  B 返回  START 启动")
-#endif
-
 // Every Chinese text of this page: Chinese only when all of it has glyphs (the
 // built-in fonts are Japanese; simplified characters need /_pico/fonts/cjk.nft2)
-static const char kAllChinese[] =
-    "GBA 卡带设置画面上屏下屏亮度只能开关边框上的信息开关返回启动没插卡普通卡带"
-    "会收到时钟和名字时间名字电量正常低记得充电生日月日主机初代现在语言启动器"
-    "开始玩快乐！，：周一二三四五六日这台是模式下不能切到没检测到请插好再试"
-    "读不回来照样启动不过固件收不到信息改设置直接左右上下选择"
-    "写进内存按（）关机槽游戏菜单存档备份工具文件管理选择要新固件才会直接打开卡读不了错误"
-    "已经到用户界面检查升级闪存作为第二个盘";
-
-// The USB screen's texts, checked on their own (only shown on a DSpico)
-static const char kUsbChinese[] =
-    "模式电脑连上等插线把的卡当盘用调试通道已打开收到条命令拔前先在里弹出按关机"
-    "要退出只能这会和都断开没有正，：中断有无事件复位请求不回应命令固件可能太老读最后次自检末尾常对";
+#include "ui/UiChinese.inc"
 
 static u32 daysSince1970(int year, int month, int day)
 {
@@ -192,8 +161,8 @@ void GbaSlotProcess::Run()
     DefaultFontRepository fontRepository;
     _font = fontRepository.GetFont(FontType::Medium10);
     _titleFont = fontRepository.GetFont(FontType::Medium11);
-    _zh = gbaText_canRender(_font, kAllChinese);
-    _zhUsb = _zh && gbaText_canRender(_font, kUsbChinese);
+    _smallFont = fontRepository.GetFont(FontType::Medium7_5);
+    _zh = gbaText_canRender(_font, kUiChinese) && gbaText_canRender(_titleFont, kUiChinese);
     _hasUsb = isDsPico();
 
     _dsiMode = Environment::IsDsiMode();
@@ -208,9 +177,11 @@ void GbaSlotProcess::Run()
         _level = appSettings.backlightLevel;
     else
         _level = PersonalData->defaultBrightness;
+    _level &= 3;
     _border = appSettings.gbaBorder;
     _borderInfo = appSettings.gbaBorderInfo;
     _saveBackup = appSettings.gbaSaveBackup;
+    _sounds = appSettings.gbaSounds;
     copyUtf8(_game, sizeof(_game), appSettings.gbaGame.GetString());
     if (strncmp(_game, "gba:/", 5))
         _game[0] = 0;
@@ -233,8 +204,9 @@ void GbaSlotProcess::Run()
         _cart = GbaCart::Detect();
 
     InitVideo();
-    DrawTop();
-    DrawBottom();
+    ui::Init(_font, _titleFont, _smallFont, _accent, _zh);
+    ui::SetBatterySource(gbaIpc_getBatteryLow);
+    ui::SetSounds(_sounds);
     MainLoop();
 }
 
@@ -249,8 +221,8 @@ void GbaSlotProcess::InitVideo()
     // drawn there, for consoles without a top screen
     REG_POWCNT &= ~POWCNT_DISP_MAIN_TOP_SUB_BOTTOM;
 
-    REG_MASTER_BRIGHT_A = 0x4010;
-    REG_MASTER_BRIGHT_B = 0x4010;
+    REG_MASTER_BRIGHT_A = 0x8010; // from black
+    REG_MASTER_BRIGHT_B = 0x8010;
 
     mem_setVramAMapping(MEM_VRAM_AB_MAIN_BG_00000);
     mem_setVramBMapping(MEM_VRAM_AB_MAIN_BG_20000);
@@ -275,292 +247,6 @@ void GbaSlotProcess::InitVideo()
     *(vu32*)0x04001038 = 0; *(vu32*)0x0400103C = 0;
 }
 
-void GbaSlotProcess::MainLoop()
-{
-    int fade = 16;
-    SyncInput();
-    while (true)
-    {
-        VBlank::Wait();
-        _frame++;
-        if (_exit)
-        {
-            fade++;
-            REG_MASTER_BRIGHT_A = 0x4000 | fade;
-            REG_MASTER_BRIGHT_B = 0x4000 | fade;
-            if (fade >= 16)
-                break;
-            continue;
-        }
-        if (fade > 0)
-        {
-            fade -= 2;
-            if (fade < 0)
-                fade = 0;
-            REG_MASTER_BRIGHT_A = fade ? (0x4000 | fade) : 0;
-            REG_MASTER_BRIGHT_B = fade ? (0x4000 | fade) : 0;
-        }
-
-        HandleInput();
-        if ((_frame & 15) == 0)
-            DrawTopClock();
-        if (_messageFrames > 0 && --_messageFrames == 0)
-            DrawBottom();
-    }
-}
-
-void GbaSlotProcess::HandleInput()
-{
-    PadInputSource pad;
-    TouchInputSource touch;
-    u16 keys = (u16)pad.Sample();
-    u16 pressed = keys & ~_prevKeys;
-    _prevKeys = keys;
-
-    Point touchPoint(0, 0);
-    bool touching = touch.Sample(touchPoint);
-    bool penDown = PenDown(touching);
-
-    auto has = [pressed] (InputKey key) { return (pressed & (u16)key) != 0; };
-
-    if (has(InputKey::B))
-    {
-        Activate(ITEM_BACK);
-        return;
-    }
-    if (has(InputKey::Start))
-    {
-        Activate(ITEM_LAUNCH);
-        return;
-    }
-
-    int selected = _selected;
-    const int lastRow = ITEM_SAVE_BACKUP;
-    if (has(InputKey::DpadUp))
-    {
-        if (selected >= ITEM_BACK)
-            selected = lastRow;
-        else if (selected > 0)
-            selected--;
-    }
-    else if (has(InputKey::DpadDown))
-    {
-        if (selected < lastRow)
-            selected++;
-        else if (selected == lastRow)
-            selected = ITEM_LAUNCH;
-    }
-    else if (has(InputKey::DpadLeft) || has(InputKey::DpadRight))
-    {
-        int direction = has(InputKey::DpadLeft) ? -1 : 1;
-        if (selected >= ITEM_BACK)
-        {
-            // the buttons in a row, wrapping round
-            const int buttons[3] = { ITEM_BACK, ITEM_TOOLS, ITEM_LAUNCH };
-            int index = 0;
-            for (int i = 0; i < 3; i++)
-                if (buttons[i] == selected)
-                    index = i;
-            selected = buttons[(index + direction + 3) % 3];
-        }
-        else
-            ChangeItem(selected, direction);
-    }
-    else if (has(InputKey::A))
-    {
-        Activate(selected);
-        return;
-    }
-    else if (has(InputKey::X) && selected == ITEM_GAME && _game[0])
-    {
-        ChangeItem(ITEM_GAME, -1); // X: back to the firmware's menu
-        return;
-    }
-
-    if (penDown)
-    {
-        int x = touchPoint.x, y = touchPoint.y;
-        if (y >= BUTTON_Y && y < BUTTON_Y + BUTTON_H)
-        {
-            if (x >= BACK_X && x < BACK_X + BACK3_W)
-            {
-                Activate(ITEM_BACK);
-                return;
-            }
-            if (x >= USB3_X && x < USB3_X + USB3_W)
-            {
-                _selected = ITEM_TOOLS;
-                Activate(ITEM_TOOLS);
-                return;
-            }
-            if (x >= LAUNCH3_X && x < LAUNCH3_X + LAUNCH3_W)
-            {
-                _selected = ITEM_LAUNCH;
-                Activate(ITEM_LAUNCH);
-                return;
-            }
-        }
-        for (int i = 0; i <= lastRow; i++)
-        {
-            int rowY = ROW_Y + i * ROW_STEP;
-            if (y >= rowY && y < rowY + ROW_H && x >= ROW_X && x < ROW_X + ROW_W)
-            {
-                selected = i;
-                _selected = i;
-                if (i == ITEM_GAME)
-                {
-                    // the left third goes back to the menu, the rest opens the list
-                    if (x < ROW_X + ROW_W / 3 && _game[0])
-                        ChangeItem(i, -1);
-                    else
-                        Activate(i);
-                    return;
-                }
-                // the left third steps back, the rest forward
-                ChangeItem(i, x < ROW_X + ROW_W / 3 ? -1 : 1);
-                break;
-            }
-        }
-    }
-
-    if (selected != _selected)
-    {
-        _selected = selected;
-        DrawBottom();
-    }
-}
-
-void GbaSlotProcess::ChangeItem(int item, int direction)
-{
-    switch (item)
-    {
-        case ITEM_SCREEN:
-            _bottom = !_bottom;
-            break;
-        case ITEM_BRIGHTNESS:
-            if (!_hasLevels)
-            {
-                ShowMessage(T("The original DS has no brightness levels",
-                    "初代 DS 的背光只能开关，调不了亮度"));
-                return;
-            }
-            _level = (_level + direction + 4) & 3;
-            // shown right away, so the level can be judged on the screen
-            backlight_setLevel(_level);
-            break;
-        case ITEM_BORDER:
-            _border = !_border;
-            break;
-        case ITEM_BORDER_INFO:
-            if (!_border)
-            {
-                ShowMessage(T("Turn the border on first", "先把边框打开"));
-                return;
-            }
-            _borderInfo = !_borderInfo;
-            break;
-        case ITEM_GAME:
-            if (direction < 0)
-            {
-                if (!_game[0])
-                    return;
-                _game[0] = 0; // back to the firmware's menu
-            }
-            else
-            {
-                OpenPicker();
-                return;
-            }
-            break;
-        case ITEM_SAVE_BACKUP:
-            _saveBackup = !_saveBackup;
-            break;
-        default:
-            return;
-    }
-    _changed = true;
-    DrawBottom();
-}
-
-// The touch screen can read "up" for a frame in the middle of one tap, so the pen counts as lifted only after 4 frames up.
-bool GbaSlotProcess::PenDown(bool touching)
-{
-    if (touching)
-    {
-        bool down = !_prevTouch;
-        _prevTouch = true;
-        _touchOffFrames = 0;
-        return down;
-    }
-    if (_prevTouch && ++_touchOffFrames >= 4)
-        _prevTouch = false;
-    return false;
-}
-
-// Take the keys and pen as they are now, so a key still held from a dialog is not a new press here.
-void GbaSlotProcess::SyncInput()
-{
-    PadInputSource pad;
-    TouchInputSource touch;
-    Point point(0, 0);
-    _prevKeys = (u16)pad.Sample();
-    _prevTouch = touch.Sample(point);
-    _touchOffFrames = 0;
-}
-
-void GbaSlotProcess::Activate(int item)
-{
-    ActivateItem(item);
-    SyncInput();
-}
-
-void GbaSlotProcess::ActivateItem(int item)
-{
-    if (item == ITEM_BACK)
-    {
-        SaveSettings();
-        UnmountGba();
-#ifdef LONGGE_APP
-        // a stand-alone app has no launcher to go back to
-        for (int fade = 0; fade <= 16; fade += 2)
-        {
-            VBlank::Wait();
-            REG_MASTER_BRIGHT_A = 0x8000 | fade;
-            REG_MASTER_BRIGHT_B = 0x8000 | fade;
-        }
-        gbaIpc_powerOff();
-        while (true)
-            VBlank::Wait();
-#else
-        RestoreLauncherBacklight();
-        gProcessManager.Goto<App>();
-#endif
-    }
-    else if (item == ITEM_LAUNCH)
-    {
-        Launch();
-    }
-    else if (item == ITEM_TOOLS)
-    {
-        OpenTools();
-    }
-    else if (item == ITEM_GAME)
-    {
-        OpenPicker();
-    }
-    else
-    {
-        ChangeItem(item, 1);
-    }
-}
-
-void GbaSlotProcess::ShowMessage(const char* text)
-{
-    copyUtf8(_message, sizeof(_message), text);
-    _messageFrames = 180;
-    DrawBottom();
-}
-
 void GbaSlotProcess::SaveSettings()
 {
     if (!_changed)
@@ -572,6 +258,7 @@ void GbaSlotProcess::SaveSettings()
     appSettings.gbaBorder = _border;
     appSettings.gbaBorderInfo = _borderInfo;
     appSettings.gbaSaveBackup = _saveBackup;
+    appSettings.gbaSounds = _sounds;
     appSettings.gbaGame = _game;
 #ifdef LONGGE_APP
     // its settings live in /_pico/longge, which may not exist yet
@@ -633,230 +320,596 @@ void GbaSlotProcess::FormatDate(char* dst, int size, const Clock& clock, bool wi
 }
 
 // ---------------------------------------------------------------------------
-// Drawing
+// Home: the game that starts, and four tiles
 
-static const u16 kBackground = Rgb15(3, 4, 6);
-static const u16 kPanel = Rgb15(5, 6, 9);
-static const u16 kText = Rgb15(29, 30, 31);
-static const u16 kDim = Rgb15(18, 20, 23);
-static const u16 kFaded = Rgb15(11, 12, 15);
-static const u16 kWarn = Rgb15(31, 21, 8);
-
-void GbaSlotProcess::DrawTop()
+bool GbaSlotProcess::GbaCard() const
 {
-    vu16* fb = TOP_FB;
-    gbaFill(fb, 0, 0, 256, 192, kBackground);
-    gbaFill(fb, 0, 0, 256, 26, gbaMix(kBackground, _accent, 70));
-    gbaFill(fb, 0, 26, 256, 1, _accent);
-    gbaText_draw(fb, 192, 10, 6, 160, T("GBA cart", "GBA 卡带"), kText, _titleFont);
-    const char* model = _dsiMode ? "DSi / 3DS" : (_hasLevels ? "DS Lite" : T("DS (original)", "初代 DS"));
-    gbaText_draw(fb, 192, 246, 7, 100, model, kDim, _font, GbaTextAlign::Right);
+    return !_dsiMode && _cart.present && _cart.superFw;
+}
 
-    // the cart
-    gbaFill(fb, 8, 34, 240, 52, kPanel);
-    char line[96];
+void GbaSlotProcess::CartText(char* dst, int size, bool& warn) const
+{
+    warn = false;
     if (_dsiMode)
     {
-        gbaText_draw(fb, 192, 16, 40, 224, T("No GBA mode in DSi mode", "这台是 DSi 模式，不能切到 GBA 模式"), kWarn, _font);
+        mini_snprintf(dst, size, "%s", T("DSi mode: no GBA mode", "DSi 模式，不能切到 GBA 模式"));
+        warn = true;
     }
     else if (!_cart.present)
     {
-        gbaText_draw(fb, 192, 16, 40, 224, T("No cart in the GBA slot", "GBA 槽没插卡"), kWarn, _font);
-        gbaText_draw(fb, 192, 16, 62, 224, T("Insert one and open this page again", "插好再进来一次"), kDim, _font);
+        mini_snprintf(dst, size, "%s", T("No cart in the GBA slot", "GBA 槽没插卡"));
+        warn = true;
     }
+    else if (_cart.longgeVersion != 0)
+        mini_snprintf(dst, size, "Longge SC v0.%02d", _cart.longgeVersion);
+    else if (_cart.superFw)
+        mini_snprintf(dst, size, "SuperFW");
     else
-    {
-        if (_cart.longgeVersion != 0)
-            mini_snprintf(line, sizeof(line), "Longge SC v0.%02d", _cart.longgeVersion);
-        else if (_cart.superFw)
-            mini_snprintf(line, sizeof(line), "SuperFW");
-        else
-            mini_snprintf(line, sizeof(line), "%s  %s", _cart.title, _cart.gameCode);
-        gbaText_draw(fb, 192, 16, 40, 224, line, kText, _font);
-        const char* detail = _cart.superFw
-            ? T("Gets the clock, name and settings", "会收到时钟、名字和设置")
-            : T("Plain cart: screen, brightness and border only", "普通卡带：只管选屏、亮度和边框");
-        gbaText_draw(fb, 192, 16, 62, 224, detail, kDim, _font);
-    }
+        mini_snprintf(dst, size, "%s %s", _cart.title, _cart.gameCode);
+}
 
-    // the console
-    int y = 96;
-    gbaText_draw(fb, 192, 16, y + 20, 60, T("Name", "名字"), kDim, _font);
-    gbaText_draw(fb, 192, 76, y + 20, 170, _name[0] ? _name : "-", kText, _font);
+void GbaSlotProcess::DrawHome()
+{
+    pages::HomeModel m = {};
+    char cart[64], quick[96], level[16];
+    bool cartWarn;
+    CartText(cart, sizeof(cart), cartWarn);
+    m.game = _game[0] ? gbaPath_name(_game) : nullptr;
+    m.cart = cart;
+    m.cartWarn = cartWarn;
+    if (m.game && GbaCard() && _cart.longgeVersion < LONGGE_LAUNCH_VERSION)
+    {
+        // an older firmware opens its menu, not the game
+        m.note = T("Needs Longge SC v0.65+", "要固件 v0.65 以上");
+        m.noteWarn = true;
+    }
+    else if (m.game && !GbaCard() && !cartWarn)
+    {
+        m.note = T("This cart can't open it", "这张卡打不开它");
+        m.noteWarn = true;
+    }
+    m.canLaunch = !_dsiMode && _cart.present;
+    m.gbaCard = GbaCard();
+#ifdef LONGGE_APP
+    m.powerOff = true;
+#endif
+    if (_hasLevels)
+        mini_snprintf(level, sizeof(level), T("brightness %d", "亮度 %d"), _level + 1);
+    mini_snprintf(quick, sizeof(quick), "%s · %s · %s",
+        _bottom ? T("bottom screen", "下屏") : T("top screen", "上屏"),
+        _hasLevels ? level : T("brightness on/off", "亮度只能开关"),
+        _border ? T("border on", "有边框") : T("no border", "无边框"));
+    m.quick = quick;
+    m.focus = _focus;
+    m.hx16 = _h16[0];
+    m.hy16 = _h16[1];
+    m.hw16 = _h16[2];
+    m.hh16 = _h16[3];
+    pages::DrawHome(ui::Bottom(), m);
+    ui::Invalidate(false);
+}
+
+void GbaSlotProcess::DrawHomeTop()
+{
+    pages::HomeTopModel m = {};
+    Clock clock = ReadClock();
+    char date[48], birthday[32], cart[64], level[16];
+    bool cartWarn;
+    FormatDate(date, sizeof(date), clock, true);
+    CartText(cart, sizeof(cart), cartWarn);
+    m.date = date;
+    m.name = _name[0] ? _name : nullptr;
     if (PersonalData->birthMonth >= 1 && PersonalData->birthMonth <= 12)
     {
-        gbaText_draw(fb, 192, 16, y + 40, 60, T("Birthday", "生日"), kDim, _font);
         if (_zh)
-            mini_snprintf(line, sizeof(line), "%d月%d日", PersonalData->birthMonth, PersonalData->birthDay);
+            mini_snprintf(birthday, sizeof(birthday), "生日 %d月%d日", PersonalData->birthMonth, PersonalData->birthDay);
         else
-            mini_snprintf(line, sizeof(line), "%d-%d", PersonalData->birthMonth, PersonalData->birthDay);
-        gbaText_draw(fb, 192, 76, y + 40, 170, line, kText, _font);
+            mini_snprintf(birthday, sizeof(birthday), "Birthday %d-%d", PersonalData->birthMonth, PersonalData->birthDay);
+        m.birthday = birthday;
+        m.birthdayToday = PersonalData->birthMonth == clock.month && PersonalData->birthDay == clock.day;
     }
-    DrawTopClock();
-
-    gbaFill(fb, 0, 172, 256, 1, kPanel);
-    gbaText_draw(fb, 192, 128, 176, 250,
-        HINT_LABEL, kFaded, _font, GbaTextAlign::Center);
+    m.model = _dsiMode ? "DSi / 3DS" : (_hasLevels ? "DS Lite" : T("DS (original)", "初代 DS"));
+    m.cart = cart;
+    m.cartWarn = cartWarn;
+    m.screen = _bottom ? T("Bottom", "下屏") : T("Top", "上屏");
+    mini_snprintf(level, sizeof(level), "%d / 4", _level + 1);
+    m.brightness = _hasLevels ? level : T("on/off only", "只能开关");
+    m.border = _border;
+    m.focus = _focus;
+    m.gbaCard = GbaCard();
+    m.version = "Longge DS " LONGGE_DS_VERSION;
+    pages::DrawHomeTop(ui::Top(), m);
+    ui::Invalidate(true);
 }
 
-void GbaSlotProcess::DrawTopClock()
+void GbaSlotProcess::Leave()
 {
-    Clock clock = ReadClock();
-    int battery = gbaIpc_getBatteryLow();
-    if (clock.second == _lastSecond && _frame > 32)
+#ifdef LONGGE_APP
+    // a stand-alone app has no launcher to go back to: B powers off
+    if (!ui::Confirm(T("Power off?", "关机吗？"), T("Settings are kept", "设置会保存"),
+        T("Power off", "关机"), T("Cancel", "取消"), true))
         return;
-    _lastSecond = clock.second;
-
-    vu16* fb = TOP_FB;
-    int y = 96;
-    char date[48], line[80];
-    FormatDate(date, sizeof(date), clock, true);
-    mini_snprintf(line, sizeof(line), "%s  %02d:%02d:%02d", date, clock.hour, clock.minute, clock.second);
-    gbaFill(fb, 10, y, 240, 18, kBackground);
-    gbaText_draw(fb, 192, 16, y, 60, T("Clock", "时间"), kDim, _font);
-    gbaText_draw(fb, 192, 76, y, 170, line, kText, _font);
-
-    gbaFill(fb, 10, y + 60, 240, 14, kBackground);
-    if (battery >= 0)
-    {
-        gbaText_draw(fb, 192, 16, y + 60, 60, T("Battery", "电量"), kDim, _font);
-        gbaText_draw(fb, 192, 76, y + 60, 170,
-            battery ? T("Low, charge soon", "低，记得充电") : T("OK", "正常"),
-            battery ? kWarn : kText, _font);
-    }
+#endif
+    SaveSettings();
+    UnmountGba();
+#ifdef LONGGE_APP
+    ui::FadeTo(0, 10);
+    gbaIpc_powerOff();
+    while (true)
+        VBlank::Wait();
+#else
+    ui::FadeTo(0, 10);
+    RestoreLauncherBacklight();
+    gProcessManager.Goto<App>();
+    _exit = true;
+#endif
 }
 
-void GbaSlotProcess::DrawBottom()
+void GbaSlotProcess::OpenHomeItem(int focus)
 {
-    vu16* fb = BOTTOM_FB;
-    gbaFill(fb, 0, 0, 256, 192, kBackground);
-    gbaFill(fb, 0, 0, 256, 22, kPanel);
-    if (_messageFrames > 0)
-        gbaText_draw(fb, 192, 128, 4, 250, _message, kWarn, _font, GbaTextAlign::Center);
-    else
+    switch (focus)
     {
-        // What matters from the top screen, for consoles without one: the cart,
-        // and a low battery.
-        char status[96];
-        u16 color = kText;
-        if (_dsiMode)
-        {
-            mini_snprintf(status, sizeof(status), "%s", T("DSi mode: no GBA mode", "DSi 模式，不能切 GBA"));
-            color = kWarn;
-        }
-        else if (!_cart.present)
-        {
-            mini_snprintf(status, sizeof(status), "%s", T("No cart in the GBA slot", "GBA 槽没插卡"));
-            color = kWarn;
-        }
-        else if (_cart.longgeVersion != 0)
-            mini_snprintf(status, sizeof(status), "Longge SC v0.%02d", _cart.longgeVersion);
-        else if (_cart.superFw)
-            mini_snprintf(status, sizeof(status), "SuperFW");
-        else
-            mini_snprintf(status, sizeof(status), "%s %s", _cart.title, _cart.gameCode);
-        gbaText_draw(fb, 192, 10, 4, 150, status, color, _font);
-        int battery = gbaIpc_getBatteryLow();
-        if (battery > 0)
-            gbaText_draw(fb, 192, 246, 4, 80, T("Battery low", "电量低"), kWarn, _font, GbaTextAlign::Right);
-        else
-            gbaText_draw(fb, 192, 246, 4, 80, "DS " LONGGE_DS_VERSION, kFaded, _font, GbaTextAlign::Right);
+        case pages::HOME_PLAY:
+            Launch();
+            break;
+        case pages::HOME_GAMES:
+            OpenPicker();
+            break;
+        case pages::HOME_FILES:
+            OpenFiles();
+            break;
+        case pages::HOME_SETTINGS:
+            OpenSettings();
+            break;
+        case pages::HOME_TOOLS:
+            OpenTools();
+            break;
     }
+    _redraw = true;
+    _redrawTop = true;
+}
 
-    char value[GBA_PATH_MAX];
-    bool gbaCard = !_dsiMode && _cart.present && _cart.superFw;
-    for (int i = 0; i < ITEM_BACK; i++)
+void GbaSlotProcess::MainLoop()
+{
+    using namespace ui;
+    _focus = pages::HOME_PLAY;
+    DrawHome();
+    DrawHomeTop();
+    Frame();
+    FadeTo(16, 10);
+    int lastMinute = -1;
+    while (!_exit)
     {
-        int y = ROW_Y + i * ROW_STEP;
-        bool enabled = !(i == ITEM_BRIGHTNESS && !_hasLevels) && !(i == ITEM_BORDER_INFO && !_border)
-            && !((i == ITEM_GAME || i == ITEM_SAVE_BACKUP) && !gbaCard);
-        bool selected = _selected == i;
-        u16 back = selected ? gbaMix(kPanel, _accent, 60) : kPanel;
-        gbaFill(fb, ROW_X, y, ROW_W, ROW_H, back);
-        if (selected)
-            gbaFill(fb, ROW_X, y, 3, ROW_H, _accent);
-
-        const char* label = "";
-        const char* shown = value;
-        u16 valueColor = enabled ? kText : kFaded;
-        int valueWidth = 90;
-        switch (i)
+        // the highlight glides to the focused card
+        int x, y, w, h;
+        pages::HomeFocusRect(_focus, x, y, w, h);
+        int target[4] = { x << 4, y << 4, w << 4, h << 4 };
+        bool moving = false;
+        for (int i = 0; i < 4; i++)
         {
-            case ITEM_SCREEN:
-                label = T("GBA screen", "GBA 画面");
-                shown = _bottom ? T("Bottom", "下屏") : T("Top", "上屏");
-                break;
-            case ITEM_BRIGHTNESS:
-                label = T("Brightness", "亮度");
-                if (_hasLevels)
-                    mini_snprintf(value, sizeof(value), "%d / 4", _level + 1);
-                else
-                    shown = T("on/off only", "只能开关");
-                break;
-            case ITEM_BORDER:
-                label = T("Border", "边框");
-                shown = _border ? T("On", "开") : T("Off", "关");
-                break;
-            case ITEM_BORDER_INFO:
-                label = T("Info on the border", "边框上的信息");
-                shown = _borderInfo ? T("On", "开") : T("Off", "关");
-                break;
-            case ITEM_GAME:
-                label = T("Game", "游戏");
-                valueWidth = 150;
-                if (!gbaCard)
-                    shown = T("needs a Supercard", "要 Supercard");
-                else if (_game[0])
+            int next = _h16[i] < 0 ? target[i] : Ease(_h16[i], target[i], 3);
+            moving |= next != _h16[i];
+            _h16[i] = next;
+        }
+        bool toast = ToastShowing();
+        if (moving || _redraw || toast)
+        {
+            DrawHome();
+            _redraw = toast; // one more frame after the toast is gone
+        }
+        if (_redrawTop || (FrameCount() % 30) == 0)
+        {
+            // the top screen: on a focus change, and when the minute turns
+            Clock clock = ReadClock();
+            if (_redrawTop || clock.minute != lastMinute)
+            {
+                lastMinute = clock.minute;
+                DrawHomeTop();
+            }
+            _redrawTop = false;
+        }
+        Frame();
+
+        const Input& in = In();
+        pages::HomeModel hm = {};
+        hm.game = _game[0] ? _game : nullptr;
+        hm.focus = _focus;
+        hm.canLaunch = !_dsiMode && _cart.present;
+#ifdef LONGGE_APP
+        hm.powerOff = true;
+#endif
+        Hint hints[4];
+        int n = pages::HomeHints(hm, hints);
+        int hint = HintTapped(hints, n);
+        if (in.penDown || in.penUp)
+            _redraw = true; // the pressed look
+
+        int focus = _focus;
+        if (Pressed(key::B) || hint == pages::HINT_BACK)
+        {
+            Play(Sfx::Back);
+            Leave();
+            _redraw = true;
+            continue;
+        }
+        if (Pressed(key::Start) || hint == pages::HINT_LAUNCH)
+        {
+            OpenHomeItem(pages::HOME_PLAY);
+            continue;
+        }
+        if ((Pressed(key::X) || hint == pages::HINT_MENU) && _focus == pages::HOME_PLAY && _game[0])
+        {
+            _game[0] = 0;
+            _changed = true;
+            Play(Sfx::Toggle);
+            Toast(T("Starts the firmware's menu now", "改成启动固件菜单了"));
+            _redraw = _redrawTop = true;
+            continue;
+        }
+        if (Pressed(key::A) || hint == pages::HINT_OPEN)
+        {
+            if (_focus != pages::HOME_PLAY)
+                Play(Sfx::Open);
+            OpenHomeItem(_focus);
+            continue;
+        }
+        if (Repeat(key::Down) && _focus == pages::HOME_PLAY)
+            focus = _lastTile;
+        else if (Repeat(key::Up) && _focus != pages::HOME_PLAY)
+            focus = pages::HOME_PLAY;
+        else if (Repeat(key::Left) && _focus > pages::HOME_GAMES)
+            focus = _focus - 1;
+        else if (Repeat(key::Right) && _focus != pages::HOME_PLAY && _focus < pages::HOME_TOOLS)
+            focus = _focus + 1;
+        else if (Pressed(key::L) || Pressed(key::R))
+        {
+            // L and R step through all five
+            int step = Pressed(key::L) ? -1 : 1;
+            focus = (_focus + step + pages::HOME_COUNT) % pages::HOME_COUNT;
+        }
+
+        if (in.penUp)
+        {
+            // a tap: where the pen went down and came up on the same card
+            int down = pages::HomeHit(in.downX, in.downY);
+            if (down >= 0 && down == pages::HomeHit(in.x, in.y))
+            {
+                _focus = down;
+                if (down != pages::HOME_PLAY)
+                    _lastTile = down;
+                _redrawTop = true;
+                if (down == pages::HOME_PLAY)
                 {
-                    copyUtf8(value, sizeof(value), strrchr(_game, '/') + 1);
-                    // an older firmware doesn't open it
-                    if (_cart.longgeVersion < LONGGE_LAUNCH_VERSION)
-                        valueColor = kWarn;
+                    // the play button starts, the rest of the card picks the game
+                    bool play = HitTest(in.x, in.y, 196, 36, 44, 44);
+                    if (!play && GbaCard())
+                    {
+                        Play(Sfx::Open);
+                        OpenHomeItem(pages::HOME_GAMES);
+                        continue;
+                    }
                 }
                 else
-                    shown = T("Firmware menu", "固件菜单");
-                break;
-            case ITEM_SAVE_BACKUP:
-                label = T("Save backup", "存档备份");
-                shown = _saveBackup ? T("On", "开") : T("Off", "关");
-                break;
+                    Play(Sfx::Open);
+                OpenHomeItem(down);
+                continue;
+            }
         }
-        u16 color = enabled ? kText : kFaded;
-        int labelWidth = i == ITEM_GAME ? 60 : 130;
-        gbaText_draw(fb, 192, ROW_X + 12, y + ROW_TEXT_Y, labelWidth, label, color, _font);
-        if (enabled)
+
+        if (focus != _focus)
         {
-            gbaText_draw(fb, 192, ROW_X + ROW_W - 10, y + ROW_TEXT_Y, 20, "›", selected ? _accent : kDim, _font, GbaTextAlign::Right);
-            gbaText_draw(fb, 192, ROW_X + ROW_W - 26, y + ROW_TEXT_Y, valueWidth, shown, valueColor, _font, GbaTextAlign::Right);
-        }
-        else
-        {
-            gbaText_draw(fb, 192, ROW_X + ROW_W - 10, y + ROW_TEXT_Y, valueWidth, shown, color, _font, GbaTextAlign::Right);
+            _focus = focus;
+            if (focus != pages::HOME_PLAY)
+                _lastTile = focus;
+            Play(Sfx::Move);
+            _redraw = _redrawTop = true;
         }
     }
+}
 
-    bool canLaunch = !_dsiMode;
-    u16 backColor = _selected == ITEM_BACK ? gbaMix(kPanel, _accent, 60) : kPanel;
-    gbaFill(fb, BACK_X, BUTTON_Y, BACK3_W, BUTTON_H, backColor);
-    gbaText_draw(fb, 192, BACK_X + BACK3_W / 2, BUTTON_Y + 8, BACK3_W, BACK_LABEL, kText, _font, GbaTextAlign::Center);
+// ---------------------------------------------------------------------------
+// Settings
 
-    u16 toolsColor = _selected == ITEM_TOOLS ? gbaMix(kPanel, _accent, 60) : kPanel;
-    gbaFill(fb, USB3_X, BUTTON_Y, USB3_W, BUTTON_H, toolsColor);
-    gbaText_draw(fb, 192, USB3_X + USB3_W / 2, BUTTON_Y + 8, USB3_W, T("Tools", "工具"), kText, _font, GbaTextAlign::Center);
+void GbaSlotProcess::OpenSettings()
+{
+    using namespace ui;
+    pages::SettingsModel m = {};
+    m.focus = 0;
+    int x, y, w, h;
+    pages::SettingRect(0, x, y, w, h);
+    m.hy16 = y << 4;
+    auto values = [&] ()
+    {
+        m.bottom = _bottom;
+        m.level = _level;
+        m.hasLevels = _hasLevels;
+        m.border = _border;
+        m.borderInfo = _borderInfo;
+        m.saveBackup = _saveBackup;
+        m.sounds = _sounds;
+        m.gbaCard = GbaCard();
+    };
+    auto toggleOn = [&] (int row)
+    {
+        switch (row)
+        {
+            case pages::SET_BORDER: return m.border;
+            case pages::SET_BORDER_INFO: return m.border && m.borderInfo;
+            case pages::SET_SAVE_BACKUP: return m.saveBackup;
+            case pages::SET_SOUNDS: return m.sounds;
+        }
+        return false;
+    };
+    values();
+    for (int row = 0; row < pages::SET_COUNT; row++)
+        m.toggle16[row] = toggleOn(row) ? 16 : 0;
+    m.seg16[0] = pages::SettingSegX(pages::SET_SCREEN, m.bottom ? 1 : 0) << 4;
+    m.seg16[1] = pages::SettingSegX(pages::SET_BRIGHTNESS, m.level) << 4;
 
-    u16 launchColor = !canLaunch ? kPanel
-        : (_selected == ITEM_LAUNCH ? _accent : gbaMix(kPanel, _accent, 150));
-    gbaFill(fb, LAUNCH3_X, BUTTON_Y, LAUNCH3_W, BUTTON_H, launchColor);
-    if (_selected == ITEM_LAUNCH && canLaunch)
-        gbaFill(fb, LAUNCH3_X, BUTTON_Y + BUTTON_H - 2, LAUNCH3_W, 2, kText);
-    gbaText_draw(fb, 192, LAUNCH3_X + LAUNCH3_W / 2, BUTTON_Y + 8, LAUNCH3_W,
-        T("Start GBA", "启动 GBA"), canLaunch ? Rgb15(1, 1, 2) : kFaded, _font, GbaTextAlign::Center);
+    // one change of a row: value -1 steps back, 1 forward, 2 flips, or the
+    // segment tapped (10 + index)
+    auto change = [&] (int row, int how)
+    {
+        switch (row)
+        {
+            case pages::SET_SCREEN:
+                _bottom = how >= 10 ? how == 11 : how == 2 ? !_bottom : how > 0;
+                break;
+            case pages::SET_BRIGHTNESS:
+            {
+                if (!_hasLevels)
+                {
+                    Play(Sfx::Error);
+                    Toast(T("The original DS has no brightness levels", "初代 DS 的背光只能开关"), true);
+                    return;
+                }
+                int level = how >= 10 ? how - 10 : how == 2 ? (_level + 1) & 3 : _level + how;
+                if (level < 0 || level > 3)
+                {
+                    Play(Sfx::Error);
+                    return;
+                }
+                _level = level;
+                // shown right away, so the level can be judged on the screen
+                backlight_setLevel(_level);
+                break;
+            }
+            case pages::SET_BORDER:
+                _border = how == 2 ? !_border : how > 0;
+                break;
+            case pages::SET_BORDER_INFO:
+                if (!_border)
+                {
+                    Play(Sfx::Error);
+                    Toast(T("Turn the border on first", "先把边框打开"), true);
+                    return;
+                }
+                _borderInfo = how == 2 ? !_borderInfo : how > 0;
+                break;
+            case pages::SET_SAVE_BACKUP:
+                _saveBackup = how == 2 ? !_saveBackup : how > 0;
+                break;
+            case pages::SET_SOUNDS:
+                _sounds = how == 2 ? !_sounds : how > 0;
+                SetSounds(_sounds);
+                break;
+        }
+        _changed = true;
+        Play(row <= pages::SET_BRIGHTNESS ? Sfx::Move : Sfx::Toggle);
+    };
+
+    bool redraw = true, redrawTop = true;
+    Transition(1);
+    while (true)
+    {
+        values();
+        bool moving = false;
+        int target;
+        pages::SettingRect(m.focus, x, y, w, h);
+        target = y << 4;
+        int next = Ease(m.hy16, target, 3);
+        moving |= next != m.hy16;
+        m.hy16 = next;
+        for (int row = 0; row < pages::SET_COUNT; row++)
+        {
+            target = toggleOn(row) ? 16 : 0;
+            next = Ease(m.toggle16[row], target, 3);
+            moving |= next != m.toggle16[row];
+            m.toggle16[row] = next;
+        }
+        int segTarget[2] = { pages::SettingSegX(pages::SET_SCREEN, m.bottom ? 1 : 0) << 4,
+            pages::SettingSegX(pages::SET_BRIGHTNESS, m.level) << 4 };
+        for (int i = 0; i < 2; i++)
+        {
+            next = Ease(m.seg16[i], segTarget[i], 3);
+            moving |= next != m.seg16[i];
+            m.seg16[i] = next;
+        }
+        bool toast = ToastShowing();
+        if (moving || redraw || toast)
+        {
+            pages::DrawSettings(Bottom(), m);
+            Invalidate(false);
+            redraw = toast;
+        }
+        if (redrawTop)
+        {
+            pages::DrawSettingsTop(Top(), m);
+            Invalidate(true);
+            redrawTop = false;
+        }
+        Frame();
+
+        const Input& in = In();
+        // (the same hints as the page draws: a tap is matched by their layout)
+        Hint hints[] = { { "B", T("Back", "返回"), 1, false, false }, { "A", T("Change", "切换"), 2, false, true } };
+        int hint = HintTapped(hints, 2);
+        if (in.penDown || in.penUp)
+            redraw = true;
+        if (Pressed(key::B) || hint == 1)
+        {
+            Play(Sfx::Back);
+            break;
+        }
+        int focus = m.focus;
+        if (Repeat(key::Up))
+            focus = (m.focus + pages::SET_COUNT - 1) % pages::SET_COUNT;
+        else if (Repeat(key::Down))
+            focus = (m.focus + 1) % pages::SET_COUNT;
+        else if (Repeat(key::Left) || Repeat(key::Right))
+        {
+            change(m.focus, Repeat(key::Left) ? -1 : 1);
+            redrawTop = true;
+        }
+        else if (Pressed(key::A) || hint == 2)
+        {
+            change(m.focus, 2);
+            redrawTop = true;
+        }
+        else if (in.penDown)
+        {
+            int row = pages::SettingHit(in.x, in.y);
+            if (row >= 0)
+            {
+                focus = row;
+                int seg = row <= pages::SET_BRIGHTNESS ? pages::SettingSegHit(row, in.x, in.y) : -1;
+                if (seg >= 0)
+                    change(row, 10 + seg);
+                else if (row > pages::SET_BRIGHTNESS)
+                    change(row, 2);
+                m.focus = row;
+                redrawTop = true;
+            }
+        }
+        if (focus != m.focus)
+        {
+            m.focus = focus;
+            Play(Sfx::Move);
+            redrawTop = true;
+        }
+    }
+    SaveSettings();
+    Transition(-1);
+}
+
+// ---------------------------------------------------------------------------
+// Tools
+
+void GbaSlotProcess::OpenTools()
+{
+    using namespace ui;
+    enum { TOOL_FILES, TOOL_USB, TOOL_CHECK, TOOL_BACKUP, TOOL_UPDATE };
+    pages::ToolItem items[5];
+    int ids[5];
+    int count = 0;
+    bool cart = !_dsiMode && _cart.present;
+    ids[count] = TOOL_FILES;
+    items[count++] = { UiIcon::Folder, T("Files", "文件管理"), T("DS card and GBA card", "DS 卡和 GBA 卡互相复制"),
+        T("Copy, delete and rename files on the DS card and on the Supercard's SD card, and copy between them.",
+          "管理 DS 卡和 Supercard 的 SD 卡上的文件：复制、删除、改名，两张卡之间互相复制。"), false, false };
+    if (_hasUsb)
+    {
+        ids[count] = TOOL_USB;
+        items[count++] = { UiIcon::Usb, T("USB drive", "USB 连电脑"), T("The DS card on the PC", "DS 卡当 U 盘用"),
+            T("The DSpico's SD card shows up on the PC as a drive. Use an A-to-C cable. B powers off afterwards.",
+              "DSpico 的 SD 卡在电脑上当 U 盘用，要用 A 转 C 的线。用完按 B 关机。"), false, false };
+    }
+    ids[count] = TOOL_CHECK;
+    items[count++] = { UiIcon::Search, T("Check the firmware", "检查固件"), T("Reads only", "只读，不写"),
+        T("Reads the Supercard's flash: the firmware's version and checksum, and the rescue loader.",
+          "读 Supercard 的闪存：固件版本、校验和救砖程序。只读，不改任何东西。"), !cart, false };
+    ids[count] = TOOL_BACKUP;
+    items[count++] = { UiIcon::Download, T("Back up the flash", "备份闪存"), T("To the DS card", "存到 DS 卡"),
+        T("Copies the whole firmware area of the flash to /_pico/longge/flash on the DS card.",
+          "把闪存里整个固件区复制到 DS 卡的 /_pico/longge/flash。"), !cart, false };
+    ids[count] = TOOL_UPDATE;
+    items[count++] = { UiIcon::Upload, T("Update the firmware", "升级固件"), T("From a .fw file", "用 .fw 文件"),
+        T("Writes a Longge SC .fw from the DS card's /_pico/longge or the GBA card's SD root. The rescue loader stays, the flash is backed up first.",
+          "用 DS 卡 /_pico/longge 里或 GBA 卡 SD 根目录的 .fw 升级。救砖程序不动，先备份闪存。"), !cart, true };
+
+    UiList list;
+    pages::ToolsList(list);
+    list.Reset(count, 0);
+    char firmware[64];
+    bool warn;
+    bool redraw = true;
+    int topWait = 1;
+    Transition(1);
+    while (true)
+    {
+        bool moving = list.Animate();
+        bool toast = ToastShowing();
+        if (moving || redraw || toast)
+        {
+            pages::DrawTools(Bottom(), list, items, count, nullptr);
+            Invalidate(false);
+            redraw = toast;
+        }
+        if (topWait > 0 && --topWait == 0)
+        {
+            CartText(firmware, sizeof(firmware), warn);
+            pages::DrawToolsTop(Top(), items[list.Cursor()], firmware, _flashText[0] ? _flashText : nullptr);
+            Invalidate(true);
+        }
+        Frame();
+
+        const Input& in = In();
+        Hint hints[] = { { "B", T("Back", "返回"), 1, false, false }, { "A", T("Open", "打开"), 2, false, true } };
+        int hint = HintTapped(hints, 2);
+        if (in.penDown || in.penUp)
+            redraw = true;
+        if (Pressed(key::B) || hint == 1)
+        {
+            Play(Sfx::Back);
+            break;
+        }
+        UiList::Action action = hint == 2 ? UiList::OPEN : list.HandleInput(false);
+        if (action == UiList::MOVED)
+            topWait = 3;
+        if (action != UiList::OPEN)
+            continue;
+        int index = list.Cursor();
+        if (items[index].disabled)
+        {
+            Play(Sfx::Error);
+            Toast(T("Needs a Supercard in the GBA slot", "要在 GBA 槽插 Supercard"), true);
+            continue;
+        }
+        Play(Sfx::Open);
+        switch (ids[index])
+        {
+            case TOOL_FILES:
+                OpenFiles();
+                break;
+            case TOOL_USB:
+                if (Confirm(T("Connect to the PC?", "连电脑当 U 盘？"),
+                    T("This page can't be used until power off", "连上以后只能关机退出"), T("Connect", "连接"), T("Cancel", "取消")))
+                {
+                    UnmountGba();
+                    StartUsb();
+                }
+                break;
+            default:
+            {
+                GbaBrowser browser(false);
+                if (ids[index] == TOOL_CHECK)
+                    CheckFirmware(browser);
+                else if (ids[index] == TOOL_BACKUP)
+                    BackupFlash(browser);
+                else
+                    UpdateFirmware(browser);
+                break;
+            }
+        }
+        redraw = true;
+        topWait = 1;
+        Transition(-1);
+    }
+    Transition(-1);
 }
 
 // ---------------------------------------------------------------------------
 // USB mode (DSpico): the SD card as a USB drive, plus the debug monitor
-
-#define U(en, zh) (_zhUsb ? (zh) : (en))
 
 // what the ARM7 saw in USB mode (common/usbDiag.h); the ARM7 writes it
 static usb_diag_t sUsbDiag;
@@ -866,124 +919,60 @@ void GbaSlotProcess::StartUsb()
     // the last time the SD card is touched from here: the PC owns it now
     SaveSettings();
     GbaCart::ReleaseSlot();
-    _usb = true;
     SHARED_USB_STATE = 0;
     gbaIpc_startUsb(&sUsbDiag);
-    DrawUsb();
+    ui::Transition(1);
     UsbLoop();
-}
-
-void GbaSlotProcess::DrawUsb()
-{
-    u16 state = SHARED_USB_STATE;
-    _usbState = state;
-    bool started = (state & 1) != 0;
-    bool mounted = (state & 2) != 0;
-    bool monitor = (state & 4) != 0;
-    char line[96];
-
-    // everything that matters is on the bottom screen, the top one may be dead
-    vu16* fb = BOTTOM_FB;
-    gbaFill(fb, 0, 0, 256, 192, kBackground);
-    gbaFill(fb, 0, 0, 256, 22, kPanel);
-    gbaText_draw(fb, 192, 10, 4, 150, U("USB mode", "USB 模式"), kText, _font);
-    gbaText_draw(fb, 192, 246, 4, 80, "DS " LONGGE_DS_VERSION, kFaded, _font, GbaTextAlign::Right);
-
-    gbaFill(fb, 8, 30, 240, 26, kPanel);
-    gbaFill(fb, 8, 30, 3, 26, mounted ? _accent : kWarn);
-    const char* drive = !started ? U("Starting...", "正在打开")
-        : mounted ? U("PC connected: SD card is a USB drive", "电脑已连上，SD 卡当 U 盘用")
-        : U("Plug the cable into the PC", "把线插到电脑上，等电脑连上");
-    gbaText_draw(fb, 192, 20, 36, 224, drive, mounted ? kText : kWarn, _font);
-
-    gbaFill(fb, 8, 60, 240, 26, kPanel);
-    gbaFill(fb, 8, 60, 3, 26, monitor ? _accent : kFaded);
-    if (monitor)
-    {
-        if (_zhUsb)
-            mini_snprintf(line, sizeof(line), "调试通道已打开，收到 %d 条命令", state >> 8);
-        else
-            mini_snprintf(line, sizeof(line), "Debug channel open, %d commands", state >> 8);
-    }
-    else
-    {
-        mini_snprintf(line, sizeof(line), "%s", U("Debug channel: not open", "调试通道：没有打开"));
-    }
-    gbaText_draw(fb, 192, 20, 66, 224, line, monitor ? kText : kDim, _font);
-
-    // what the DSpico said, as counts: one photo of this shows where it stops
-    DC_InvalidateRange(&sUsbDiag, sizeof(sUsbDiag));
-    usb_diag_t d = sUsbDiag;
-    auto mark = [this] (bool on) { return on ? U("yes", "有") : U("no", "无"); };
-    if (_zhUsb)
-        mini_snprintf(line, sizeof(line), "中断 %u  读事件 %u  有事件 %u  命令 %u",
-            (unsigned)d.irqs, (unsigned)d.polls, (unsigned)d.events, (unsigned)d.commands);
-    else
-        mini_snprintf(line, sizeof(line), "irq %u  polls %u  events %u  cmds %u",
-            (unsigned)d.irqs, (unsigned)d.polls, (unsigned)d.events, (unsigned)d.commands);
-    gbaText_draw(fb, 192, 16, 90, 232, line, kText, _font);
-    if (_zhUsb)
-        mini_snprintf(line, sizeof(line), "最后事件 %08X  复位 %s  请求 %s",
-            (unsigned)d.lastEvent, mark(state & USB_STATE_RESET), mark(state & USB_STATE_SETUP));
-    else
-        mini_snprintf(line, sizeof(line), "last %08X  reset %s  request %s",
-            (unsigned)d.lastEvent, mark(state & USB_STATE_RESET), mark(state & USB_STATE_SETUP));
-    gbaText_draw(fb, 192, 16, 106, 232, line, (state & USB_STATE_NO_ANSWER) ? kWarn : kText, _font);
-    unsigned sdMb = (unsigned)(d.sdBlocks >> 11);
-    if (_zhUsb)
-        mini_snprintf(line, sizeof(line), "SD %u MB  自检 %u 次  末尾 %04X%s",
-            sdMb, (unsigned)d.sdChecks, (unsigned)d.sdFooter,
-            d.sdChecks == 0 ? "" : d.sdFooter == 0xAA55 ? " 正常" : " 不对");
-    else
-        mini_snprintf(line, sizeof(line), "SD %u MB  checks %u  end %04X%s",
-            sdMb, (unsigned)d.sdChecks, (unsigned)d.sdFooter,
-            d.sdChecks == 0 ? "" : d.sdFooter == 0xAA55 ? " ok" : " bad");
-    gbaText_draw(fb, 192, 16, 122, 232, line, kText, _font);
-
-    gbaText_draw(fb, 192, 16, 136, 232, U("Eject the drive on the PC before unplugging",
-        "拔线前先在电脑里弹出 U 盘"), kFaded, _font);
-
-    gbaFill(fb, BACK_X, BUTTON_Y, 240, BUTTON_H, kPanel);
-    gbaText_draw(fb, 192, 128, BUTTON_Y + 9, 240, U("B: power off", "按 B 关机"), kText, _font, GbaTextAlign::Center);
-
-    // the top screen only repeats the headline
-    vu16* top = TOP_FB;
-    gbaFill(top, 0, 0, 256, 192, kBackground);
-    gbaText_draw(top, 192, 128, 80, 240, U("USB mode", "USB 模式"), kText, _titleFont, GbaTextAlign::Center);
-    gbaText_draw(top, 192, 128, 104, 240, drive, mounted ? kDim : kWarn, _font, GbaTextAlign::Center);
 }
 
 void GbaSlotProcess::UsbLoop()
 {
+    using namespace ui;
+    u16 shown = 0xFFFF;
+    char lines[3][96];
     while (true)
     {
-        VBlank::Wait();
-        _frame++;
-        PadInputSource pad;
-        TouchInputSource touch;
-        u16 keys = (u16)pad.Sample();
-        u16 pressed = keys & ~_prevKeys;
-        _prevKeys = keys;
-        Point touchPoint(0, 0);
-        bool touching = touch.Sample(touchPoint);
-        bool penDown = PenDown(touching);
-        bool off = (pressed & (u16)InputKey::B) != 0
-            || (penDown && touchPoint.y >= BUTTON_Y && touchPoint.y < BUTTON_Y + BUTTON_H);
-        if (off)
+        u16 state = SHARED_USB_STATE;
+        // twice a second: the counts change all the time
+        if (state != shown || (FrameCount() % 30) == 0)
         {
-            for (int fade = 0; fade <= 16; fade += 2)
-            {
-                VBlank::Wait();
-                REG_MASTER_BRIGHT_A = 0x8000 | fade;
-                REG_MASTER_BRIGHT_B = 0x8000 | fade;
-            }
+            shown = state;
+            pages::UsbModel m = {};
+            m.started = (state & 1) != 0;
+            m.mounted = (state & 2) != 0;
+            m.monitor = (state & 4) != 0;
+            m.commands = state >> 8;
+            // what the DSpico said, as counts: one photo of this shows where it stops
+            DC_InvalidateRange(&sUsbDiag, sizeof(sUsbDiag));
+            usb_diag_t d = sUsbDiag;
+            const char* yes = T("yes", "有");
+            const char* no = T("no", "无");
+            mini_snprintf(lines[0], sizeof(lines[0]), T("irq %u  polls %u  events %u  cmds %u", "中断 %u  读事件 %u  有事件 %u  命令 %u"),
+                (unsigned)d.irqs, (unsigned)d.polls, (unsigned)d.events, (unsigned)d.commands);
+            mini_snprintf(lines[1], sizeof(lines[1]), T("last %08X  reset %s  request %s", "最后事件 %08X  复位 %s  请求 %s"),
+                (unsigned)d.lastEvent, (state & USB_STATE_RESET) ? yes : no, (state & USB_STATE_SETUP) ? yes : no);
+            unsigned sdMb = (unsigned)(d.sdBlocks >> 11);
+            mini_snprintf(lines[2], sizeof(lines[2]), T("SD %u MB  checks %u  end %04X%s", "SD %u MB  自检 %u 次  末尾 %04X%s"),
+                sdMb, (unsigned)d.sdChecks, (unsigned)d.sdFooter,
+                d.sdChecks == 0 ? "" : d.sdFooter == 0xAA55 ? T(" ok", " 正常") : T(" bad", " 不对"));
+            m.lines[0] = lines[0];
+            m.lines[1] = lines[1];
+            m.lines[2] = lines[2];
+            m.lineWarn[1] = (state & USB_STATE_NO_ANSWER) != 0;
+            pages::DrawUsb(Bottom(), m);
+            Invalidate(false);
+            pages::DrawUsbTop(Top(), m);
+            Invalidate(true);
+        }
+        Frame();
+        Hint hints[] = { { "B", T("Power off", "关机"), 1, true, true } };
+        if (Pressed(key::B) || HintTapped(hints, 1) == 1)
+        {
+            FadeTo(0, 10);
             gbaIpc_powerOff();
             while (true)
                 VBlank::Wait();
         }
-        // twice a second: the counts change all the time
-        if ((_frame % 30) == 0 || ((_frame & 7) == 0 && SHARED_USB_STATE != _usbState))
-            DrawUsb();
     }
 }
 
@@ -1123,12 +1112,27 @@ void GbaSlotProcess::ShowGbaError()
         mini_snprintf(text, sizeof(text), T("Can't read the GBA card's SD card (FAT %d)", "读不了 GBA 卡的 SD 卡（FAT 错误 %d）"), _gbaError - 100);
     else
         mini_snprintf(text, sizeof(text), T("The GBA card's SD card doesn't answer (%d)", "GBA 卡的 SD 卡没反应（错误 %d）"), _gbaError);
-    ShowMessage(text);
+    ui::Alert(T("No GBA card's SD card", "用不了 GBA 卡的 SD 卡"), text, ui::AlertKind::Warning);
 }
 
 void GbaSlotProcess::OpenPicker()
 {
-    if (!MountGba())
+    if (!GbaCard())
+    {
+        // the cart may have been put in since
+        if (!_dsiMode)
+            _cart = GbaCart::Detect();
+        if (!GbaCard())
+        {
+            ui::Play(ui::Sfx::Error);
+            ui::Toast(T("The game list needs a Supercard", "选游戏要插 Supercard"), true);
+            return;
+        }
+    }
+    ui::Busy(T("Reading the GBA card", "正在读 GBA 卡"));
+    bool mounted = MountGba();
+    ui::EndPanel();
+    if (!mounted)
     {
         ShowGbaError();
         return;
@@ -1137,78 +1141,32 @@ void GbaSlotProcess::OpenPicker()
     copyUtf8(path, sizeof(path), _game);
     GbaBrowser::PickResult result;
     {
-        GbaBrowser browser(_font, _titleFont, _accent, _zh, true);
+        GbaBrowser browser(true);
         result = browser.Pick(path, sizeof(path));
     }
     if (result != GbaBrowser::PICK_CANCEL)
     {
         copyUtf8(_game, sizeof(_game), path);
         _changed = true;
+        _focus = pages::HOME_PLAY;
     }
-    DrawTop();
-    DrawBottom();
     if (result == GbaBrowser::PICK_LAUNCH)
         Launch();
     else if (result == GbaBrowser::PICK_CHOSEN && _cart.longgeVersion < LONGGE_LAUNCH_VERSION)
-        ShowMessage(T("Longge SC v0.65 or newer opens it", "固件要 Longge SC v0.65 以上才会直接打开"));
+        ui::Toast(T("Longge SC v0.65 or newer opens it", "固件要 Longge SC v0.65 以上才会直接打开"), true);
 }
 
 void GbaSlotProcess::OpenFiles()
 {
-    bool gba = MountGba(); // the DS card works without it
+    bool gba = false;
+    if (GbaCard())
     {
-        GbaBrowser browser(_font, _titleFont, _accent, _zh, gba);
-        browser.Manage();
+        ui::Busy(T("Reading the GBA card", "正在读 GBA 卡"));
+        gba = MountGba(); // the DS card works without it
+        ui::EndPanel();
     }
-    DrawTop();
-    DrawBottom();
-}
-
-void GbaSlotProcess::OpenTools()
-{
-    GbaBrowser browser(_font, _titleFont, _accent, _zh, false);
-    const char* options[8];
-    int ids[8];
-    int count = 0;
-    ids[count] = 0;
-    options[count++] = T("Files (DS card and GBA card)", "文件管理（DS 卡和 GBA 卡）");
-    if (_hasUsb)
-    {
-        ids[count] = 1;
-        options[count++] = T("USB: the DS card as a USB drive", "USB：DS 卡当 U 盘");
-    }
-    ids[count] = 2;
-    options[count++] = T("Check the firmware (read only)", "检查固件（只读）");
-    ids[count] = 3;
-    options[count++] = T("Copy the flash to the DS card", "备份闪存到 DS 卡");
-    ids[count] = 4;
-    options[count++] = T("Update the firmware", "升级固件");
-    ids[count] = 9;
-    options[count++] = T("Back", "返回");
-    int choice = browser.Choose(T("Tools", "工具"), options, count);
-    int id = choice < 0 ? 9 : ids[choice];
-    DrawBottom();
-    switch (id)
-    {
-        case 0:
-            OpenFiles();
-            break;
-        case 1:
-            UnmountGba();
-            StartUsb();
-            break;
-        case 2:
-            CheckFirmware(browser);
-            break;
-        case 3:
-            BackupFlash(browser);
-            break;
-        case 4:
-            UpdateFirmware(browser);
-            break;
-    }
-    DrawTop();
-    DrawBottom();
+    GbaBrowser browser(gba);
+    browser.Manage();
 }
 
 static void formatVersion(char* dst, int size, const GbaFwHeader& h, bool zh)
@@ -1221,13 +1179,13 @@ static void formatVersion(char* dst, int size, const GbaFwHeader& h, bool zh)
         mini_snprintf(dst, size, "SuperFW %s", h.variant);
 }
 
-bool GbaSlotProcess::FlashReady(GbaBrowser& browser)
+bool GbaSlotProcess::FlashReady()
 {
     _cart = GbaCart::Detect();
     if (_dsiMode || !_cart.present)
     {
-        browser.Alert(T("No GBA card", "没有 GBA 卡"),
-            T("Put the Supercard in the GBA slot", "GBA 槽要插 Supercard"));
+        ui::Alert(T("No GBA card", "没有 GBA 卡"),
+            T("Put the Supercard in the GBA slot", "GBA 槽要插 Supercard"), ui::AlertKind::Warning);
         return false;
     }
     UnmountGba(); // the flash and the SD card share the bus
@@ -1236,17 +1194,20 @@ bool GbaSlotProcess::FlashReady(GbaBrowser& browser)
 
 void GbaSlotProcess::CheckFirmware(GbaBrowser& browser)
 {
-    if (!FlashReady(browser))
+    if (!FlashReady())
         return;
-    browser.Busy(T("Reading the flash", "正在读闪存"), nullptr);
+    ui::Busy(T("Reading the flash", "正在读闪存"));
     GbaFlashInfo flash = gbaFlash_identify();
     browser.SetOperation(T("Checking the firmware", "正在校验固件"), false);
     GbaFwFlashCheck check = gbaFw_checkFlash(&browser);
 
     char line1[96], line2[160], version[48];
     if (flash.ok)
+    {
         mini_snprintf(line1, sizeof(line1), T("Flash %08lx, %lu MiB, %lu KiB sectors", "闪存 %08lx，%lu MiB，扇区 %lu KiB"),
             flash.deviceId, flash.size >> 20, flash.blockSize >> 10);
+        mini_snprintf(_flashText, sizeof(_flashText), "%08lx · %lu MiB", flash.deviceId, flash.size >> 20);
+    }
     else
         mini_snprintf(line1, sizeof(line1), "%s", T("The flash doesn't answer (no CFI)", "闪存没有应答（读不到 CFI）"));
     formatVersion(version, sizeof(version), check.main, _zh);
@@ -1259,20 +1220,24 @@ void GbaSlotProcess::CheckFirmware(GbaBrowser& browser)
         mini_snprintf(line2, sizeof(line2), T("%s, %s; no rescue loader", "%s，%s；没有救砖程序"), version, sum);
     char detail[260];
     mini_snprintf(detail, sizeof(detail), "%s\n%s", line1, line2);
-    browser.Alert(T("Firmware in the GBA card", "GBA 卡里的固件"), detail);
+    bool good = flash.ok && check.mainOk && check.boot.rescueVersion;
+    ui::Alert(T("Firmware in the GBA card", "GBA 卡里的固件"), detail,
+        good ? ui::AlertKind::Done : ui::AlertKind::Warning);
 }
 
 void GbaSlotProcess::BackupFlash(GbaBrowser& browser)
 {
-    if (!FlashReady(browser))
+    if (!FlashReady())
         return;
     char path[GBA_PATH_MAX];
     browser.SetOperation(T("Copying the flash", "正在备份闪存"), true);
     GbaFileResult result = gbaFlash_backup(GBA_FW_MAX_SIZE, path, sizeof(path), &browser);
     if (result == GbaFileResult::Ok)
-        browser.Alert(T("Flash copied", "闪存已备份"), path);
+        ui::Alert(T("Flash copied", "闪存已备份"), path, ui::AlertKind::Done);
     else if (result != GbaFileResult::Cancelled)
-        browser.Alert(T("Copy failed", "备份失败"), browser.ResultText(result));
+        ui::Alert(T("Copy failed", "备份失败"), GbaBrowser::ResultText(result), ui::AlertKind::Error);
+    else
+        ui::EndPanel();
 }
 
 int GbaSlotProcess::FindFirmwareFiles(char (*paths)[GBA_PATH_MAX], int max)
@@ -1364,53 +1329,55 @@ void GbaSlotProcess::UpdateFirmware(GbaBrowser& browser)
     if (_dsiMode)
         return;
     static char paths[7][GBA_PATH_MAX];
+    ui::Busy(T("Looking for .fw files", "正在找 .fw 文件"));
     int count = FindFirmwareFiles(paths, 7);
+    ui::EndPanel();
     if (!count)
     {
         UnmountGba();
-        browser.Alert(T("No .fw file", "没找到 .fw 文件"),
+        ui::Alert(T("No .fw file", "没找到 .fw 文件"),
             T("Put it in /_pico/longge on the DS card, or in the GBA card's SD root",
-              "放到 DS 卡的 /_pico/longge 里，或者 GBA 卡 SD 卡的根目录"));
+              "放到 DS 卡的 /_pico/longge 里，或者 GBA 卡 SD 卡的根目录"), ui::AlertKind::Warning);
         return;
     }
-    const char* options[8];
+    ui::SheetItem options[7];
     static char labels[7][80];
     for (int i = 0; i < count; i++)
     {
         mini_snprintf(labels[i], sizeof(labels[i]), "%s %s",
             strncmp(paths[i], "gba:", 4) == 0 ? T("GBA:", "GBA 卡：") : T("DS:", "DS 卡："), gbaPath_name(paths[i]));
-        options[i] = labels[i];
+        options[i] = { labels[i], UiIcon::Chip, false, false };
     }
-    options[count] = T("Back", "返回");
-    int choice = browser.Choose(T("Which firmware?", "用哪个固件？"), options, count + 1);
-    if (choice < 0 || choice >= count)
+    int choice = ui::Choose(T("Which firmware?", "用哪个固件？"), options, count);
+    if (choice < 0)
     {
         UnmountGba();
         return;
     }
 
-    browser.Busy(T("Reading the file", "正在读文件"), gbaPath_name(paths[choice]));
+    ui::Busy(T("Reading the file", "正在读文件"), gbaPath_name(paths[choice]));
     u32 size = 0;
     const char* error = nullptr;
     u8* image = loadFirmware(paths[choice], size, error, _zh);
     UnmountGba();
     if (!image)
     {
-        browser.Alert(T("Can't use this file", "这个文件不能用"), error);
+        ui::Alert(T("Can't use this file", "这个文件不能用"), error, ui::AlertKind::Error);
         return;
     }
     GbaFwHeader newMain = gbaFw_parseHeader(image + GBA_FW_RESCUE_OFFSET);
 
     // the card: a rescue loader that stays, and sectors that fit
-    if (!FlashReady(browser))
+    if (!FlashReady())
     {
         free(image);
         return;
     }
-    browser.Busy(T("Reading the flash", "正在读闪存"), nullptr);
+    ui::Busy(T("Reading the flash", "正在读闪存"));
     GbaFlashInfo flash = gbaFlash_identify();
     browser.SetOperation(T("Checking the firmware", "正在校验固件"), false);
     GbaFwFlashCheck check = gbaFw_checkFlash(&browser);
+    ui::EndPanel();
     const char* refuse = nullptr;
     if (!flash.ok || flash.regions != 1 || !flash.blockSize || (GBA_FW_RESCUE_OFFSET % flash.blockSize) != 0
         || flash.size < GBA_FW_RESCUE_OFFSET + newMain.size)
@@ -1421,7 +1388,7 @@ void GbaSlotProcess::UpdateFirmware(GbaBrowser& browser)
     if (refuse)
     {
         free(image);
-        browser.Alert(T("Not updating", "不升级"), refuse);
+        ui::Alert(T("Not updating", "不升级"), refuse, ui::AlertKind::Warning);
         return;
     }
 
@@ -1431,9 +1398,9 @@ void GbaSlotProcess::UpdateFirmware(GbaBrowser& browser)
     mini_snprintf(question, sizeof(question), T("Update %s to %s?", "把 %s 升级成 %s？"), now, next);
     mini_snprintf(detail, sizeof(detail), T("Rescue loader %u stays; flash copied first", "救砖程序 %u 不动，先备份闪存"),
         check.boot.rescueVersion);
-    if (!browser.Confirm(question, detail, T("Update", "升级"), T("Cancel", "取消"))
-        || !browser.Confirm(T("Sure? Keep the power on", "真的升级？中途别断电"),
-            gbaPath_name(paths[choice]), T("Yes, update", "确定升级"), T("Cancel", "取消")))
+    if (!ui::Confirm(question, detail, T("Update", "升级"), T("Cancel", "取消"))
+        || !ui::Confirm(T("Sure? Keep the power on", "真的升级？中途别断电"),
+            gbaPath_name(paths[choice]), T("Yes, update", "确定升级"), T("Cancel", "取消"), true))
     {
         free(image);
         return;
@@ -1445,7 +1412,8 @@ void GbaSlotProcess::UpdateFirmware(GbaBrowser& browser)
     if (copied != GbaFileResult::Ok)
     {
         free(image);
-        browser.Alert(T("Flash copy failed, not updating", "闪存备份失败，不升级"), browser.ResultText(copied));
+        ui::Alert(T("Flash copy failed, not updating", "闪存备份失败，不升级"), GbaBrowser::ResultText(copied),
+            ui::AlertKind::Error);
         return;
     }
 
@@ -1458,7 +1426,7 @@ void GbaSlotProcess::UpdateFirmware(GbaBrowser& browser)
     if (result == GbaFwUpdateResult::Ok)
     {
         _cart = GbaCart::Detect();
-        browser.Alert(T("Firmware updated", "固件升级好了"), next);
+        ui::Alert(T("Firmware updated", "固件升级好了"), next, ui::AlertKind::Done);
         return;
     }
     const char* what = result == GbaFwUpdateResult::EraseError ? T("Erase failed", "擦除失败")
@@ -1466,21 +1434,23 @@ void GbaSlotProcess::UpdateFirmware(GbaBrowser& browser)
     mini_snprintf(detail, sizeof(detail),
         T("%s. The rescue loader is untouched: hold L while turning the GBA card on, with longge-rescue.fw in its SD root.",
           "%s。救砖程序没动：把 longge-rescue.fw 放到 GBA 卡 SD 根目录，按住 L 开机。"), what);
-    browser.Alert(T("Update failed", "升级失败"), detail);
+    ui::Alert(T("Update failed", "升级失败"), detail, ui::AlertKind::Error);
 }
 
 void GbaSlotProcess::Launch()
 {
     if (_dsiMode)
     {
-        ShowMessage(T("No GBA mode in DSi mode", "DSi 模式下不能切到 GBA 模式"));
+        ui::Play(ui::Sfx::Error);
+        ui::Toast(T("No GBA mode in DSi mode", "DSi 模式下不能切到 GBA 模式"), true);
         return;
     }
     _cart = GbaCart::Detect();
     if (!_cart.present)
     {
-        DrawTop();
-        ShowMessage(T("No GBA cart found, insert one and try again", "没检测到 GBA 卡带，插好再试"));
+        ui::Play(ui::Sfx::Error);
+        ui::Toast(T("No GBA cart found, insert one and try again", "没检测到 GBA 卡带，插好再试"), true);
+        _redrawTop = true;
         return;
     }
 
@@ -1488,22 +1458,23 @@ void GbaSlotProcess::Launch()
     SaveSettings();
 
     // the picked game's save to the DS card first, while the SD card is still ours
-    if (_cart.superFw && _game[0] && _saveBackup && MountGba())
+    if (_cart.superFw && _game[0] && _saveBackup)
     {
-        gbaFill(BOTTOM_FB, 0, 0, 256, 22, kPanel);
-        gbaText_draw(BOTTOM_FB, 192, 128, 4, 250, T("Backing up the save...", "正在备份存档"), kText, _font, GbaTextAlign::Center);
-        GbaSaveBackupResult backup = gbaSaves_backup(_game);
-        if (backup.error)
+        ui::Busy(T("Backing up the save", "正在备份存档"), gbaPath_name(_game));
+        bool ok = MountGba();
+        GbaSaveBackupResult backup = {};
+        if (ok)
+            backup = gbaSaves_backup(_game);
+        ui::EndPanel();
+        if (!ok || backup.error)
         {
             UnmountGba();
-            ShowMessage(T("Save backup failed, START again to go on", "存档备份出错，再按 START 照样启动"));
-            if (!_saveBackupWarned)
-            {
-                _saveBackupWarned = true;
+            if (!ui::Confirm(T("Save backup failed", "存档备份出错"), T("Start the GBA anyway?", "还要照样启动吗？"),
+                T("Start", "照样启动"), T("Cancel", "取消")))
                 return;
-            }
         }
     }
+    ui::Play(ui::Sfx::Launch);
     // the SD card goes back to the firmware: the card ends in flash mode
     UnmountGba();
     // (the cart's header again: the SD card mode may have left the bus busy)
@@ -1534,6 +1505,10 @@ void GbaSlotProcess::Launch()
 
     if (_cart.superFw)
         rechecked = GbaCart::RecheckHandoff(*handoff, seed);
+
+    // the page's slide and backdrop go: the border fills the screen
+    *(vu32*)0x04000038 = 0;
+    *(vu16*)0x05000000 = 0;
 
     // The border: in GBA mode the console shows VRAM A and B in turn, with the
     // GBA picture written into the middle; what is around it stays.

@@ -4,6 +4,19 @@
 
 ### [Unreleased]
 
+#### Changed
+- Longge DS 0.13: the GBA slot page is rebuilt to look and move like a DS game. Every screen is
+  drawn in RAM and only the rows that changed are copied to the screen in the vertical blank, so
+  nothing flickers; text is cached; the cursor, tabs, toggles and highlights glide; pages slide
+  in; dialogs, menus and the keyboard slide up over a dimmed page; there are key sounds (can be
+  turned off). New layout: a home screen with the game that starts (A or START) and four tiles
+  (Games, Files, Settings, Tools); Settings with toggles and segmented controls; Tools as a list
+  with a help text on the top screen; the game picker with All / Recent / Favourites tabs; the
+  file manager with DS card / GBA card tabs. Everything works on the bottom screen alone, with
+  the keys or the pen; the top screen only shows the clock, details, covers and screenshots.
+  The top screen waits until the cursor rests before it reads covers and screenshots from the
+  SD card. Stand-alone app: B asks before powering off. Compile-only: not run on hardware yet.
+
 #### Added
 - GBA slot page (Longge DS): the GBA button in the app bar opens a page for the cart in the GBA
   slot. It picks the screen the GBA game shows on, the backlight level (NDS Lite; the original

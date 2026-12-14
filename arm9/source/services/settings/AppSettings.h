@@ -37,6 +37,8 @@ public:
     String<char, 256> gbaGame = "";
     /// @brief GBA slot: copy the game's save to the DS card before it starts.
     bool gbaSaveBackup = true;
+    /// @brief GBA slot page: the sounds of the keys and the pen.
+    bool gbaSounds = true;
 
     std::unique_ptr<FileAssociation[]> fileAssociations;
     u32 numberOfFileAssociations = 0;

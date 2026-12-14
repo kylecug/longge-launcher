@@ -7,9 +7,10 @@
 #include "fat/ff.h"
 
 /// @brief The GBA slot page: shows the cart and the console, lets the user pick
-///        the screen, the DS Lite brightness and the border, and switches the
-///        console to GBA mode. A Longge SC cart first gets the handoff block
-///        (clock, name, settings) in its SDRAM.
+///        the game, the screen, the DS Lite brightness and the border, and
+///        switches the console to GBA mode. A Longge SC cart first gets the
+///        handoff block (clock, name, settings) in its SDRAM. Everything works
+///        on the bottom screen alone; the top screen only adds details.
 class GbaBrowser;
 
 class alignas(32) GbaSlotProcess : public IProcess
@@ -21,20 +22,6 @@ public:
     void Exit() override;
 
 private:
-    enum Item
-    {
-        ITEM_SCREEN,
-        ITEM_BRIGHTNESS,
-        ITEM_BORDER,
-        ITEM_BORDER_INFO,
-        ITEM_GAME,
-        ITEM_SAVE_BACKUP,
-        ITEM_BACK,
-        ITEM_TOOLS,
-        ITEM_LAUNCH,
-        ITEM_COUNT
-    };
-
     struct CountText
     {
         char text[40];
@@ -52,8 +39,8 @@ private:
 
     const nft2_header_t* _font = nullptr;
     const nft2_header_t* _titleFont = nullptr;
+    const nft2_header_t* _smallFont = nullptr;
     bool _zh = false;
-    bool _zhUsb = false;
 
     GbaCartInfo _cart;
     bool _dsiMode = false;
@@ -64,24 +51,21 @@ private:
     bool _borderInfo = true;
     bool _changed = false;
     bool _hasUsb = false;
-    bool _usb = false;
     bool _saveBackup = true;
+    bool _sounds = true;
     char _game[GBA_PATH_MAX] = {}; // "gba:/..." or empty: the firmware's menu
 
     FATFS* _gbaFs = nullptr;
     bool _gbaMounted = false;
     int _gbaError = 0;
-    bool _saveBackupWarned = false;
-    u16 _usbState = 0xFFFF;
+    char _flashText[48] = {}; // what the flash said, once read
 
-    int _selected = ITEM_LAUNCH;
-    u16 _prevKeys = 0;
-    bool _prevTouch = false;
-    int _touchOffFrames = 0;
-    char _message[96] = {};
-    int _messageFrames = 0;
-    int _lastSecond = -1;
-    int _frame = 0;
+    // home
+    int _focus = 0;
+    int _lastTile = 1;
+    int _h16[4] = { -1, -1, -1, -1 };
+    bool _redraw = true;
+    bool _redrawTop = true;
 
     u16 _accent = 0;
     u8 _accentRgb[3] = {};
@@ -91,30 +75,26 @@ private:
 
     void InitVideo();
     void MainLoop();
-    void HandleInput();
-    void ChangeItem(int item, int direction);
-    void Activate(int item);
-    void ActivateItem(int item);
-    void SyncInput();
-    bool PenDown(bool touching);
-    void ShowMessage(const char* text);
-    void DrawTop();
-    void DrawTopClock();
-    void DrawBottom();
+    void DrawHome();
+    void DrawHomeTop();
+    void OpenHomeItem(int focus);
+    void Leave();
+    void OpenSettings();
+    void OpenTools();
+    void OpenPicker();
+    void OpenFiles();
     void Launch();
+    void CartText(char* dst, int size, bool& warn) const;
+    bool GbaCard() const;
     bool MountGba();
     void UnmountGba();
-    void OpenPicker();
-    void OpenTools();
-    void OpenFiles();
     void ShowGbaError();
-    bool FlashReady(GbaBrowser& browser);
+    bool FlashReady();
     void CheckFirmware(GbaBrowser& browser);
     void BackupFlash(GbaBrowser& browser);
     void UpdateFirmware(GbaBrowser& browser);
     int FindFirmwareFiles(char (*paths)[GBA_PATH_MAX], int max);
     void StartUsb();
-    void DrawUsb();
     void UsbLoop();
     void SaveSettings();
     void RestoreLauncherBacklight();
