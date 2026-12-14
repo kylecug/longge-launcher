@@ -43,8 +43,9 @@ int gbaText_utf8ToUtf16(const char* src, char16_t* dst, int dstLength)
 
 bool gbaText_canRender(const nft2_header_t* font, const char* utf8)
 {
-    char16_t text[128];
-    gbaText_utf8ToUtf16(utf8, text, 128);
+    // (the whole page's Chinese is checked at once: several hundred characters)
+    static char16_t text[1024];
+    gbaText_utf8ToUtf16(utf8, text, 1024);
     const nft2_header_t* fallback = nft2_getFallbackFont();
     for (int i = 0; text[i]; i++)
     {
