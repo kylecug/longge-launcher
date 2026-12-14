@@ -24,6 +24,7 @@ private:
         ITEM_BORDER,
         ITEM_BORDER_INFO,
         ITEM_BACK,
+        ITEM_USB,
         ITEM_LAUNCH,
         ITEM_COUNT
     };
@@ -46,6 +47,7 @@ private:
     const nft2_header_t* _font = nullptr;
     const nft2_header_t* _titleFont = nullptr;
     bool _zh = false;
+    bool _zhUsb = false;
 
     GbaCartInfo _cart;
     bool _dsiMode = false;
@@ -55,6 +57,9 @@ private:
     bool _border = true;
     bool _borderInfo = true;
     bool _changed = false;
+    bool _hasUsb = false;
+    bool _usb = false;
+    u16 _usbState = 0xFFFF;
 
     int _selected = ITEM_LAUNCH;
     u16 _prevKeys = 0;
@@ -80,6 +85,9 @@ private:
     void DrawTopClock();
     void DrawBottom();
     void Launch();
+    void StartUsb();
+    void DrawUsb();
+    void UsbLoop();
     void SaveSettings();
     void RestoreLauncherBacklight();
 

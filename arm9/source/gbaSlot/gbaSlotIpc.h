@@ -15,3 +15,7 @@ void gbaIpc_switchToGbaMode(bool bottom, int level);
 
 /// @brief Powers the console off (the stand-alone app's Back).
 void gbaIpc_powerOff();
+
+/// @brief Starts the DSpico USB mode on the ARM7. Hand the GBA slot to the
+///        ARM7 first, and touch the SD card no more.
+void gbaIpc_startUsb();

@@ -35,3 +35,8 @@ void gbaIpc_switchToGbaMode(bool bottom, int level)
         message |= IPC_GBA_LEVEL_SET | ((level & 3) << IPC_GBA_LEVEL_SHIFT);
     ipc_sendFifoMessage(IPC_CHANNEL_GBA, message);
 }
+
+void gbaIpc_startUsb()
+{
+    ipc_sendFifoMessage(IPC_CHANNEL_GBA, IPC_GBA_USB_START);
+}

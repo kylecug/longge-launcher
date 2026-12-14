@@ -1,0 +1,7 @@
+#pragma once
+
+/// @brief Starts the DSpico USB port: a drive for the microSD card and a
+///        serial port with the debug monitor (see docs/usb-mode.md). The ARM9
+///        must not use the SD card from then on, and must have handed the GBA
+///        slot to the ARM7. There is no way back but powering off.
+void usbMode_start();

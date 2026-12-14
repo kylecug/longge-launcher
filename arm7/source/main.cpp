@@ -33,6 +33,9 @@
 #include "Arm7State.h"
 #include "mmc/tmio.h"
 #include "touchScreen.h"
+#include "usb/UsbMode.h"
+
+rtos_mutex_t gCardMutex;
 
 static NocashOutputStream sNocashOutputStream;
 static PlainLogger sPlainLogger = PlainLogger(LogLevel::All, std::unique_ptr<IOutputStream>(&sNocashOutputStream));
@@ -234,6 +237,9 @@ static void applyPendingGba()
         ipc_sendFifoMessage(IPC_CHANNEL_GBA, IPC_GBA_BATTERY_REPLY | (low ? IPC_GBA_BATTERY_LOW : 0));
     }
 
+    if (request & IPC_GBA_USB_START)
+        usbMode_start();
+
     if (request & IPC_GBA_POWER_OFF)
     {
         sExitMode = ExitMode::PowerOff;
@@ -320,6 +326,8 @@ static void initializeArm7()
     rtos_initIrq();
     rtos_startMainThread();
     ipc_initFifoSystem();
+
+    rtos_createMutex(&gCardMutex);
 
     clearSoundRegisters();
 

@@ -21,6 +21,9 @@
 #include "GbaText.h"
 #include "GbaBorder.h"
 #include "GbaSlotProcess.h"
+#include "sharedMemory.h"
+
+extern u8 gDldiStub[];
 
 // Both engines show one 256x192 16 bit bitmap on BG3 (mode 5), as the border
 // itself is drawn later. The main engine is the bottom screen in the launcher.
@@ -43,7 +46,7 @@
 #endif
 
 /// @brief This app's own version, on the border and in the handoff.
-#define LONGGE_DS_VERSION   "0.5"
+#define LONGGE_DS_VERSION   "0.6"
 #define CUSTOM_BORDER_PATH  "/_pico/longge/gbaborder.bmp"
 
 #define ROW_X       8
@@ -57,6 +60,12 @@
 #define BACK_W      84
 #define LAUNCH_X    100
 #define LAUNCH_W    148
+// with the USB button (DSpico only) the three share the row
+#define BACK3_W     64
+#define USB3_X      78
+#define USB3_W      56
+#define LAUNCH3_X   140
+#define LAUNCH3_W   108
 
 // The DS favourite colours, as the DS menu shows them
 static const u8 kFavoriteColors[16][3] =
@@ -91,6 +100,11 @@ static const char kAllChinese[] =
     "开始玩快乐！，：周一二三四五六日这台是模式下不能切到没检测到请插好再试"
     "读不回来照样启动不过固件收不到信息改设置直接左右上下选择"
     "写进内存按（）关机槽";
+
+// The USB screen's texts, checked on their own (only shown on a DSpico)
+static const char kUsbChinese[] =
+    "模式电脑连上等插线把的卡当盘用调试通道已打开收到条命令拔前先在里弹出按关机"
+    "要退出只能这会和都断开没有正，：";
 
 static u32 daysSince1970(int year, int month, int day)
 {
@@ -153,12 +167,28 @@ static void copyUtf8(char* dst, int dstSize, const char* src)
 GbaSlotProcess::GbaSlotProcess(IAppSettingsService& appSettingsService)
     : _appSettingsService(appSettingsService) { }
 
+/// @brief Whether the DS card is a DSpico, going by its DLDI driver's name:
+///        only a DSpico answers the USB card commands.
+static bool isDsPico()
+{
+    const char* name = (const char*)gDldiStub + 0x10;
+    for (int i = 0; i < 44 && name[i]; i++)
+    {
+        if ((name[i] | 0x20) == 'p' && (name[i + 1] | 0x20) == 'i'
+            && (name[i + 2] | 0x20) == 'c' && (name[i + 3] | 0x20) == 'o')
+            return true;
+    }
+    return false;
+}
+
 void GbaSlotProcess::Run()
 {
     DefaultFontRepository fontRepository;
     _font = fontRepository.GetFont(FontType::Medium10);
     _titleFont = fontRepository.GetFont(FontType::Medium11);
     _zh = gbaText_canRender(_font, kAllChinese);
+    _zhUsb = _zh && gbaText_canRender(_font, kUsbChinese);
+    _hasUsb = isDsPico();
 
     _dsiMode = Environment::IsDsiMode();
     _hasLevels = !_dsiMode && backlight_hasLevels();
@@ -309,7 +339,18 @@ void GbaSlotProcess::HandleInput()
     {
         int direction = has(InputKey::DpadLeft) ? -1 : 1;
         if (selected >= ITEM_BACK)
-            selected = selected == ITEM_BACK ? ITEM_LAUNCH : ITEM_BACK;
+        {
+            // the buttons in a row, wrapping round
+            int buttons[3] = { ITEM_BACK, ITEM_USB, ITEM_LAUNCH };
+            int count = _hasUsb ? 3 : 2;
+            if (!_hasUsb)
+                buttons[1] = ITEM_LAUNCH;
+            int index = 0;
+            for (int i = 0; i < count; i++)
+                if (buttons[i] == selected)
+                    index = i;
+            selected = buttons[(index + direction + count) % count];
+        }
         else
             ChangeItem(selected, direction);
     }
@@ -324,12 +365,21 @@ void GbaSlotProcess::HandleInput()
         int x = touchPoint.x, y = touchPoint.y;
         if (y >= BUTTON_Y && y < BUTTON_Y + BUTTON_H)
         {
-            if (x >= BACK_X && x < BACK_X + BACK_W)
+            int backW = _hasUsb ? BACK3_W : BACK_W;
+            int launchX = _hasUsb ? LAUNCH3_X : LAUNCH_X;
+            int launchW = _hasUsb ? LAUNCH3_W : LAUNCH_W;
+            if (x >= BACK_X && x < BACK_X + backW)
             {
                 Activate(ITEM_BACK);
                 return;
             }
-            if (x >= LAUNCH_X && x < LAUNCH_X + LAUNCH_W)
+            if (_hasUsb && x >= USB3_X && x < USB3_X + USB3_W)
+            {
+                _selected = ITEM_USB;
+                Activate(ITEM_USB);
+                return;
+            }
+            if (x >= launchX && x < launchX + launchW)
             {
                 _selected = ITEM_LAUNCH;
                 Activate(ITEM_LAUNCH);
@@ -416,6 +466,10 @@ void GbaSlotProcess::Activate(int item)
     else if (item == ITEM_LAUNCH)
     {
         Launch();
+    }
+    else if (item == ITEM_USB)
+    {
+        StartUsb();
     }
     else
     {
@@ -679,17 +733,131 @@ void GbaSlotProcess::DrawBottom()
     }
 
     bool canLaunch = !_dsiMode;
+    int backW = _hasUsb ? BACK3_W : BACK_W;
+    int launchX = _hasUsb ? LAUNCH3_X : LAUNCH_X;
+    int launchW = _hasUsb ? LAUNCH3_W : LAUNCH_W;
     u16 backColor = _selected == ITEM_BACK ? gbaMix(kPanel, _accent, 60) : kPanel;
-    gbaFill(fb, BACK_X, BUTTON_Y, BACK_W, BUTTON_H, backColor);
-    gbaText_draw(fb, 192, BACK_X + BACK_W / 2, BUTTON_Y + 9, BACK_W, BACK_LABEL, kText, _font, GbaTextAlign::Center);
+    gbaFill(fb, BACK_X, BUTTON_Y, backW, BUTTON_H, backColor);
+    gbaText_draw(fb, 192, BACK_X + backW / 2, BUTTON_Y + 9, backW, BACK_LABEL, kText, _font, GbaTextAlign::Center);
+
+    if (_hasUsb)
+    {
+        u16 usbColor = _selected == ITEM_USB ? gbaMix(kPanel, _accent, 60) : kPanel;
+        gbaFill(fb, USB3_X, BUTTON_Y, USB3_W, BUTTON_H, usbColor);
+        gbaText_draw(fb, 192, USB3_X + USB3_W / 2, BUTTON_Y + 9, USB3_W, "USB", kText, _font, GbaTextAlign::Center);
+    }
 
     u16 launchColor = !canLaunch ? kPanel
         : (_selected == ITEM_LAUNCH ? _accent : gbaMix(kPanel, _accent, 150));
-    gbaFill(fb, LAUNCH_X, BUTTON_Y, LAUNCH_W, BUTTON_H, launchColor);
+    gbaFill(fb, launchX, BUTTON_Y, launchW, BUTTON_H, launchColor);
     if (_selected == ITEM_LAUNCH && canLaunch)
-        gbaFill(fb, LAUNCH_X, BUTTON_Y + BUTTON_H - 2, LAUNCH_W, 2, kText);
-    gbaText_draw(fb, 192, LAUNCH_X + LAUNCH_W / 2, BUTTON_Y + 9, LAUNCH_W,
+        gbaFill(fb, launchX, BUTTON_Y + BUTTON_H - 2, launchW, 2, kText);
+    gbaText_draw(fb, 192, launchX + launchW / 2, BUTTON_Y + 9, launchW,
         T("Start GBA", "启动 GBA"), canLaunch ? Rgb15(1, 1, 2) : kFaded, _font, GbaTextAlign::Center);
+}
+
+// ---------------------------------------------------------------------------
+// USB mode (DSpico): the SD card as a USB drive, plus the debug monitor
+
+#define U(en, zh) (_zhUsb ? (zh) : (en))
+
+void GbaSlotProcess::StartUsb()
+{
+    // the last time the SD card is touched from here: the PC owns it now
+    SaveSettings();
+    GbaCart::ReleaseSlot();
+    _usb = true;
+    SHARED_USB_STATE = 0;
+    gbaIpc_startUsb();
+    DrawUsb();
+    UsbLoop();
+}
+
+void GbaSlotProcess::DrawUsb()
+{
+    u16 state = SHARED_USB_STATE;
+    _usbState = state;
+    bool started = (state & 1) != 0;
+    bool mounted = (state & 2) != 0;
+    bool monitor = (state & 4) != 0;
+    char line[96];
+
+    // everything that matters is on the bottom screen, the top one may be dead
+    vu16* fb = BOTTOM_FB;
+    gbaFill(fb, 0, 0, 256, 192, kBackground);
+    gbaFill(fb, 0, 0, 256, 22, kPanel);
+    gbaText_draw(fb, 192, 10, 4, 150, U("USB mode", "USB 模式"), kText, _font);
+    gbaText_draw(fb, 192, 246, 4, 80, "DS " LONGGE_DS_VERSION, kFaded, _font, GbaTextAlign::Right);
+
+    gbaFill(fb, 8, 30, 240, 26, kPanel);
+    gbaFill(fb, 8, 30, 3, 26, mounted ? _accent : kWarn);
+    const char* drive = !started ? U("Starting...", "正在打开")
+        : mounted ? U("PC connected: SD card is a USB drive", "电脑已连上，SD 卡当 U 盘用")
+        : U("Plug the cable into the PC", "把线插到电脑上，等电脑连上");
+    gbaText_draw(fb, 192, 20, 36, 224, drive, mounted ? kText : kWarn, _font);
+
+    gbaFill(fb, 8, 60, 240, 26, kPanel);
+    gbaFill(fb, 8, 60, 3, 26, monitor ? _accent : kFaded);
+    if (monitor)
+    {
+        if (_zhUsb)
+            mini_snprintf(line, sizeof(line), "调试通道已打开，收到 %d 条命令", state >> 8);
+        else
+            mini_snprintf(line, sizeof(line), "Debug channel open, %d commands", state >> 8);
+    }
+    else
+    {
+        mini_snprintf(line, sizeof(line), "%s", U("Debug channel: not open", "调试通道：没有打开"));
+    }
+    gbaText_draw(fb, 192, 20, 66, 224, line, monitor ? kText : kDim, _font);
+
+    gbaText_draw(fb, 192, 16, 98, 232, U("Eject the drive on the PC first",
+        "拔线前先在电脑里弹出 U 盘"), kDim, _font);
+    gbaText_draw(fb, 192, 16, 118, 232, U("The only way out is power off",
+        "要退出只能关机，这会和电脑都断开"), kDim, _font);
+
+    gbaFill(fb, BACK_X, BUTTON_Y, 240, BUTTON_H, kPanel);
+    gbaText_draw(fb, 192, 128, BUTTON_Y + 9, 240, U("B: power off", "按 B 关机"), kText, _font, GbaTextAlign::Center);
+
+    // the top screen only repeats the headline
+    vu16* top = TOP_FB;
+    gbaFill(top, 0, 0, 256, 192, kBackground);
+    gbaText_draw(top, 192, 128, 80, 240, U("USB mode", "USB 模式"), kText, _titleFont, GbaTextAlign::Center);
+    gbaText_draw(top, 192, 128, 104, 240, drive, mounted ? kDim : kWarn, _font, GbaTextAlign::Center);
+}
+
+void GbaSlotProcess::UsbLoop()
+{
+    while (true)
+    {
+        VBlank::Wait();
+        _frame++;
+        PadInputSource pad;
+        TouchInputSource touch;
+        u16 keys = (u16)pad.Sample();
+        u16 pressed = keys & ~_prevKeys;
+        _prevKeys = keys;
+        Point touchPoint(0, 0);
+        bool touching = touch.Sample(touchPoint);
+        bool penDown = touching && !_prevTouch;
+        _prevTouch = touching;
+        bool off = (pressed & (u16)InputKey::B) != 0
+            || (penDown && touchPoint.y >= BUTTON_Y && touchPoint.y < BUTTON_Y + BUTTON_H);
+        if (off)
+        {
+            for (int fade = 0; fade <= 16; fade += 2)
+            {
+                VBlank::Wait();
+                REG_MASTER_BRIGHT_A = 0x8000 | fade;
+                REG_MASTER_BRIGHT_B = 0x8000 | fade;
+            }
+            gbaIpc_powerOff();
+            while (true)
+                VBlank::Wait();
+        }
+        if ((_frame & 7) == 0 && SHARED_USB_STATE != _usbState)
+            DrawUsb();
+    }
 }
 
 // ---------------------------------------------------------------------------

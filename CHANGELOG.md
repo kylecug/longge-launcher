@@ -17,6 +17,13 @@
   on the GBA slot page. Start it from any launcher (DSpico or a DLDI flashcart) to try the GBA
   slot without replacing `_picoboot.nds`. It keeps its settings in `/_pico/longge/settings.json`,
   away from the launcher's, and its Back button powers the console off.
+- Longge DS 0.6: USB mode on a DSpico. A USB button on the GBA slot page (shown only when the
+  DLDI driver is the DSpico's) turns the DSpico's USB-C port into a USB drive for its microSD card
+  and a serial port with a small debug monitor: `r8/r16/r32`, `w8/w16/w32`, `sc` (Supercard mode),
+  `ex` (slot timing and PHI), `dump` and `crc`, limited to the GBA slot. `tools/longge_usb.py`
+  talks to it from a PC (`probe` runs the SDRAM read test). The USB stack is TinyUSB
+  (`libs/tinyusb`, MIT) with the DSpico device driver from LNH-team/dspico-usb-examples (zlib),
+  running on the ARM7. The only way out of USB mode is powering off. Compile-tested only.
 - Longge DS 0.5: usable without a top screen. GBA games go to the bottom screen by default (the
   setting moved to a new key, so installs that saved the old top default get the new one), and
   the bottom screen's header shows the cart (Longge SC version, no cart, plain cart) and a low

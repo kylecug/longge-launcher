@@ -13,8 +13,8 @@ ARM_NONE_EABI_PATH	?= $(WONDERFUL_TOOLCHAIN)/toolchain/gcc-arm-none-eabi/bin/
 # Source code paths
 # -----------------
 
-SOURCEDIRS	:= arm7/source common
-INCLUDEDIRS	:= arm7/source common
+SOURCEDIRS	:= arm7/source common libs/tinyusb/src
+INCLUDEDIRS	:= arm7/source common arm7/source/usb libs/tinyusb/src
 BINDIRS		:=
 
 # Defines passed to all files

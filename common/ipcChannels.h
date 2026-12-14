@@ -29,3 +29,6 @@
 #define IPC_GBA_BATTERY_LOW     (1 << 9)
 /// The stand-alone Longge DS app has nothing to go back to: its Back powers off.
 #define IPC_GBA_POWER_OFF       (1 << 10)
+/// Start the DSpico USB mode (drive + debug monitor). The ARM9 must have
+/// handed the GBA slot to the ARM7 and stopped using the SD card.
+#define IPC_GBA_USB_START       (1 << 11)
