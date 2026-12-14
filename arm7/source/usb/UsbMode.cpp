@@ -11,6 +11,7 @@
 #include "tusb.h"
 #include "sharedMemory.h"
 #include "UsbMode.h"
+#include "DSPicoUsb.h"
 
 extern FN_MEDIUM_READSECTORS _DLDI_readSectors_ptr;
 extern FN_MEDIUM_WRITESECTORS _DLDI_writeSectors_ptr;
@@ -33,7 +34,7 @@ static u8 sCommandCount;
 
 static void setState(u16 flags)
 {
-    SHARED_USB_STATE = flags | (sCommandCount << 8);
+    SHARED_USB_STATE = flags | (gDspicoUsbDiag & 0xF8) | (sCommandCount << 8);
 }
 
 static void updateState()
@@ -474,6 +475,14 @@ extern "C" void tud_mount_cb(void)
 extern "C" void tud_umount_cb(void)
 {
     rtos_signalEvent(&sMonitorEvent);
+}
+
+void usbMode_poll()
+{
+    if (!sStarted)
+        return;
+    dcd_dspico_poll();
+    updateState();
 }
 
 void usbMode_start()

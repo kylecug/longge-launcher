@@ -70,7 +70,18 @@ static void sendCommand(u64 command)
     rtos_unlockMutex(&gCardMutex);
 }
 
+// Longge DS: what the DSpico said, for the USB screen (DSPICO_DIAG_*)
+volatile u16 gDspicoUsbDiag;
+
 static void cardIrq(u32 irqMask)
+{
+    gDspicoUsbDiag |= DSPICO_DIAG_IRQ;
+    rtos_signalEvent(&sCardIrqEvent);
+}
+
+// Longge DS: asks for events without waiting for the card interrupt, in case
+// it never comes
+void dcd_dspico_poll()
 {
     rtos_signalEvent(&sCardIrqEvent);
 }

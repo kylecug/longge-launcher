@@ -472,6 +472,7 @@ int main()
         SHARED_KEY_XY = keys;
         applyPendingBacklight();
         applyPendingGba();
+        usbMode_poll();
         checkLidSleep();
         updateArm7();
     }

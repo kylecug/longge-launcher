@@ -27,3 +27,12 @@
 
 #define DSPICO_USB_DEFAULT_COMMAND_SETTINGS    (MCCNT1_DIR_READ | MCCNT1_RESET_OFF | MCCNT1_CLK_6_7_MHZ | MCCNT1_LEN_0 | MCCNT1_CMD_SCRAMBLE |\
     MCCNT1_LATENCY2(0) | MCCNT1_CLOCK_SCRAMBLER | MCCNT1_READ_DATA_DESCRAMBLE | MCCNT1_LATENCY1(0))
+
+// Longge DS diagnostics, the bits of gDspicoUsbDiag
+#define DSPICO_DIAG_IRQ         (1 << 3)    // the card interrupt fired
+#define DSPICO_DIAG_EVENT       (1 << 4)    // an event came
+#define DSPICO_DIAG_RESET       (1 << 5)    // the PC reset the bus
+#define DSPICO_DIAG_SETUP       (1 << 6)    // the PC sent a request
+#define DSPICO_DIAG_NO_ANSWER   (1 << 7)    // GET_EVENT read all ones
+extern volatile u16 gDspicoUsbDiag;
+void dcd_dspico_poll();

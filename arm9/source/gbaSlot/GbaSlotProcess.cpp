@@ -46,7 +46,7 @@ extern u8 gDldiStub[];
 #endif
 
 /// @brief This app's own version, on the border and in the handoff.
-#define LONGGE_DS_VERSION   "0.6"
+#define LONGGE_DS_VERSION   "0.7"
 #define CUSTOM_BORDER_PATH  "/_pico/longge/gbaborder.bmp"
 
 #define ROW_X       8
@@ -104,7 +104,7 @@ static const char kAllChinese[] =
 // The USB screen's texts, checked on their own (only shown on a DSpico)
 static const char kUsbChinese[] =
     "模式电脑连上等插线把的卡当盘用调试通道已打开收到条命令拔前先在里弹出按关机"
-    "要退出只能这会和都断开没有正，：";
+    "要退出只能这会和都断开没有正，：中断有无事件复位请求不回应命令固件可能太老";
 
 static u32 daysSince1970(int year, int month, int day)
 {
@@ -235,6 +235,10 @@ void GbaSlotProcess::Exit()
 
 void GbaSlotProcess::InitVideo()
 {
+    // engine A on the bottom screen, whatever the loader left: what matters is
+    // drawn there, for consoles without a top screen
+    REG_POWCNT &= ~POWCNT_DISP_MAIN_TOP_SUB_BOTTOM;
+
     REG_MASTER_BRIGHT_A = 0x4010;
     REG_MASTER_BRIGHT_B = 0x4010;
 
@@ -811,10 +815,30 @@ void GbaSlotProcess::DrawUsb()
     }
     gbaText_draw(fb, 192, 20, 66, 224, line, monitor ? kText : kDim, _font);
 
-    gbaText_draw(fb, 192, 16, 98, 232, U("Eject the drive on the PC first",
-        "拔线前先在电脑里弹出 U 盘"), kDim, _font);
-    gbaText_draw(fb, 192, 16, 118, 232, U("The only way out is power off",
-        "要退出只能关机，这会和电脑都断开"), kDim, _font);
+    // what the DSpico said: card interrupt, any event, bus reset, a request
+    if (state & USB_STATE_NO_ANSWER)
+    {
+        gbaText_draw(fb, 192, 16, 92, 232, U("DSpico ignores USB: firmware too old?",
+            "DSpico 不回应 USB 命令，固件可能太老"), kWarn, _font);
+    }
+    else
+    {
+        auto mark = [this] (bool on) { return on ? U("yes", "有") : U("no", "无"); };
+        if (_zhUsb)
+            mini_snprintf(line, sizeof(line), "中断 %s  事件 %s  复位 %s  请求 %s",
+                mark(state & USB_STATE_IRQ), mark(state & USB_STATE_EVENT),
+                mark(state & USB_STATE_RESET), mark(state & USB_STATE_SETUP));
+        else
+            mini_snprintf(line, sizeof(line), "irq %s  event %s  reset %s  request %s",
+                mark(state & USB_STATE_IRQ), mark(state & USB_STATE_EVENT),
+                mark(state & USB_STATE_RESET), mark(state & USB_STATE_SETUP));
+        gbaText_draw(fb, 192, 16, 92, 232, line, kDim, _font);
+    }
+
+    gbaText_draw(fb, 192, 16, 114, 232, U("Eject the drive on the PC first",
+        "拔线前先在电脑里弹出 U 盘"), kFaded, _font);
+    gbaText_draw(fb, 192, 16, 132, 232, U("The only way out is power off",
+        "要退出只能关机，这会和电脑都断开"), kFaded, _font);
 
     gbaFill(fb, BACK_X, BUTTON_Y, 240, BUTTON_H, kPanel);
     gbaText_draw(fb, 192, 128, BUTTON_Y + 9, 240, U("B: power off", "按 B 关机"), kText, _font, GbaTextAlign::Center);

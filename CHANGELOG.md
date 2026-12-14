@@ -17,6 +17,12 @@
   on the GBA slot page. Start it from any launcher (DSpico or a DLDI flashcart) to try the GBA
   slot without replacing `_picoboot.nds`. It keeps its settings in `/_pico/longge/settings.json`,
   away from the launcher's, and its Back button powers the console off.
+- Longge DS 0.7: on a real DS Lite 0.6 opened USB but the PC never saw a device, and the stand-alone
+  app drew its page on the top screen (the loader leaves engine A on top). The page now puts
+  engine A on the bottom screen itself. The USB screen shows what the DSpico said (card interrupt,
+  any event, bus reset, a request from the PC, or no answer at all, which points to DSpico firmware
+  without the USB commands), and the ARM7 now also asks for USB events once a frame instead of
+  only on the card interrupt.
 - Longge DS 0.6: USB mode on a DSpico. A USB button on the GBA slot page (shown only when the
   DLDI driver is the DSpico's) turns the DSpico's USB-C port into a USB drive for its microSD card
   and a serial port with a small debug monitor: `r8/r16/r32`, `w8/w16/w32`, `sc` (Supercard mode),
