@@ -12,6 +12,9 @@
 #include "DSPicoUsb.h"
 #include "DSPicoUsbInEndpoint.h"
 #include "DSPicoUsbOutEndpoint.h"
+#include "usbDiag.h"
+
+extern usb_diag_t* gUsbDiag;
 
 //--------------------------------------------------------------------+
 // MACRO TYPEDEF CONSTANT ENUM DECLARATION
@@ -63,6 +66,8 @@ static DSPicoUsbOutEndpoint sOutEndpoints[16] =
 
 static void sendCommand(u64 command)
 {
+    if (gUsbDiag)
+        gUsbDiag->commands++;
     rtos_lockMutex(&gCardMutex);
     card_romSetCmd(command);
     card_romStartXfer(DSPICO_USB_DEFAULT_COMMAND_SETTINGS, false);
@@ -76,6 +81,8 @@ volatile u16 gDspicoUsbDiag;
 static void cardIrq(u32 irqMask)
 {
     gDspicoUsbDiag |= DSPICO_DIAG_IRQ;
+    if (gUsbDiag)
+        gUsbDiag->irqs++;
     rtos_signalEvent(&sCardIrqEvent);
 }
 
@@ -102,8 +109,26 @@ static void usbThreadMain(void* arg)
                 MCCNT1_LATENCY2(4) | MCCNT1_CLOCK_SCRAMBLER | MCCNT1_READ_DATA_DESCRAMBLE | MCCNT1_LATENCY1(0), false);
             card_romCpuRead(&event, 1);
             rtos_unlockMutex(&gCardMutex);
+            if (gUsbDiag)
+            {
+                gUsbDiag->polls++;
+                if (event != 0)
+                    gUsbDiag->lastEvent = event;
+            }
+            if (event == 0xFFFFFFFF)
+            {
+                // the card didn't answer at all
+                gDspicoUsbDiag |= DSPICO_DIAG_NO_ANSWER;
+                break;
+            }
             lastEvent = (event >> 31) != 0;
             event &= ~(1 << 31);
+            if (event != 0)
+            {
+                gDspicoUsbDiag |= DSPICO_DIAG_EVENT;
+                if (gUsbDiag)
+                    gUsbDiag->events++;
+            }
             if (event == 0)
             {
                 // USB_EVENT_NONE
@@ -112,6 +137,7 @@ static void usbThreadMain(void* arg)
             else if ((event >> 30) == 1)
             {
                 // USB_EVENT_SETUP_RECEIVED
+                gDspicoUsbDiag |= DSPICO_DIAG_SETUP;
                 tusb_control_request_t setup;
                 setup.wLength = (event >> 16) & 0x1FFF;
                 u32 direction = (event >> 29) & 1;
@@ -153,6 +179,7 @@ static void usbThreadMain(void* arg)
             else if (event == 1)
             {
                 // USB_EVENT_BUS_RESET
+                gDspicoUsbDiag |= DSPICO_DIAG_RESET;
                 dcd_event_bus_reset(0, TUSB_SPEED_FULL, true);
             }
             else if (event == 2)

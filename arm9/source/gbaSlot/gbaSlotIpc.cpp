@@ -2,6 +2,8 @@
 #include <libtwl/ipc/ipcFifoSystem.h>
 #include "ipcChannels.h"
 #include "gbaSlotIpc.h"
+#include <string.h>
+#include <nds/arm9/cache.h>
 
 static volatile s8 sBatteryLow = -1;
 
@@ -36,7 +38,10 @@ void gbaIpc_switchToGbaMode(bool bottom, int level)
     ipc_sendFifoMessage(IPC_CHANNEL_GBA, message);
 }
 
-void gbaIpc_startUsb()
+void gbaIpc_startUsb(usb_diag_t* diag)
 {
+    memset(diag, 0, sizeof(usb_diag_t));
+    DC_FlushRange(diag, sizeof(usb_diag_t));
+    ipc_sendFifoMessage(IPC_CHANNEL_USB_DIAG, ((u32)diag & 0x3FFFFF) >> 2);
     ipc_sendFifoMessage(IPC_CHANNEL_GBA, IPC_GBA_USB_START);
 }

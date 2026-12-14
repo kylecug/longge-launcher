@@ -9,3 +9,6 @@ void usbMode_start();
 /// @brief Once a frame: asks the DSpico for USB events whether or not its
 ///        interrupt came, and updates the state the ARM9 shows.
 void usbMode_poll();
+
+/// @brief Where the ARM9's usb_diag_t is (IPC_CHANNEL_USB_DIAG data).
+void usbMode_setDiag(u32 data);

@@ -12,6 +12,11 @@
 #include "sharedMemory.h"
 #include "UsbMode.h"
 #include "DSPicoUsb.h"
+#include "usbDiag.h"
+
+usb_diag_t* gUsbDiag;
+static u8 sCheckBuffer[512] alignas(4);
+static u32 sPollFrames;
 
 extern FN_MEDIUM_READSECTORS _DLDI_readSectors_ptr;
 extern FN_MEDIUM_WRITESECTORS _DLDI_writeSectors_ptr;
@@ -483,6 +488,21 @@ void usbMode_poll()
         return;
     dcd_dspico_poll();
     updateState();
+
+    // once a second while no PC is there: does the card still answer at all?
+    if (gUsbDiag && !tud_mounted() && (++sPollFrames % 60) == 0)
+    {
+        rtos_lockMutex(&gCardMutex);
+        _DLDI_readSectors_ptr(0, 1, sCheckBuffer);
+        rtos_unlockMutex(&gCardMutex);
+        gUsbDiag->sdFooter = sCheckBuffer[510] | (sCheckBuffer[511] << 8);
+        gUsbDiag->sdChecks++;
+    }
+}
+
+void usbMode_setDiag(u32 data)
+{
+    gUsbDiag = (usb_diag_t*)(0x02000000 | (data << 2));
 }
 
 void usbMode_start()
@@ -496,6 +516,8 @@ void usbMode_start()
     REG_EXMEMSTAT7 = (REG_EXMEMSTAT7 & ~0x7F) | 0x0F;
 
     sSdBlockCount = findSdCardBlockCount();
+    if (gUsbDiag)
+        gUsbDiag->sdBlocks = sSdBlockCount;
 
     rtos_createEvent(&sMonitorEvent);
     tusb_rhport_init_t init =

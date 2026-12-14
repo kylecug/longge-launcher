@@ -17,6 +17,8 @@
 // the battery state, which the ARM7 answers on the same channel with
 // IPC_GBA_BATTERY_REPLY, plus IPC_GBA_BATTERY_LOW when the PMIC says low.
 #define IPC_CHANNEL_GBA     22
+/// The address of the ARM9's usb_diag_t (common/usbDiag.h), as (address & 0x3FFFFF) >> 2.
+#define IPC_CHANNEL_USB_DIAG 23
 
 #define IPC_GBA_SWITCH          (1 << 0)
 #define IPC_GBA_ASK_BATTERY     (1 << 1)

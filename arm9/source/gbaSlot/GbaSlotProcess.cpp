@@ -2,6 +2,7 @@
 #include <string.h>
 #include <memory>
 #include <nds/system.h>
+#include <nds/arm9/cache.h>
 #include <libtwl/mem/memVram.h>
 #include <libtwl/sys/sysPower.h>
 #include <libtwl/rtos/rtosIrq.h>
@@ -46,7 +47,7 @@ extern u8 gDldiStub[];
 #endif
 
 /// @brief This app's own version, on the border and in the handoff.
-#define LONGGE_DS_VERSION   "0.7"
+#define LONGGE_DS_VERSION   "0.8"
 #define CUSTOM_BORDER_PATH  "/_pico/longge/gbaborder.bmp"
 
 #define ROW_X       8
@@ -104,7 +105,7 @@ static const char kAllChinese[] =
 // The USB screen's texts, checked on their own (only shown on a DSpico)
 static const char kUsbChinese[] =
     "模式电脑连上等插线把的卡当盘用调试通道已打开收到条命令拔前先在里弹出按关机"
-    "要退出只能这会和都断开没有正，：中断有无事件复位请求不回应命令固件可能太老";
+    "要退出只能这会和都断开没有正，：中断有无事件复位请求不回应命令固件可能太老读最后次自检末尾常对";
 
 static u32 daysSince1970(int year, int month, int day)
 {
@@ -765,6 +766,9 @@ void GbaSlotProcess::DrawBottom()
 
 #define U(en, zh) (_zhUsb ? (zh) : (en))
 
+// what the ARM7 saw in USB mode (common/usbDiag.h); the ARM7 writes it
+static usb_diag_t sUsbDiag;
+
 void GbaSlotProcess::StartUsb()
 {
     // the last time the SD card is touched from here: the PC owns it now
@@ -772,7 +776,7 @@ void GbaSlotProcess::StartUsb()
     GbaCart::ReleaseSlot();
     _usb = true;
     SHARED_USB_STATE = 0;
-    gbaIpc_startUsb();
+    gbaIpc_startUsb(&sUsbDiag);
     DrawUsb();
     UsbLoop();
 }
@@ -815,30 +819,37 @@ void GbaSlotProcess::DrawUsb()
     }
     gbaText_draw(fb, 192, 20, 66, 224, line, monitor ? kText : kDim, _font);
 
-    // what the DSpico said: card interrupt, any event, bus reset, a request
-    if (state & USB_STATE_NO_ANSWER)
-    {
-        gbaText_draw(fb, 192, 16, 92, 232, U("DSpico ignores USB: firmware too old?",
-            "DSpico 不回应 USB 命令，固件可能太老"), kWarn, _font);
-    }
+    // what the DSpico said, as counts: one photo of this shows where it stops
+    DC_InvalidateRange(&sUsbDiag, sizeof(sUsbDiag));
+    usb_diag_t d = sUsbDiag;
+    auto mark = [this] (bool on) { return on ? U("yes", "有") : U("no", "无"); };
+    if (_zhUsb)
+        mini_snprintf(line, sizeof(line), "中断 %u  读事件 %u  有事件 %u  命令 %u",
+            (unsigned)d.irqs, (unsigned)d.polls, (unsigned)d.events, (unsigned)d.commands);
     else
-    {
-        auto mark = [this] (bool on) { return on ? U("yes", "有") : U("no", "无"); };
-        if (_zhUsb)
-            mini_snprintf(line, sizeof(line), "中断 %s  事件 %s  复位 %s  请求 %s",
-                mark(state & USB_STATE_IRQ), mark(state & USB_STATE_EVENT),
-                mark(state & USB_STATE_RESET), mark(state & USB_STATE_SETUP));
-        else
-            mini_snprintf(line, sizeof(line), "irq %s  event %s  reset %s  request %s",
-                mark(state & USB_STATE_IRQ), mark(state & USB_STATE_EVENT),
-                mark(state & USB_STATE_RESET), mark(state & USB_STATE_SETUP));
-        gbaText_draw(fb, 192, 16, 92, 232, line, kDim, _font);
-    }
+        mini_snprintf(line, sizeof(line), "irq %u  polls %u  events %u  cmds %u",
+            (unsigned)d.irqs, (unsigned)d.polls, (unsigned)d.events, (unsigned)d.commands);
+    gbaText_draw(fb, 192, 16, 90, 232, line, kText, _font);
+    if (_zhUsb)
+        mini_snprintf(line, sizeof(line), "最后事件 %08X  复位 %s  请求 %s",
+            (unsigned)d.lastEvent, mark(state & USB_STATE_RESET), mark(state & USB_STATE_SETUP));
+    else
+        mini_snprintf(line, sizeof(line), "last %08X  reset %s  request %s",
+            (unsigned)d.lastEvent, mark(state & USB_STATE_RESET), mark(state & USB_STATE_SETUP));
+    gbaText_draw(fb, 192, 16, 106, 232, line, (state & USB_STATE_NO_ANSWER) ? kWarn : kText, _font);
+    unsigned sdMb = (unsigned)(d.sdBlocks >> 11);
+    if (_zhUsb)
+        mini_snprintf(line, sizeof(line), "SD %u MB  自检 %u 次  末尾 %04X%s",
+            sdMb, (unsigned)d.sdChecks, (unsigned)d.sdFooter,
+            d.sdChecks == 0 ? "" : d.sdFooter == 0xAA55 ? " 正常" : " 不对");
+    else
+        mini_snprintf(line, sizeof(line), "SD %u MB  checks %u  end %04X%s",
+            sdMb, (unsigned)d.sdChecks, (unsigned)d.sdFooter,
+            d.sdChecks == 0 ? "" : d.sdFooter == 0xAA55 ? " ok" : " bad");
+    gbaText_draw(fb, 192, 16, 122, 232, line, kText, _font);
 
-    gbaText_draw(fb, 192, 16, 114, 232, U("Eject the drive on the PC first",
+    gbaText_draw(fb, 192, 16, 136, 232, U("Eject the drive on the PC before unplugging",
         "拔线前先在电脑里弹出 U 盘"), kFaded, _font);
-    gbaText_draw(fb, 192, 16, 132, 232, U("The only way out is power off",
-        "要退出只能关机，这会和电脑都断开"), kFaded, _font);
 
     gbaFill(fb, BACK_X, BUTTON_Y, 240, BUTTON_H, kPanel);
     gbaText_draw(fb, 192, 128, BUTTON_Y + 9, 240, U("B: power off", "按 B 关机"), kText, _font, GbaTextAlign::Center);
@@ -879,7 +890,8 @@ void GbaSlotProcess::UsbLoop()
             while (true)
                 VBlank::Wait();
         }
-        if ((_frame & 7) == 0 && SHARED_USB_STATE != _usbState)
+        // twice a second: the counts change all the time
+        if ((_frame % 30) == 0 || ((_frame & 7) == 0 && SHARED_USB_STATE != _usbState))
             DrawUsb();
     }
 }

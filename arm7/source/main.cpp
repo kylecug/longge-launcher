@@ -218,6 +218,11 @@ static void applyPendingBacklight()
 static volatile u32 sPendingGba = 0;
 static u32 sGbaSwitch = 0;
 
+static void usbDiagIpcHandler(u32 channel, u32 data, void* arg)
+{
+    usbMode_setDiag(data);
+}
+
 static void gbaIpcHandler(u32 channel, u32 data, void* arg)
 {
     sPendingGba = data;
@@ -357,6 +362,7 @@ static void initializeArm7()
     sRtcIpcService.Start();
     ipc_setChannelHandler(IPC_CHANNEL_PMIC, backlightIpcHandler, nullptr);
     ipc_setChannelHandler(IPC_CHANNEL_GBA, gbaIpcHandler, nullptr);
+    ipc_setChannelHandler(IPC_CHANNEL_USB_DIAG, usbDiagIpcHandler, nullptr);
 
     initializeVCountIrq();
 

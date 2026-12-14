@@ -1,4 +1,5 @@
 #pragma once
+#include "usbDiag.h"
 
 /// @brief Registers the reply handler of IPC_CHANNEL_GBA and asks the ARM7 for
 ///        the battery state.
@@ -18,4 +19,4 @@ void gbaIpc_powerOff();
 
 /// @brief Starts the DSpico USB mode on the ARM7. Hand the GBA slot to the
 ///        ARM7 first, and touch the SD card no more.
-void gbaIpc_startUsb();
+void gbaIpc_startUsb(usb_diag_t* diag);

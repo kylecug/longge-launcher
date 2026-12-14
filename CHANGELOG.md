@@ -17,6 +17,10 @@
   on the GBA slot page. Start it from any launcher (DSpico or a DLDI flashcart) to try the GBA
   slot without replacing `_picoboot.nds`. It keeps its settings in `/_pico/longge/settings.json`,
   away from the launcher's, and its Back button powers the console off.
+- Longge DS 0.8: the USB page shows counts instead of yes/no marks: card interrupts, event
+  reads, events, commands sent, the last raw event, the SD card size, and a once-a-second read
+  of the SD card's first sector (its end should read AA55). 0.7's event, reset and request marks
+  never changed: that part of the code was missing from the commit.
 - Longge DS 0.7: on a real DS Lite 0.6 opened USB but the PC never saw a device, and the stand-alone
   app drew its page on the top screen (the loader leaves engine A on top). The page now puts
   engine A on the bottom screen itself. The USB screen shows what the DSpico said (card interrupt,
