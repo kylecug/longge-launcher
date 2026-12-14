@@ -35,6 +35,8 @@ private:
         // button opens: six buttons down to three, one more than upstream.
         APP_BAR_BUTTON_MENU,
         APP_BAR_BUTTON_DISPLAY_SETTINGS,
+        // the GBA slot page: screen, brightness, border, then GBA mode
+        APP_BAR_BUTTON_GBA_SLOT,
         // APP_BAR_BUTTON_SETTINGS
     };
 

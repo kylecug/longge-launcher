@@ -13,6 +13,7 @@ enum class RomBrowserStateTrigger
     ShowDisplaySettings,
     HideDisplaySettings,
     GotoSettingsScreen,
+    GotoGbaSlot,
     ShowRecents,
     HideRecents,
     ShowFavorites,

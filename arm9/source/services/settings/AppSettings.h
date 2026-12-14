@@ -22,6 +22,17 @@ public:
     bool launchTracking = true;
     RomBrowserDisplaySettings romBrowserDisplaySettings;
 
+    /// @brief GBA slot page: the screen the GBA picture goes to (0 top,
+    ///        1 bottom), or -1 for the console's own GBA screen setting.
+    s8 gbaScreen = -1;
+    /// @brief GBA slot page: DS Lite backlight level 0..3 for GBA mode, or -1
+    ///        for the launcher's own level.
+    s8 gbaBacklight = -1;
+    /// @brief GBA slot page: draw a border around the GBA picture.
+    bool gbaBorder = true;
+    /// @brief GBA slot page: write the date, name and battery on the border.
+    bool gbaBorderInfo = true;
+
     std::unique_ptr<FileAssociation[]> fileAssociations;
     u32 numberOfFileAssociations = 0;
 };

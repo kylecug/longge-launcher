@@ -92,6 +92,8 @@ public:
     ///        confirmation is shown.
     virtual u32 GetDeleteExtraSaveCount() const = 0;
     virtual void GotoSettingsScreen() = 0;
+    /// @brief Leaves for the GBA slot page.
+    virtual void GotoGbaSlot() = 0;
 
     virtual void Update() = 0;
 

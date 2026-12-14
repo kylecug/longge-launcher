@@ -27,6 +27,8 @@ bool RomBrowserStateMachine::FireDirect(RomBrowserStateTrigger trigger)
             .Trigger(RomBrowserStateTrigger::ShowDeleteConfirm).GoesTo(RomBrowserState::DeleteConfirm)
             .Trigger(RomBrowserStateTrigger::ShowMenu).GoesTo(RomBrowserState::Menu)
             .Trigger(RomBrowserStateTrigger::ShowSavePicker).GoesTo(RomBrowserState::SavePicker)
+            // the GBA slot page is a screen of its own, left the way the settings screen is
+            .Trigger(RomBrowserStateTrigger::GotoGbaSlot).GoesTo(RomBrowserState::GoingToSettingsScreen)
         .In(RomBrowserState::SavePicker)
             .Trigger(RomBrowserStateTrigger::HideSavePicker).GoesTo(RomBrowserState::Browser)
             .Trigger(RomBrowserStateTrigger::Launch).GoesTo(RomBrowserState::Launching)

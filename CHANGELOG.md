@@ -5,6 +5,14 @@
 ### [Unreleased]
 
 #### Added
+- GBA slot page (Longge DS): the GBA button in the app bar opens a page for the cart in the GBA
+  slot. It picks the screen the GBA game shows on, the backlight level (NDS Lite; the original
+  DS only has on and off) and a 256x192 border around the 1:1 picture. The border shows the
+  date, the NDS user name, the time the game started, a low battery warning, and a wish with
+  confetti on the user's birthday; `/_pico/longge/gbaborder.bmp` (256x192, 24 bit) replaces the
+  gradient. With a Longge SC cart, the NDS clock, model, name, birthday and language go to the
+  firmware through a block in the cart's SDRAM, so the game clock starts at the right time.
+  DS mode only; untested on hardware so far.
 - Chinese file names and game titles. The built-in fonts have no Chinese glyphs, so the launcher
   loads `/_pico/fonts/cjk.nft2` from the SD card when it exists and uses it for every character
   the built-in font lacks; with it, a DS game shows its Chinese banner title when it has one. Without

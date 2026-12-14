@@ -3,6 +3,7 @@
 #include "picoLoaderBootstrap.h"
 #include "PicoLoaderProcess.h"
 #include "settings/SettingsProcess.h"
+#include "gbaSlot/GbaSlotProcess.h"
 #include "FileType/ExtensionFileTypeProvider.h"
 #include "FileType/FileType.h"
 #include "FileType/Nds/NdsRomHeader.h"
@@ -505,6 +506,11 @@ void RomBrowserController::GotoSettingsScreen()
     _stateMachine.Fire(RomBrowserStateTrigger::GotoSettingsScreen);
 }
 
+void RomBrowserController::GotoGbaSlot()
+{
+    _stateMachine.Fire(RomBrowserStateTrigger::GotoGbaSlot);
+}
+
 void RomBrowserController::SetRomBrowserDisplaySettings(
     const RomBrowserDisplaySettings& romBrowserDisplaySettings)
 {
@@ -658,6 +664,10 @@ void RomBrowserController::HandleTrigger()
 
         case RomBrowserStateTrigger::GotoSettingsScreen:
             HandleGotoSettingsScreenTrigger();
+            break;
+
+        case RomBrowserStateTrigger::GotoGbaSlot:
+            gProcessManager.Goto<GbaSlotProcess>();
             break;
 
         default:

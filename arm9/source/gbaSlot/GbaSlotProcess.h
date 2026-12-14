@@ -1,0 +1,83 @@
+#pragma once
+#include "services/process/IProcess.h"
+#include "services/settings/IAppSettingsService.h"
+#include "gui/font/nitroFont2.h"
+#include "GbaCart.h"
+
+/// @brief The GBA slot page: shows the cart and the console, lets the user pick
+///        the screen, the DS Lite brightness and the border, and switches the
+///        console to GBA mode. A Longge SC cart first gets the handoff block
+///        (clock, name, settings) in its SDRAM.
+class alignas(32) GbaSlotProcess : public IProcess
+{
+public:
+    explicit GbaSlotProcess(IAppSettingsService& appSettingsService);
+
+    void Run() override;
+    void Exit() override;
+
+private:
+    enum Item
+    {
+        ITEM_SCREEN,
+        ITEM_BRIGHTNESS,
+        ITEM_BORDER,
+        ITEM_BORDER_INFO,
+        ITEM_BACK,
+        ITEM_LAUNCH,
+        ITEM_COUNT
+    };
+
+    struct Clock
+    {
+        int year, month, day, hour, minute, second, weekDay;
+        u32 timestamp; // seconds since 2000-01-01
+    };
+
+    IAppSettingsService& _appSettingsService;
+    volatile bool _exit = false;
+
+    const nft2_header_t* _font = nullptr;
+    const nft2_header_t* _titleFont = nullptr;
+    bool _zh = false;
+
+    GbaCartInfo _cart;
+    bool _dsiMode = false;
+    bool _hasLevels = false;
+    bool _bottom = false;
+    int _level = 3;
+    bool _border = true;
+    bool _borderInfo = true;
+    bool _changed = false;
+
+    int _selected = ITEM_LAUNCH;
+    u16 _prevKeys = 0;
+    bool _prevTouch = false;
+    char _message[96] = {};
+    int _messageFrames = 0;
+    int _lastSecond = -1;
+    int _frame = 0;
+
+    u16 _accent = 0;
+    u8 _accentRgb[3] = {};
+    char _name[32] = {};
+
+    const char* T(const char* en, const char* zh) const { return _zh ? zh : en; }
+
+    void InitVideo();
+    void MainLoop();
+    void HandleInput();
+    void ChangeItem(int item, int direction);
+    void Activate(int item);
+    void ShowMessage(const char* text);
+    void DrawTop();
+    void DrawTopClock();
+    void DrawBottom();
+    void Launch();
+    void SaveSettings();
+    void RestoreLauncherBacklight();
+
+    Clock ReadClock() const;
+    void BuildHandoff(t_lg_handoff& handoff, const Clock& clock, int batteryLow) const;
+    void FormatDate(char* dst, int size, const Clock& clock, bool withWeekDay) const;
+};

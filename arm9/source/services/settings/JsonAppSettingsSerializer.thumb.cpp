@@ -7,7 +7,7 @@
 
 #pragma GCC optimize("Os")
 
-#define JSON_RESERVED_SIZE  2048
+#define JSON_RESERVED_SIZE  3072
 
 #define KEY_LANGUAGE                 "language"
 #define KEY_ROM_BROWSER_LAYOUT       "romBrowserLayout"
@@ -18,6 +18,11 @@
 #define KEY_BACKLIGHT_LEVEL          "backlightLevel"
 #define KEY_SAVE_LOCATION            "saveLocation"
 #define KEY_LAUNCH_TRACKING          "launchTracking"
+#define KEY_GBA_SLOT                 "gbaSlot"
+#define KEY_GBA_SCREEN               "screen"
+#define KEY_GBA_BACKLIGHT            "backlight"
+#define KEY_GBA_BORDER               "border"
+#define KEY_GBA_BORDER_INFO          "borderInfo"
 #define KEY_FILE_ASSOCIATIONS        "fileAssociations"
 #define KEY_FILE_ASSOCIATIONS_APPLICATION_PATH  "appPath"
 
@@ -167,6 +172,13 @@ static std::unique_ptr<u8[]> writeJson(const AppSettings* appSettings, u32& leng
         json[KEY_BACKLIGHT_LEVEL] = appSettings->backlightLevel;
     json[KEY_SAVE_LOCATION] = serializeSaveLocation(appSettings->saveLocation);
     json[KEY_LAUNCH_TRACKING] = appSettings->launchTracking;
+    {
+        auto gbaSlot = json[KEY_GBA_SLOT].to<JsonObject>();
+        gbaSlot[KEY_GBA_SCREEN] = appSettings->gbaScreen;
+        gbaSlot[KEY_GBA_BACKLIGHT] = appSettings->gbaBacklight;
+        gbaSlot[KEY_GBA_BORDER] = appSettings->gbaBorder;
+        gbaSlot[KEY_GBA_BORDER_INFO] = appSettings->gbaBorderInfo;
+    }
     serializeFileAssociations(json, appSettings);
 
     u32 outputSize = measureJsonPretty(json);
@@ -231,6 +243,15 @@ static void readJson(AppSettings* appSettings, const JsonDocument& json)
         appSettings->saveLocation = saveLocation;
     }
     appSettings->launchTracking = json[KEY_LAUNCH_TRACKING] | appSettings->launchTracking;
+
+    {
+        int gbaScreen = json[KEY_GBA_SLOT][KEY_GBA_SCREEN] | -1;
+        appSettings->gbaScreen = (gbaScreen == 0 || gbaScreen == 1) ? (s8)gbaScreen : -1;
+        int gbaBacklight = json[KEY_GBA_SLOT][KEY_GBA_BACKLIGHT] | -1;
+        appSettings->gbaBacklight = (gbaBacklight >= 0 && gbaBacklight <= 3) ? (s8)gbaBacklight : -1;
+        appSettings->gbaBorder = json[KEY_GBA_SLOT][KEY_GBA_BORDER] | appSettings->gbaBorder;
+        appSettings->gbaBorderInfo = json[KEY_GBA_SLOT][KEY_GBA_BORDER_INFO] | appSettings->gbaBorderInfo;
+    }
 
     tryParseFileAssociations(json[KEY_FILE_ASSOCIATIONS], appSettings);
 }

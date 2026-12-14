@@ -68,6 +68,7 @@ public:
     bool DeleteKeepsSave() const override { return _deleteKeepsSave; }
     u32 GetDeleteExtraSaveCount() const override { return _deleteExtraSaveCount; }
     void GotoSettingsScreen() override;
+    void GotoGbaSlot() override;
 
     void Update() override;
 

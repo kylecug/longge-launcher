@@ -11,3 +11,19 @@
 // alone to ask whether the console has levels at all; the ARM7 answers 1 or 0
 // on the same channel.
 #define IPC_PMIC_ASK_LEVELS (1 << 7)
+
+// On IPC_CHANNEL_GBA the ARM9 asks for the GBA mode switch (it has drawn the
+// border and set the screen swap already, and halts after sending) or asks for
+// the battery state, which the ARM7 answers on the same channel with
+// IPC_GBA_BATTERY_REPLY, plus IPC_GBA_BATTERY_LOW when the PMIC says low.
+#define IPC_CHANNEL_GBA     22
+
+#define IPC_GBA_SWITCH          (1 << 0)
+#define IPC_GBA_ASK_BATTERY     (1 << 1)
+/// With IPC_GBA_SWITCH: the GBA picture goes to the bottom screen.
+#define IPC_GBA_BOTTOM          (1 << 2)
+/// With IPC_GBA_SWITCH: set the DS Lite backlight level in bits 4 and 5 first.
+#define IPC_GBA_LEVEL_SET       (1 << 3)
+#define IPC_GBA_LEVEL_SHIFT     4
+#define IPC_GBA_BATTERY_REPLY   (1 << 8)
+#define IPC_GBA_BATTERY_LOW     (1 << 9)
