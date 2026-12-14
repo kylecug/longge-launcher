@@ -22,6 +22,7 @@ struct GbaHandoffResult
     u32 handoff = 0;
     u32 canary[3] = {};
     u16 first = 0; // the block's first halfword as read back
+    u16 probe[4] = {}; // the same, read with the slot's PHI clock off, 4, 8 and 16 MHz
 
     bool Ok() const
     {

@@ -154,6 +154,19 @@ GbaHandoffResult GbaCart::WriteHandoff(const t_lg_handoff& handoff, u16 seed)
         result.canary[i] = countCanary(i, seed);
     result.handoff = countHandoff(handoff);
     result.first = dst[0];
+    // A probe while the NDS can't read the SDRAM: GBA carts get a clock on the
+    // PHI pin, the NDS gives none unless told; try each speed (EXMEMCNT bits
+    // 5-6), reading twice in case the first read only wakes it.
+    u16 exmem = REG_EXMEMCNT_GBA;
+    for (int phi = 0; phi < 4; phi++)
+    {
+        REG_EXMEMCNT_GBA = (exmem & ~0x60) | (phi << 5);
+        for (volatile int wait = 0; wait < 1000; wait++)
+            ;
+        (void)dst[0];
+        result.probe[phi] = dst[0];
+    }
+    REG_EXMEMCNT_GBA = exmem;
     // The read back is only reported, never acted on: on a real SuperChis the
     // NDS reads the SDRAM wrong while the firmware later finds every halfword
     // as written (Longge DS 0.2 cleared the block on a bad read back, and with

@@ -43,7 +43,7 @@
 #endif
 
 /// @brief This app's own version, on the border and in the handoff.
-#define LONGGE_DS_VERSION   "0.3"
+#define LONGGE_DS_VERSION   "0.4"
 #define CUSTOM_BORDER_PATH  "/_pico/longge/gbaborder.bmp"
 
 #define ROW_X       8
@@ -806,7 +806,8 @@ void GbaSlotProcess::Launch()
             mini_snprintf(bottomLeft, sizeof(bottomLeft), "DS %s%s", LONGGE_DS_VERSION,
                 batteryLow > 0 ? (_zh ? " 电量低" : " battery low") : "");
         else if (!written.Ok())
-            mini_snprintf(bottomLeft, sizeof(bottomLeft), "DS %s %s", LONGGE_DS_VERSION, FormatCounts(written).text);
+            mini_snprintf(bottomLeft, sizeof(bottomLeft), "DS %s %04x %04x %04x %04x", LONGGE_DS_VERSION,
+                written.probe[0], written.probe[1], written.probe[2], written.probe[3]);
         else if (!rechecked.Ok())
             mini_snprintf(bottomLeft, sizeof(bottomLeft), "DS %s W ok C %s", LONGGE_DS_VERSION, FormatCounts(rechecked).text);
         else

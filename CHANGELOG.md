@@ -17,6 +17,10 @@
   on the GBA slot page. Start it from any launcher (DSpico or a DLDI flashcart) to try the GBA
   slot without replacing `_picoboot.nds`. It keeps its settings in `/_pico/longge/settings.json`,
   away from the launcher's, and its Back button powers the console off.
+- Longge DS 0.4 (probe): the handoff works on a real SuperChis, but the NDS reads the cart's SDRAM
+  as 0xFFFF. The border's bottom left now shows the block's first halfword read with the slot's
+  PHI clock off, 4, 8 and 16 MHz (474c is right), to find out whether the NDS can read the cart
+  at all, which the dual-screen picker needs.
 - Longge DS 0.3: the handoff reaches the firmware. On a real SuperChis the NDS reads the cart's
   SDRAM back wrong although the writes land (the firmware found every halfword as written), and
   0.2 cleared the block on that bad read back, wiping the handoff itself. The read back is now
