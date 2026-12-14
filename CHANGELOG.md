@@ -17,6 +17,10 @@
   on the GBA slot page. Start it from any launcher (DSpico or a DLDI flashcart) to try the GBA
   slot without replacing `_picoboot.nds`. It keeps its settings in `/_pico/longge/settings.json`,
   away from the launcher's, and its Back button powers the console off.
+- Longge DS 0.9: the NDS reads the Supercard SDRAM right. The GBA slot's first access is now
+  10 cycles: with 6 or 8 the NDS read the address left on the bus, with 18 it read ffff (all
+  three measured over USB on a DS Lite; PHI makes no difference). USB mode starts with the same
+  timing. The border's read check should now show 474c.
 - Longge DS 0.8: the USB page shows counts instead of yes/no marks: card interrupts, event
   reads, events, commands sent, the last raw event, the SD card size, and a once-a-second read
   of the SD card's first sector (its end should read AA55). 0.7's event, reset and request marks

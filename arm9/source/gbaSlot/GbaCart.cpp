@@ -26,9 +26,12 @@ static void setSupercardMode(u16 mode)
 
 void GbaCart::ClaimSlot()
 {
-    // bit 7: slot owned by the ARM9; SRAM 18 cycles, ROM first access 18,
-    // second access 6: slow, but every cart copes with it
-    REG_EXMEMCNT_GBA = (REG_EXMEMCNT_GBA & ~0xFF) | 0x03 | (0x3 << 2);
+    // bit 7 clear: slot owned by the ARM9; SRAM 18 cycles, ROM first access
+    // 10, second access 6, no PHI. The first access has to be 10 cycles: the
+    // SuperChis SDRAM drives the bus only for a short while, so with 6 or 8
+    // the NDS reads the address still on the bus and with 18 it reads ffff
+    // (measured over USB on a DS Lite, Longge DS 0.8); flash reads either way
+    REG_EXMEMCNT_GBA = (REG_EXMEMCNT_GBA & ~0xFF) | 0x03;
 }
 
 void GbaCart::ReleaseSlot()

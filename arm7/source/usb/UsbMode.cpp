@@ -513,7 +513,7 @@ void usbMode_start()
     setState(USB_STATE_STARTED);
 
     // slow, safe GBA slot timings to begin with (the monitor's "ex" changes them)
-    REG_EXMEMSTAT7 = (REG_EXMEMSTAT7 & ~0x7F) | 0x0F;
+    REG_EXMEMSTAT7 = (REG_EXMEMSTAT7 & ~0x7F) | 0x03;
 
     sSdBlockCount = findSdCardBlockCount();
     if (gUsbDiag)
