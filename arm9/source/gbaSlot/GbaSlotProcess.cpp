@@ -22,6 +22,9 @@
 #include "GbaText.h"
 #include "GbaBorder.h"
 #include "GbaSlotProcess.h"
+#include "GbaBrowser.h"
+#include "GbaSaves.h"
+#include "scsd/scsd.h"
 #include "sharedMemory.h"
 
 extern u8 gDldiStub[];
@@ -47,26 +50,26 @@ extern u8 gDldiStub[];
 #endif
 
 /// @brief This app's own version, on the border and in the handoff.
-#define LONGGE_DS_VERSION   "0.9"
+#define LONGGE_DS_VERSION   "0.10"
 #define CUSTOM_BORDER_PATH  "/_pico/longge/gbaborder.bmp"
 
 #define ROW_X       8
 #define ROW_W       240
-#define ROW_Y       28
-#define ROW_H       26
-#define ROW_STEP    30
-#define BUTTON_Y    152
-#define BUTTON_H    32
+#define ROW_Y       26
+#define ROW_H       19
+#define ROW_STEP    21
+#define ROW_TEXT_Y  3
+#define BUTTON_Y    156
+#define BUTTON_H    30
 #define BACK_X      8
-#define BACK_W      84
-#define LAUNCH_X    100
-#define LAUNCH_W    148
-// with the USB button (DSpico only) the three share the row
+// Back, Tools and Start share the row
 #define BACK3_W     64
 #define USB3_X      78
 #define USB3_W      56
 #define LAUNCH3_X   140
 #define LAUNCH3_W   108
+// the first Longge SC that opens the game picked here
+#define LONGGE_LAUNCH_VERSION 65
 
 // The DS favourite colours, as the DS menu shows them
 static const u8 kFavoriteColors[16][3] =
@@ -87,10 +90,10 @@ static const char* const kLanguagesZh[8] =
 #ifdef LONGGE_APP
 // the stand-alone app has no launcher behind it, so Back powers off
 #define BACK_LABEL  T("Power off", "关机")
-#define HINT_LABEL  T("A: choose  B: power off  START: launch", "A 选择  B 关机  START 直接启动")
+#define HINT_LABEL  T("A: choose  B: power off  START: launch", "A 选择  B 关机  START 启动")
 #else
 #define BACK_LABEL  T("Back", "返回")
-#define HINT_LABEL  T("A: choose  B: back  START: launch", "A 选择  B 返回  START 直接启动")
+#define HINT_LABEL  T("A: choose  B: back  START: launch", "A 选择  B 返回  START 启动")
 #endif
 
 // Every Chinese text of this page: Chinese only when all of it has glyphs (the
@@ -100,7 +103,8 @@ static const char kAllChinese[] =
     "会收到时钟和名字时间名字电量正常低记得充电生日月日主机初代现在语言启动器"
     "开始玩快乐！，：周一二三四五六日这台是模式下不能切到没检测到请插好再试"
     "读不回来照样启动不过固件收不到信息改设置直接左右上下选择"
-    "写进内存按（）关机槽";
+    "写进内存按（）关机槽游戏菜单存档备份工具文件管理选择要新固件才会直接打开卡读不了错误"
+    "已经到用户界面检查升级闪存作为第二个盘";
 
 // The USB screen's texts, checked on their own (only shown on a DSpico)
 static const char kUsbChinese[] =
@@ -205,6 +209,10 @@ void GbaSlotProcess::Run()
         _level = PersonalData->defaultBrightness;
     _border = appSettings.gbaBorder;
     _borderInfo = appSettings.gbaBorderInfo;
+    _saveBackup = appSettings.gbaSaveBackup;
+    copyUtf8(_game, sizeof(_game), appSettings.gbaGame.GetString());
+    if (strncmp(_game, "gba:/", 5))
+        _game[0] = 0;
 
     int theme = PersonalData->theme & 15;
     _accentRgb[0] = kFavoriteColors[theme][0];
@@ -326,18 +334,19 @@ void GbaSlotProcess::HandleInput()
     }
 
     int selected = _selected;
+    const int lastRow = ITEM_SAVE_BACKUP;
     if (has(InputKey::DpadUp))
     {
         if (selected >= ITEM_BACK)
-            selected = ITEM_BORDER_INFO;
+            selected = lastRow;
         else if (selected > 0)
             selected--;
     }
     else if (has(InputKey::DpadDown))
     {
-        if (selected < ITEM_BORDER_INFO)
+        if (selected < lastRow)
             selected++;
-        else if (selected == ITEM_BORDER_INFO)
+        else if (selected == lastRow)
             selected = ITEM_LAUNCH;
     }
     else if (has(InputKey::DpadLeft) || has(InputKey::DpadRight))
@@ -346,15 +355,12 @@ void GbaSlotProcess::HandleInput()
         if (selected >= ITEM_BACK)
         {
             // the buttons in a row, wrapping round
-            int buttons[3] = { ITEM_BACK, ITEM_USB, ITEM_LAUNCH };
-            int count = _hasUsb ? 3 : 2;
-            if (!_hasUsb)
-                buttons[1] = ITEM_LAUNCH;
+            const int buttons[3] = { ITEM_BACK, ITEM_TOOLS, ITEM_LAUNCH };
             int index = 0;
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < 3; i++)
                 if (buttons[i] == selected)
                     index = i;
-            selected = buttons[(index + direction + count) % count];
+            selected = buttons[(index + direction + 3) % 3];
         }
         else
             ChangeItem(selected, direction);
@@ -364,39 +370,51 @@ void GbaSlotProcess::HandleInput()
         Activate(selected);
         return;
     }
+    else if (has(InputKey::X) && selected == ITEM_GAME && _game[0])
+    {
+        ChangeItem(ITEM_GAME, -1); // X: back to the firmware's menu
+        return;
+    }
 
     if (penDown)
     {
         int x = touchPoint.x, y = touchPoint.y;
         if (y >= BUTTON_Y && y < BUTTON_Y + BUTTON_H)
         {
-            int backW = _hasUsb ? BACK3_W : BACK_W;
-            int launchX = _hasUsb ? LAUNCH3_X : LAUNCH_X;
-            int launchW = _hasUsb ? LAUNCH3_W : LAUNCH_W;
-            if (x >= BACK_X && x < BACK_X + backW)
+            if (x >= BACK_X && x < BACK_X + BACK3_W)
             {
                 Activate(ITEM_BACK);
                 return;
             }
-            if (_hasUsb && x >= USB3_X && x < USB3_X + USB3_W)
+            if (x >= USB3_X && x < USB3_X + USB3_W)
             {
-                _selected = ITEM_USB;
-                Activate(ITEM_USB);
+                _selected = ITEM_TOOLS;
+                Activate(ITEM_TOOLS);
                 return;
             }
-            if (x >= launchX && x < launchX + launchW)
+            if (x >= LAUNCH3_X && x < LAUNCH3_X + LAUNCH3_W)
             {
                 _selected = ITEM_LAUNCH;
                 Activate(ITEM_LAUNCH);
                 return;
             }
         }
-        for (int i = 0; i < ITEM_BACK; i++)
+        for (int i = 0; i <= lastRow; i++)
         {
             int rowY = ROW_Y + i * ROW_STEP;
             if (y >= rowY && y < rowY + ROW_H && x >= ROW_X && x < ROW_X + ROW_W)
             {
                 selected = i;
+                _selected = i;
+                if (i == ITEM_GAME)
+                {
+                    // the left third goes back to the menu, the rest opens the list
+                    if (x < ROW_X + ROW_W / 3 && _game[0])
+                        ChangeItem(i, -1);
+                    else
+                        Activate(i);
+                    return;
+                }
                 // the left third steps back, the rest forward
                 ChangeItem(i, x < ROW_X + ROW_W / 3 ? -1 : 1);
                 break;
@@ -440,6 +458,22 @@ void GbaSlotProcess::ChangeItem(int item, int direction)
             }
             _borderInfo = !_borderInfo;
             break;
+        case ITEM_GAME:
+            if (direction < 0)
+            {
+                if (!_game[0])
+                    return;
+                _game[0] = 0; // back to the firmware's menu
+            }
+            else
+            {
+                OpenPicker();
+                return;
+            }
+            break;
+        case ITEM_SAVE_BACKUP:
+            _saveBackup = !_saveBackup;
+            break;
         default:
             return;
     }
@@ -452,6 +486,7 @@ void GbaSlotProcess::Activate(int item)
     if (item == ITEM_BACK)
     {
         SaveSettings();
+        UnmountGba();
 #ifdef LONGGE_APP
         // a stand-alone app has no launcher to go back to
         for (int fade = 0; fade <= 16; fade += 2)
@@ -472,9 +507,13 @@ void GbaSlotProcess::Activate(int item)
     {
         Launch();
     }
-    else if (item == ITEM_USB)
+    else if (item == ITEM_TOOLS)
     {
-        StartUsb();
+        OpenTools();
+    }
+    else if (item == ITEM_GAME)
+    {
+        OpenPicker();
     }
     else
     {
@@ -499,6 +538,8 @@ void GbaSlotProcess::SaveSettings()
         appSettings.gbaBacklight = (s8)_level;
     appSettings.gbaBorder = _border;
     appSettings.gbaBorderInfo = _borderInfo;
+    appSettings.gbaSaveBackup = _saveBackup;
+    appSettings.gbaGame = _game;
 #ifdef LONGGE_APP
     // its settings live in /_pico/longge, which may not exist yet
     f_mkdir("/_pico");
@@ -689,11 +730,13 @@ void GbaSlotProcess::DrawBottom()
             gbaText_draw(fb, 192, 246, 4, 80, "DS " LONGGE_DS_VERSION, kFaded, _font, GbaTextAlign::Right);
     }
 
-    char value[32];
+    char value[GBA_PATH_MAX];
+    bool gbaCard = !_dsiMode && _cart.present && _cart.superFw;
     for (int i = 0; i < ITEM_BACK; i++)
     {
         int y = ROW_Y + i * ROW_STEP;
-        bool enabled = !(i == ITEM_BRIGHTNESS && !_hasLevels) && !(i == ITEM_BORDER_INFO && !_border);
+        bool enabled = !(i == ITEM_BRIGHTNESS && !_hasLevels) && !(i == ITEM_BORDER_INFO && !_border)
+            && !((i == ITEM_GAME || i == ITEM_SAVE_BACKUP) && !gbaCard);
         bool selected = _selected == i;
         u16 back = selected ? gbaMix(kPanel, _accent, 60) : kPanel;
         gbaFill(fb, ROW_X, y, ROW_W, ROW_H, back);
@@ -702,6 +745,8 @@ void GbaSlotProcess::DrawBottom()
 
         const char* label = "";
         const char* shown = value;
+        u16 valueColor = enabled ? kText : kFaded;
+        int valueWidth = 90;
         switch (i)
         {
             case ITEM_SCREEN:
@@ -723,41 +768,55 @@ void GbaSlotProcess::DrawBottom()
                 label = T("Info on the border", "边框上的信息");
                 shown = _borderInfo ? T("On", "开") : T("Off", "关");
                 break;
+            case ITEM_GAME:
+                label = T("Game", "游戏");
+                valueWidth = 150;
+                if (!gbaCard)
+                    shown = T("needs a Supercard", "要 Supercard");
+                else if (_game[0])
+                {
+                    copyUtf8(value, sizeof(value), strrchr(_game, '/') + 1);
+                    // an older firmware doesn't open it
+                    if (_cart.longgeVersion < LONGGE_LAUNCH_VERSION)
+                        valueColor = kWarn;
+                }
+                else
+                    shown = T("Firmware menu", "固件菜单");
+                break;
+            case ITEM_SAVE_BACKUP:
+                label = T("Save backup", "存档备份");
+                shown = _saveBackup ? T("On", "开") : T("Off", "关");
+                break;
         }
         u16 color = enabled ? kText : kFaded;
-        gbaText_draw(fb, 192, ROW_X + 12, y + 6, 130, label, color, _font);
+        int labelWidth = i == ITEM_GAME ? 60 : 130;
+        gbaText_draw(fb, 192, ROW_X + 12, y + ROW_TEXT_Y, labelWidth, label, color, _font);
         if (enabled)
         {
-            gbaText_draw(fb, 192, ROW_X + ROW_W - 10, y + 6, 20, "›", selected ? _accent : kDim, _font, GbaTextAlign::Right);
-            gbaText_draw(fb, 192, ROW_X + ROW_W - 26, y + 6, 90, shown, color, _font, GbaTextAlign::Right);
+            gbaText_draw(fb, 192, ROW_X + ROW_W - 10, y + ROW_TEXT_Y, 20, "›", selected ? _accent : kDim, _font, GbaTextAlign::Right);
+            gbaText_draw(fb, 192, ROW_X + ROW_W - 26, y + ROW_TEXT_Y, valueWidth, shown, valueColor, _font, GbaTextAlign::Right);
         }
         else
         {
-            gbaText_draw(fb, 192, ROW_X + ROW_W - 10, y + 6, 100, shown, color, _font, GbaTextAlign::Right);
+            gbaText_draw(fb, 192, ROW_X + ROW_W - 10, y + ROW_TEXT_Y, valueWidth, shown, color, _font, GbaTextAlign::Right);
         }
     }
 
     bool canLaunch = !_dsiMode;
-    int backW = _hasUsb ? BACK3_W : BACK_W;
-    int launchX = _hasUsb ? LAUNCH3_X : LAUNCH_X;
-    int launchW = _hasUsb ? LAUNCH3_W : LAUNCH_W;
     u16 backColor = _selected == ITEM_BACK ? gbaMix(kPanel, _accent, 60) : kPanel;
-    gbaFill(fb, BACK_X, BUTTON_Y, backW, BUTTON_H, backColor);
-    gbaText_draw(fb, 192, BACK_X + backW / 2, BUTTON_Y + 9, backW, BACK_LABEL, kText, _font, GbaTextAlign::Center);
+    gbaFill(fb, BACK_X, BUTTON_Y, BACK3_W, BUTTON_H, backColor);
+    gbaText_draw(fb, 192, BACK_X + BACK3_W / 2, BUTTON_Y + 8, BACK3_W, BACK_LABEL, kText, _font, GbaTextAlign::Center);
 
-    if (_hasUsb)
-    {
-        u16 usbColor = _selected == ITEM_USB ? gbaMix(kPanel, _accent, 60) : kPanel;
-        gbaFill(fb, USB3_X, BUTTON_Y, USB3_W, BUTTON_H, usbColor);
-        gbaText_draw(fb, 192, USB3_X + USB3_W / 2, BUTTON_Y + 9, USB3_W, "USB", kText, _font, GbaTextAlign::Center);
-    }
+    u16 toolsColor = _selected == ITEM_TOOLS ? gbaMix(kPanel, _accent, 60) : kPanel;
+    gbaFill(fb, USB3_X, BUTTON_Y, USB3_W, BUTTON_H, toolsColor);
+    gbaText_draw(fb, 192, USB3_X + USB3_W / 2, BUTTON_Y + 8, USB3_W, T("Tools", "工具"), kText, _font, GbaTextAlign::Center);
 
     u16 launchColor = !canLaunch ? kPanel
         : (_selected == ITEM_LAUNCH ? _accent : gbaMix(kPanel, _accent, 150));
-    gbaFill(fb, launchX, BUTTON_Y, launchW, BUTTON_H, launchColor);
+    gbaFill(fb, LAUNCH3_X, BUTTON_Y, LAUNCH3_W, BUTTON_H, launchColor);
     if (_selected == ITEM_LAUNCH && canLaunch)
-        gbaFill(fb, launchX, BUTTON_Y + BUTTON_H - 2, launchW, 2, kText);
-    gbaText_draw(fb, 192, launchX + launchW / 2, BUTTON_Y + 9, launchW,
+        gbaFill(fb, LAUNCH3_X, BUTTON_Y + BUTTON_H - 2, LAUNCH3_W, 2, kText);
+    gbaText_draw(fb, 192, LAUNCH3_X + LAUNCH3_W / 2, BUTTON_Y + 8, LAUNCH3_W,
         T("Start GBA", "启动 GBA"), canLaunch ? Rgb15(1, 1, 2) : kFaded, _font, GbaTextAlign::Center);
 }
 
@@ -963,6 +1022,10 @@ void GbaSlotProcess::BuildHandoff(t_lg_handoff& h, const Clock& clock, int batte
         copyUtf8(rows[n++], 48, row);
     }
 
+    // the game picked here: the firmware opens it at once (v0.65 on)
+    if (_game[0] && _cart.longgeVersion >= LONGGE_LAUNCH_VERSION)
+        copyUtf8(h.launch_path, sizeof(h.launch_path), _game + 4); // without "gba:"
+
     h.checksum = lgh_checksum((const volatile uint32_t*)&h, sizeof(h) / 4);
 }
 
@@ -973,6 +1036,130 @@ GbaSlotProcess::CountText GbaSlotProcess::FormatCounts(const GbaHandoffResult& r
         (unsigned)result.handoff, (unsigned)result.canary[0], (unsigned)result.canary[1], (unsigned)result.canary[2],
         (unsigned)result.first);
     return out;
+}
+
+// ---------------------------------------------------------------------------
+// The Supercard's SD card, the game picker, the tools
+
+bool GbaSlotProcess::MountGba()
+{
+    if (_gbaMounted)
+        return true;
+    _gbaError = 0;
+    if (_dsiMode || !_cart.present || !_cart.superFw)
+    {
+        _gbaError = -1;
+        return false;
+    }
+    GbaCart::ClaimSlot();
+    scsd_info_t info;
+    int error = scsd_init(&info);
+    if (error != SCSD_OK)
+    {
+        _gbaError = error;
+        scsd_release();
+        return false;
+    }
+    if (!_gbaFs)
+        _gbaFs = new FATFS;
+    FRESULT res = f_mount(_gbaFs, "gba:", 1);
+    if (res != FR_OK)
+    {
+        _gbaError = 100 + res;
+        scsd_release();
+        return false;
+    }
+    _gbaMounted = true;
+    return true;
+}
+
+void GbaSlotProcess::UnmountGba()
+{
+    if (!_gbaMounted)
+        return;
+    f_mount(nullptr, "gba:", 0);
+    scsd_release(); // flash mode, SD interface off
+    _gbaMounted = false;
+}
+
+void GbaSlotProcess::ShowGbaError()
+{
+    char text[96];
+    if (_gbaError < 0)
+        mini_snprintf(text, sizeof(text), "%s", T("Needs a Supercard in the GBA slot", "GBA 槽要插 Supercard"));
+    else if (_gbaError >= 100)
+        mini_snprintf(text, sizeof(text), T("Can't read the GBA card's SD card (FAT %d)", "读不了 GBA 卡的 SD 卡（FAT 错误 %d）"), _gbaError - 100);
+    else
+        mini_snprintf(text, sizeof(text), T("The GBA card's SD card doesn't answer (%d)", "GBA 卡的 SD 卡没反应（错误 %d）"), _gbaError);
+    ShowMessage(text);
+}
+
+void GbaSlotProcess::OpenPicker()
+{
+    if (!MountGba())
+    {
+        ShowGbaError();
+        return;
+    }
+    char path[GBA_PATH_MAX];
+    copyUtf8(path, sizeof(path), _game);
+    GbaBrowser::PickResult result;
+    {
+        GbaBrowser browser(_font, _titleFont, _accent, _zh, true);
+        result = browser.Pick(path, sizeof(path));
+    }
+    if (result != GbaBrowser::PICK_CANCEL)
+    {
+        copyUtf8(_game, sizeof(_game), path);
+        _changed = true;
+    }
+    DrawTop();
+    DrawBottom();
+    if (result == GbaBrowser::PICK_LAUNCH)
+        Launch();
+    else if (result == GbaBrowser::PICK_CHOSEN && _cart.longgeVersion < LONGGE_LAUNCH_VERSION)
+        ShowMessage(T("Longge SC v0.65 or newer opens it", "固件要 Longge SC v0.65 以上才会直接打开"));
+}
+
+void GbaSlotProcess::OpenFiles()
+{
+    bool gba = MountGba(); // the DS card works without it
+    {
+        GbaBrowser browser(_font, _titleFont, _accent, _zh, gba);
+        browser.Manage();
+    }
+    DrawTop();
+    DrawBottom();
+}
+
+void GbaSlotProcess::OpenTools()
+{
+    GbaBrowser browser(_font, _titleFont, _accent, _zh, false);
+    const char* options[6];
+    int ids[6];
+    int count = 0;
+    ids[count] = 0;
+    options[count++] = T("Files (DS card and GBA card)", "文件管理（DS 卡和 GBA 卡）");
+    if (_hasUsb)
+    {
+        ids[count] = 1;
+        options[count++] = T("USB: the DS card as a USB drive", "USB：DS 卡当 U 盘");
+    }
+    ids[count] = 9;
+    options[count++] = T("Back", "返回");
+    int choice = browser.Choose(T("Tools", "工具"), options, count);
+    int id = choice < 0 ? 9 : ids[choice];
+    DrawBottom();
+    switch (id)
+    {
+        case 0:
+            OpenFiles();
+            break;
+        case 1:
+            UnmountGba();
+            StartUsb();
+            break;
+    }
 }
 
 void GbaSlotProcess::Launch()
@@ -992,6 +1179,28 @@ void GbaSlotProcess::Launch()
 
     _changed = true; // keep what was used, also the defaults
     SaveSettings();
+
+    // the picked game's save to the DS card first, while the SD card is still ours
+    if (_cart.superFw && _game[0] && _saveBackup && MountGba())
+    {
+        gbaFill(BOTTOM_FB, 0, 0, 256, 22, kPanel);
+        gbaText_draw(BOTTOM_FB, 192, 128, 4, 250, T("Backing up the save...", "正在备份存档"), kText, _font, GbaTextAlign::Center);
+        GbaSaveBackupResult backup = gbaSaves_backup(_game);
+        if (backup.error)
+        {
+            UnmountGba();
+            ShowMessage(T("Save backup failed, START again to go on", "存档备份出错，再按 START 照样启动"));
+            if (!_saveBackupWarned)
+            {
+                _saveBackupWarned = true;
+                return;
+            }
+        }
+    }
+    // the SD card goes back to the firmware: the card ends in flash mode
+    UnmountGba();
+    // (the cart's header again: the SD card mode may have left the bus busy)
+    GbaCart::ClaimSlot();
 
     Clock clock = ReadClock();
     int batteryLow = gbaIpc_getBatteryLow();

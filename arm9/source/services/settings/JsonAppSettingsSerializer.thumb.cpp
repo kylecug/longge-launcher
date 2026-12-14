@@ -25,6 +25,8 @@
 #define KEY_GBA_BACKLIGHT            "backlight"
 #define KEY_GBA_BORDER               "border"
 #define KEY_GBA_BORDER_INFO          "borderInfo"
+#define KEY_GBA_SAVE_BACKUP          "saveBackup"
+#define KEY_GBA_GAME                 "game"
 #define KEY_FILE_ASSOCIATIONS        "fileAssociations"
 #define KEY_FILE_ASSOCIATIONS_APPLICATION_PATH  "appPath"
 
@@ -180,6 +182,8 @@ static std::unique_ptr<u8[]> writeJson(const AppSettings* appSettings, u32& leng
         gbaSlot[KEY_GBA_BACKLIGHT] = appSettings->gbaBacklight;
         gbaSlot[KEY_GBA_BORDER] = appSettings->gbaBorder;
         gbaSlot[KEY_GBA_BORDER_INFO] = appSettings->gbaBorderInfo;
+        gbaSlot[KEY_GBA_GAME] = appSettings->gbaGame.GetString();
+        gbaSlot[KEY_GBA_SAVE_BACKUP] = appSettings->gbaSaveBackup;
     }
     serializeFileAssociations(json, appSettings);
 
@@ -253,6 +257,8 @@ static void readJson(AppSettings* appSettings, const JsonDocument& json)
         appSettings->gbaBacklight = (gbaBacklight >= 0 && gbaBacklight <= 3) ? (s8)gbaBacklight : -1;
         appSettings->gbaBorder = json[KEY_GBA_SLOT][KEY_GBA_BORDER] | appSettings->gbaBorder;
         appSettings->gbaBorderInfo = json[KEY_GBA_SLOT][KEY_GBA_BORDER_INFO] | appSettings->gbaBorderInfo;
+        appSettings->gbaGame = json[KEY_GBA_SLOT][KEY_GBA_GAME] | appSettings->gbaGame.GetString();
+        appSettings->gbaSaveBackup = json[KEY_GBA_SLOT][KEY_GBA_SAVE_BACKUP] | appSettings->gbaSaveBackup;
     }
 
     tryParseFileAssociations(json[KEY_FILE_ASSOCIATIONS], appSettings);

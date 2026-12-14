@@ -17,6 +17,24 @@
   on the GBA slot page. Start it from any launcher (DSpico or a DLDI flashcart) to try the GBA
   slot without replacing `_picoboot.nds`. It keeps its settings in `/_pico/longge/settings.json`,
   away from the launcher's, and its Back button powers the console off.
+- Longge DS 0.10: the NDS works on the Supercard's SD card itself (a port of SuperFW's SD driver
+  in `arm9/source/gbaSlot/scsd`, GPLv3, see `licenses/SuperFW-GPLv3.txt`; every write is read
+  back and compared). New on the GBA page:
+  - **Game**: pick a game on the cart's SD card with the bottom screen (tabs All / Recent /
+    Favorites, shared with the firmware's own lists; X stars a game, Y shows its screenshots on
+    the top screen with its cover). Longge SC v0.65 and newer open that game's load window at
+    boot (A starts it); older firmware ignores it. X on the row, or a tap on its left third,
+    goes back to the firmware's menu.
+  - **Save backup** (on by default): before the GBA starts, the game's .sav goes to
+    `/_pico/longge/saves/<game>/<date time>.sav` on the DS card, and a save still waiting in the
+    cart's SRAM (the firmware writes it to the SD card at the next boot) goes there as
+    `<date time> sram.sav`. The newest 10 of each are kept.
+  - **Tools > Files**: a file manager for the DS card and the GBA card side by side (L/R or the
+    tabs). SELECT marks, X copies to the other card, Y opens copy / delete / rename / new
+    folder / mark all. Copies keep the file dates, ask before overwriting, and are checked after
+    writing (read back on the GBA card, a checksum on the DS card); deleting asks twice.
+  - Files written by the NDS get the NDS clock as their date (FatFs `get_fattime`).
+  Only built so far, not run on hardware.
 - Longge DS 0.9: the NDS reads the Supercard SDRAM right. The GBA slot's first access is now
   10 cycles: with 6 or 8 the NDS read the address left on the bus, with 18 it read ffff (all
   three measured over USB on a DS Lite; PHI makes no difference). USB mode starts with the same

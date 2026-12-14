@@ -3,6 +3,8 @@
 #include "services/settings/IAppSettingsService.h"
 #include "gui/font/nitroFont2.h"
 #include "GbaCart.h"
+#include "GbaFiles.h"
+#include "fat/ff.h"
 
 /// @brief The GBA slot page: shows the cart and the console, lets the user pick
 ///        the screen, the DS Lite brightness and the border, and switches the
@@ -23,8 +25,10 @@ private:
         ITEM_BRIGHTNESS,
         ITEM_BORDER,
         ITEM_BORDER_INFO,
+        ITEM_GAME,
+        ITEM_SAVE_BACKUP,
         ITEM_BACK,
-        ITEM_USB,
+        ITEM_TOOLS,
         ITEM_LAUNCH,
         ITEM_COUNT
     };
@@ -59,6 +63,13 @@ private:
     bool _changed = false;
     bool _hasUsb = false;
     bool _usb = false;
+    bool _saveBackup = true;
+    char _game[GBA_PATH_MAX] = {}; // "gba:/..." or empty: the firmware's menu
+
+    FATFS* _gbaFs = nullptr;
+    bool _gbaMounted = false;
+    int _gbaError = 0;
+    bool _saveBackupWarned = false;
     u16 _usbState = 0xFFFF;
 
     int _selected = ITEM_LAUNCH;
@@ -85,6 +96,12 @@ private:
     void DrawTopClock();
     void DrawBottom();
     void Launch();
+    bool MountGba();
+    void UnmountGba();
+    void OpenPicker();
+    void OpenTools();
+    void OpenFiles();
+    void ShowGbaError();
     void StartUsb();
     void DrawUsb();
     void UsbLoop();

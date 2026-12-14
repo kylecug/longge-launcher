@@ -32,6 +32,11 @@ public:
     bool gbaBorder = true;
     /// @brief GBA slot page: write the date, name and battery on the border.
     bool gbaBorderInfo = true;
+    /// @brief GBA slot page: the game picked on the Supercard's own SD card
+    ///        ("gba:/..."), or empty for the firmware's menu.
+    String<char, 256> gbaGame = "";
+    /// @brief GBA slot: copy the game's save to the DS card before it starts.
+    bool gbaSaveBackup = true;
 
     std::unique_ptr<FileAssociation[]> fileAssociations;
     u32 numberOfFileAssociations = 0;
