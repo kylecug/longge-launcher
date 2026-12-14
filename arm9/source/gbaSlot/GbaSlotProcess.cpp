@@ -51,7 +51,7 @@ extern u8 gDldiStub[];
 #endif
 
 /// @brief This app's own version, on the border and in the handoff.
-#define LONGGE_DS_VERSION   "0.11"
+#define LONGGE_DS_VERSION   "0.12"
 #define CUSTOM_BORDER_PATH  "/_pico/longge/gbaborder.bmp"
 
 #define ROW_X       8
@@ -278,6 +278,7 @@ void GbaSlotProcess::InitVideo()
 void GbaSlotProcess::MainLoop()
 {
     int fade = 16;
+    SyncInput();
     while (true)
     {
         VBlank::Wait();
@@ -318,8 +319,7 @@ void GbaSlotProcess::HandleInput()
 
     Point touchPoint(0, 0);
     bool touching = touch.Sample(touchPoint);
-    bool penDown = touching && !_prevTouch;
-    _prevTouch = touching;
+    bool penDown = PenDown(touching);
 
     auto has = [pressed] (InputKey key) { return (pressed & (u16)key) != 0; };
 
@@ -482,7 +482,39 @@ void GbaSlotProcess::ChangeItem(int item, int direction)
     DrawBottom();
 }
 
+// The touch screen can read "up" for a frame in the middle of one tap, so the pen counts as lifted only after 4 frames up.
+bool GbaSlotProcess::PenDown(bool touching)
+{
+    if (touching)
+    {
+        bool down = !_prevTouch;
+        _prevTouch = true;
+        _touchOffFrames = 0;
+        return down;
+    }
+    if (_prevTouch && ++_touchOffFrames >= 4)
+        _prevTouch = false;
+    return false;
+}
+
+// Take the keys and pen as they are now, so a key still held from a dialog is not a new press here.
+void GbaSlotProcess::SyncInput()
+{
+    PadInputSource pad;
+    TouchInputSource touch;
+    Point point(0, 0);
+    _prevKeys = (u16)pad.Sample();
+    _prevTouch = touch.Sample(point);
+    _touchOffFrames = 0;
+}
+
 void GbaSlotProcess::Activate(int item)
+{
+    ActivateItem(item);
+    SyncInput();
+}
+
+void GbaSlotProcess::ActivateItem(int item)
 {
     if (item == ITEM_BACK)
     {
@@ -934,8 +966,7 @@ void GbaSlotProcess::UsbLoop()
         _prevKeys = keys;
         Point touchPoint(0, 0);
         bool touching = touch.Sample(touchPoint);
-        bool penDown = touching && !_prevTouch;
-        _prevTouch = touching;
+        bool penDown = PenDown(touching);
         bool off = (pressed & (u16)InputKey::B) != 0
             || (penDown && touchPoint.y >= BUTTON_Y && touchPoint.y < BUTTON_Y + BUTTON_H);
         if (off)

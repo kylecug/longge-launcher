@@ -77,6 +77,7 @@ private:
     int _selected = ITEM_LAUNCH;
     u16 _prevKeys = 0;
     bool _prevTouch = false;
+    int _touchOffFrames = 0;
     char _message[96] = {};
     int _messageFrames = 0;
     int _lastSecond = -1;
@@ -93,6 +94,9 @@ private:
     void HandleInput();
     void ChangeItem(int item, int direction);
     void Activate(int item);
+    void ActivateItem(int item);
+    void SyncInput();
+    bool PenDown(bool touching);
     void ShowMessage(const char* text);
     void DrawTop();
     void DrawTopClock();

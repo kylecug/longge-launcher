@@ -63,6 +63,12 @@ GbaBrowser::GbaBrowser(const nft2_header_t* font, const nft2_header_t* titleFont
     _panes[0].available = true;
     _panes[1].available = gbaMounted;
     _lines = new GbaDirList();
+    // A key or the pen still down from the press that opened this window is not a new press.
+    PadInputSource pad;
+    TouchInputSource touch;
+    Point point(0, 0);
+    _prevKeys = (u16)pad.Sample();
+    _prevTouch = touch.Sample(point);
 }
 
 GbaBrowser::~GbaBrowser()
@@ -146,8 +152,16 @@ GbaBrowser::Input GbaBrowser::ReadInput()
 
     Point point(0, 0);
     bool touching = touch.Sample(point);
-    in.penDown = touching && !_prevTouch;
-    _prevTouch = touching;
+    // The touch screen can read "up" for a frame in the middle of one tap, so the pen counts as lifted only after 4 frames up.
+    in.penDown = false;
+    if (touching)
+    {
+        in.penDown = !_prevTouch;
+        _prevTouch = true;
+        _touchOffFrames = 0;
+    }
+    else if (_prevTouch && ++_touchOffFrames >= 4)
+        _prevTouch = false;
     in.x = point.x;
     in.y = point.y;
     return in;

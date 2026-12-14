@@ -21,6 +21,18 @@ alignas(32) static u8 sTempBuffers[2][512];
 
 static bool sDldiInitSuccess;
 
+// The ARM7 does the transfer, so it needs the buffer in main RAM with the
+// ARM9's cache handled: an unaligned buffer, or one in DTCM (the ARM9 stack,
+// where a FatFs FIL declared as a local keeps its sector buffer), goes through
+// the temp buffers. The ARM7 can't see DTCM at all: before this a file
+// written to the DS card from a FIL on the stack got its last partial sector
+// from wherever the ARM7 read instead (Longge DS 0.11, GBA -> DS copies).
+static inline bool needsTempBuffer(const void* buffer)
+{
+    u32 address = (u32)buffer;
+    return (address & 0x1F) || address < 0x02000000 || address >= 0x02FF0000;
+}
+
 static void ipcMessageHandler(u32 channel, u32 data, void* arg)
 {
     sDldiInitSuccess = data;
@@ -105,9 +117,8 @@ extern "C" void dldi_readSectors(void* buffer, u32 sector, u32 count)
         return;
     rtos_lockMutex(&sMutex);
     {
-        if ((u32)buffer & 0x1F)
+        if (needsTempBuffer(buffer))
         {
-            LOG_DEBUG("unaligned\n");
             readSectorsNotCacheAligned(buffer, sector, count);
         }
         else
@@ -161,9 +172,8 @@ extern "C" void dldi_writeSectors(const void* buffer, u32 sector, u32 count)
         return;
     rtos_lockMutex(&sMutex);
     {
-        if ((u32)buffer & 0x1F)
+        if (needsTempBuffer(buffer))
         {
-            LOG_DEBUG("unaligned\n");
             writeSectorsNotCacheAligned(buffer, sector, count);
         }
         else

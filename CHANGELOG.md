@@ -113,6 +113,15 @@
   the first time it saves.
 
 #### Fixed
+- Longge DS 0.12: copying a file to the DS card failed with "read back does not match" when the
+  file's last sector was partly filled. FatFs keeps a file's sector buffer in its FIL, a FIL on
+  the stack sits in DTCM (0x02FF0000), and the ARM7 that runs DLDI and the DSi SD card can't see
+  DTCM. Buffers there now go through the aligned bounce buffer like unaligned ones. Saves and
+  flash backups are whole sectors and were not hit; settings files may have been.
+- Longge DS 0.12: one press or tap no longer counts twice. A key still held from the press that
+  opened a dialog or the file manager was read as a new press by the next screen, and the touch
+  screen can read "up" for one frame in the middle of a tap. Each screen now starts from the keys
+  as they are, and the pen counts as lifted after 4 frames up.
 - Titles in the file list could come out blank, repeated, mixed up or from the folder just left
   after scrolling fast with L and R or going to the parent folder. From the same cause, holding L
   and Down while pressing B over and over made the folders disappear one by one until the

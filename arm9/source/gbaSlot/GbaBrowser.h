@@ -75,6 +75,7 @@ private:
     u16 _prevKeys = 0;
     int _heldFrames = 0;
     bool _prevTouch = false;
+    int _touchOffFrames = 0;
     int _frame = 0;
 
     // file manager: 0 the DS card, 1 the GBA card
