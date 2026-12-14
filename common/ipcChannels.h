@@ -27,3 +27,5 @@
 #define IPC_GBA_LEVEL_SHIFT     4
 #define IPC_GBA_BATTERY_REPLY   (1 << 8)
 #define IPC_GBA_BATTERY_LOW     (1 << 9)
+/// The stand-alone Longge DS app has nothing to go back to: its Back powers off.
+#define IPC_GBA_POWER_OFF       (1 << 10)

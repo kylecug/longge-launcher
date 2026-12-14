@@ -234,6 +234,13 @@ static void applyPendingGba()
         ipc_sendFifoMessage(IPC_CHANNEL_GBA, IPC_GBA_BATTERY_REPLY | (low ? IPC_GBA_BATTERY_LOW : 0));
     }
 
+    if (request & IPC_GBA_POWER_OFF)
+    {
+        sExitMode = ExitMode::PowerOff;
+        sState = Arm7State::ExitRequested;
+        return;
+    }
+
     if ((request & IPC_GBA_SWITCH) && !isDSiMode())
     {
         bool bottom = (request & IPC_GBA_BOTTOM) != 0;

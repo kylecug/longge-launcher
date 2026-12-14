@@ -12,3 +12,6 @@ int gbaIpc_getBatteryLow();
 /// @param bottom Whether the GBA picture goes to the bottom screen.
 /// @param level DS Lite backlight level 0..3, or -1 to leave it as it is.
 void gbaIpc_switchToGbaMode(bool bottom, int level);
+
+/// @brief Powers the console off (the stand-alone app's Back).
+void gbaIpc_powerOff();

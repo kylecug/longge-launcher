@@ -6,6 +6,7 @@
 #include <libtwl/sys/sysPower.h>
 #include <libtwl/rtos/rtosIrq.h>
 #include "core/Environment.h"
+#include "fat/ff.h"
 #include "core/mini-printf.h"
 #include "gui/input/PadInputSource.h"
 #include "gui/input/TouchInputSource.h"
@@ -70,6 +71,15 @@ static const char* const kLanguagesEn[8] =
     { "Japanese", "English", "French", "German", "Italian", "Spanish", "Chinese", "Korean" };
 static const char* const kLanguagesZh[8] =
     { "日语", "英语", "法语", "德语", "意大利语", "西班牙语", "中文", "韩语" };
+
+#ifdef LONGGE_APP
+// the stand-alone app has no launcher behind it, so Back powers off
+#define BACK_LABEL  T("Power off", "关机")
+#define HINT_LABEL  T("A: choose  B: power off  START: launch", "A 选择  B 关机  START 直接启动")
+#else
+#define BACK_LABEL  T("Back", "返回")
+#define HINT_LABEL  T("A: choose  B: back  START: launch", "A 选择  B 返回  START 直接启动")
+#endif
 
 // Every Chinese text of this page: Chinese only when all of it has glyphs (the
 // built-in fonts are Japanese; simplified characters need /_pico/fonts/cjk.nft2)
@@ -383,8 +393,21 @@ void GbaSlotProcess::Activate(int item)
     if (item == ITEM_BACK)
     {
         SaveSettings();
+#ifdef LONGGE_APP
+        // a stand-alone app has no launcher to go back to
+        for (int fade = 0; fade <= 16; fade += 2)
+        {
+            VBlank::Wait();
+            REG_MASTER_BRIGHT_A = 0x8000 | fade;
+            REG_MASTER_BRIGHT_B = 0x8000 | fade;
+        }
+        gbaIpc_powerOff();
+        while (true)
+            VBlank::Wait();
+#else
         RestoreLauncherBacklight();
         gProcessManager.Goto<App>();
+#endif
     }
     else if (item == ITEM_LAUNCH)
     {
@@ -413,6 +436,11 @@ void GbaSlotProcess::SaveSettings()
         appSettings.gbaBacklight = (s8)_level;
     appSettings.gbaBorder = _border;
     appSettings.gbaBorderInfo = _borderInfo;
+#ifdef LONGGE_APP
+    // its settings live in /_pico/longge, which may not exist yet
+    f_mkdir("/_pico");
+    f_mkdir("/_pico/longge");
+#endif
     _appSettingsService.Save();
     _changed = false;
 }
@@ -531,7 +559,7 @@ void GbaSlotProcess::DrawTop()
 
     gbaFill(fb, 0, 172, 256, 1, kPanel);
     gbaText_draw(fb, 192, 128, 176, 250,
-        T("A: choose  B: back  START: launch", "A 选择  B 返回  START 直接启动"), kFaded, _font, GbaTextAlign::Center);
+        HINT_LABEL, kFaded, _font, GbaTextAlign::Center);
 }
 
 void GbaSlotProcess::DrawTopClock()
@@ -622,7 +650,7 @@ void GbaSlotProcess::DrawBottom()
     bool canLaunch = !_dsiMode;
     u16 backColor = _selected == ITEM_BACK ? gbaMix(kPanel, _accent, 60) : kPanel;
     gbaFill(fb, BACK_X, BUTTON_Y, BACK_W, BUTTON_H, backColor);
-    gbaText_draw(fb, 192, BACK_X + BACK_W / 2, BUTTON_Y + 9, BACK_W, T("Back", "返回"), kText, _font, GbaTextAlign::Center);
+    gbaText_draw(fb, 192, BACK_X + BACK_W / 2, BUTTON_Y + 9, BACK_W, BACK_LABEL, kText, _font, GbaTextAlign::Center);
 
     u16 launchColor = !canLaunch ? kPanel
         : (_selected == ITEM_LAUNCH ? _accent : gbaMix(kPanel, _accent, 150));

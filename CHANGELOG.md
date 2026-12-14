@@ -13,6 +13,10 @@
   gradient. With a Longge SC cart, the NDS clock, model, name, birthday and language go to the
   firmware through a block in the cart's SDRAM, so the game clock starts at the right time.
   DS mode only; untested on hardware so far.
+- Longge DS as an app of its own: `make longge-ds` builds `LONGGE_DS.nds`, which opens straight
+  on the GBA slot page. Start it from any launcher (DSpico or a DLDI flashcart) to try the GBA
+  slot without replacing `_picoboot.nds`. It keeps its settings in `/_pico/longge/settings.json`,
+  away from the launcher's, and its Back button powers the console off.
 - Chinese file names and game titles. The built-in fonts have no Chinese glyphs, so the launcher
   loads `/_pico/fonts/cjk.nft2` from the SD card when it exists and uses it for every character
   the built-in font lacks; with it, a DS game shows its Chinese banner title when it has one. Without

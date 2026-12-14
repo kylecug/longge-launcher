@@ -23,6 +23,11 @@ int gbaIpc_getBatteryLow()
     return sBatteryLow;
 }
 
+void gbaIpc_powerOff()
+{
+    ipc_sendFifoMessage(IPC_CHANNEL_GBA, IPC_GBA_POWER_OFF);
+}
+
 void gbaIpc_switchToGbaMode(bool bottom, int level)
 {
     u32 message = IPC_GBA_SWITCH | (bottom ? IPC_GBA_BOTTOM : 0);
