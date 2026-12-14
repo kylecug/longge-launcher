@@ -19,7 +19,9 @@
 #define KEY_SAVE_LOCATION            "saveLocation"
 #define KEY_LAUNCH_TRACKING          "launchTracking"
 #define KEY_GBA_SLOT                 "gbaSlot"
-#define KEY_GBA_SCREEN               "screen"
+// "screen" before Longge DS 0.5 saved the old default (top) on every launch;
+// a new key lets the new default (bottom) apply to those installs too
+#define KEY_GBA_SCREEN               "gbaScreen"
 #define KEY_GBA_BACKLIGHT            "backlight"
 #define KEY_GBA_BORDER               "border"
 #define KEY_GBA_BORDER_INFO          "borderInfo"

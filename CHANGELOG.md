@@ -17,6 +17,10 @@
   on the GBA slot page. Start it from any launcher (DSpico or a DLDI flashcart) to try the GBA
   slot without replacing `_picoboot.nds`. It keeps its settings in `/_pico/longge/settings.json`,
   away from the launcher's, and its Back button powers the console off.
+- Longge DS 0.5: usable without a top screen. GBA games go to the bottom screen by default (the
+  setting moved to a new key, so installs that saved the old top default get the new one), and
+  the bottom screen's header shows the cart (Longge SC version, no cart, plain cart) and a low
+  battery. The 0.4 probe found 0xFFFF with every PHI setting; the border keeps showing it.
 - Longge DS 0.4 (probe): the handoff works on a real SuperChis, but the NDS reads the cart's SDRAM
   as 0xFFFF. The border's bottom left now shows the block's first halfword read with the slot's
   PHI clock off, 4, 8 and 16 MHz (474c is right), to find out whether the NDS can read the cart

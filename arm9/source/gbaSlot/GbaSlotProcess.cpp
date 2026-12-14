@@ -43,7 +43,7 @@
 #endif
 
 /// @brief This app's own version, on the border and in the handoff.
-#define LONGGE_DS_VERSION   "0.4"
+#define LONGGE_DS_VERSION   "0.5"
 #define CUSTOM_BORDER_PATH  "/_pico/longge/gbaborder.bmp"
 
 #define ROW_X       8
@@ -90,7 +90,7 @@ static const char kAllChinese[] =
     "会收到时钟和名字时间名字电量正常低记得充电生日月日主机初代现在语言启动器"
     "开始玩快乐！，：周一二三四五六日这台是模式下不能切到没检测到请插好再试"
     "读不回来照样启动不过固件收不到信息改设置直接左右上下选择"
-    "写进内存按（）关机";
+    "写进内存按（）关机槽";
 
 static u32 daysSince1970(int year, int month, int day)
 {
@@ -164,7 +164,8 @@ void GbaSlotProcess::Run()
     _hasLevels = !_dsiMode && backlight_hasLevels();
 
     const auto& appSettings = _appSettingsService.GetAppSettings();
-    _bottom = appSettings.gbaScreen >= 0 ? appSettings.gbaScreen == 1 : PersonalData->gbaScreen != 0;
+    // the bottom screen by default: some consoles have no working top screen
+    _bottom = appSettings.gbaScreen >= 0 ? appSettings.gbaScreen == 1 : true;
     if (appSettings.gbaBacklight >= 0)
         _level = appSettings.gbaBacklight;
     else if (appSettings.backlightLevel >= 0)
@@ -600,7 +601,34 @@ void GbaSlotProcess::DrawBottom()
     if (_messageFrames > 0)
         gbaText_draw(fb, 192, 128, 4, 250, _message, kWarn, _font, GbaTextAlign::Center);
     else
-        gbaText_draw(fb, 192, 10, 4, 236, T("GBA settings", "GBA 设置"), kDim, _font);
+    {
+        // What matters from the top screen, for consoles without one: the cart,
+        // and a low battery.
+        char status[96];
+        u16 color = kText;
+        if (_dsiMode)
+        {
+            mini_snprintf(status, sizeof(status), "%s", T("DSi mode: no GBA mode", "DSi 模式，不能切 GBA"));
+            color = kWarn;
+        }
+        else if (!_cart.present)
+        {
+            mini_snprintf(status, sizeof(status), "%s", T("No cart in the GBA slot", "GBA 槽没插卡"));
+            color = kWarn;
+        }
+        else if (_cart.longgeVersion != 0)
+            mini_snprintf(status, sizeof(status), "Longge SC v0.%02d", _cart.longgeVersion);
+        else if (_cart.superFw)
+            mini_snprintf(status, sizeof(status), "SuperFW");
+        else
+            mini_snprintf(status, sizeof(status), "%s %s", _cart.title, _cart.gameCode);
+        gbaText_draw(fb, 192, 10, 4, 150, status, color, _font);
+        int battery = gbaIpc_getBatteryLow();
+        if (battery > 0)
+            gbaText_draw(fb, 192, 246, 4, 80, T("Battery low", "电量低"), kWarn, _font, GbaTextAlign::Right);
+        else
+            gbaText_draw(fb, 192, 246, 4, 80, "DS " LONGGE_DS_VERSION, kFaded, _font, GbaTextAlign::Right);
+    }
 
     char value[32];
     for (int i = 0; i < ITEM_BACK; i++)
