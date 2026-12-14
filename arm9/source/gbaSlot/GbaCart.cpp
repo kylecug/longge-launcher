@@ -13,6 +13,8 @@
 // Where SuperFW keeps its name, as in its rom_boot.S and the rescue loader
 #define SUPERFW_NAME_OFFSET 0xF0
 #define LONGGE_VER_OFFSET   0xD8
+#define RESCUE_WORD_OFFSET  0xDC
+#define RESCUE_MAIN_OFFSET  0x20000
 
 static void setSupercardMode(u16 mode)
 {
@@ -84,15 +86,58 @@ GbaCartInfo GbaCart::Detect()
     info.superFw = memcmp(name, "SUPERFW~DAVIDGF", 16) == 0;
     if (info.superFw)
     {
-        u32 word = GBA_ROM[LONGGE_VER_OFFSET >> 1] | (GBA_ROM[(LONGGE_VER_OFFSET >> 1) + 1] << 16);
+        // With the rescue loader ("RC" at 0xDC) the flash starts with it, and the
+        // header there keeps the version the loader was written with: the main
+        // firmware's own header is 128 KiB further.
+        u32 base = 0;
+        u32 rescue = GBA_ROM[RESCUE_WORD_OFFSET >> 1] | (GBA_ROM[(RESCUE_WORD_OFFSET >> 1) + 1] << 16);
+        if ((rescue >> 16) == 0x5243) // "RC"
+            base = RESCUE_MAIN_OFFSET;
+        u32 at = (base + LONGGE_VER_OFFSET) >> 1;
+        u32 word = GBA_ROM[at] | (GBA_ROM[at + 1] << 16);
         if ((word >> 16) == 0x4C47) // "LG"
             info.longgeVersion = word & 0xFFFF;
     }
     return info;
 }
 
-bool GbaCart::WriteHandoff(const t_lg_handoff& handoff)
+static const u32 kCanaries[3] = { LGH_CANARY_A, LGH_CANARY_B, LGH_CANARY_C };
+
+static void writeCanary(int index, u16 seed)
 {
+    vu16* dst = (vu16*)kCanaries[index];
+    u16 blockSeed = seed + index;
+    dst[0] = LGH_CANARY_TAG;
+    dst[1] = blockSeed;
+    for (u32 i = 2; i < LGH_CANARY_HW; i++)
+        dst[i] = lgh_canary(i, blockSeed);
+}
+
+static u32 countCanary(int index, u16 seed)
+{
+    vu16* src = (vu16*)kCanaries[index];
+    u16 blockSeed = seed + index;
+    if (src[0] != LGH_CANARY_TAG || src[1] != blockSeed)
+        return 0;
+    u32 good = 2;
+    for (u32 i = 2; i < LGH_CANARY_HW; i++)
+        good += src[i] == lgh_canary(i, blockSeed);
+    return good;
+}
+
+static u32 countHandoff(const t_lg_handoff& handoff)
+{
+    const u16* src = (const u16*)&handoff;
+    vu16* dst = (vu16*)LGH_ADDR;
+    u32 good = 0;
+    for (u32 i = 0; i < sizeof(t_lg_handoff) / 2; i++)
+        good += dst[i] == src[i];
+    return good;
+}
+
+GbaHandoffResult GbaCart::WriteHandoff(const t_lg_handoff& handoff, u16 seed)
+{
+    GbaHandoffResult result;
     ClaimSlot();
     const u16* src = (const u16*)&handoff;
     vu16* dst = (vu16*)LGH_ADDR;
@@ -101,19 +146,27 @@ bool GbaCart::WriteHandoff(const t_lg_handoff& handoff)
     // SDRAM mapped and writable, SD interface off (with it on, the upper
     // 16 MiB are the SD registers). The SDRAM takes no byte writes.
     setSupercardMode(SC_MODE_SDRAM_RW);
+    for (int i = 0; i < 3; i++)
+        writeCanary(i, seed);
     for (u32 i = 0; i < halfwords; i++)
         dst[i] = src[i];
-    bool same = true;
-    for (u32 i = 0; i < halfwords; i++)
-    {
-        if (dst[i] != src[i])
-        {
-            same = false;
-            break;
-        }
-    }
-    if (!same)
+    for (int i = 0; i < 3; i++)
+        result.canary[i] = countCanary(i, seed);
+    result.handoff = countHandoff(handoff);
+    if (result.handoff != halfwords)
         dst[0] = 0; // no half written block for the firmware to trust
     setSupercardMode(SC_MODE_FLASH);
-    return same;
+    return result;
+}
+
+GbaHandoffResult GbaCart::RecheckHandoff(const t_lg_handoff& handoff, u16 seed)
+{
+    GbaHandoffResult result;
+    ClaimSlot();
+    setSupercardMode(SC_MODE_SDRAM_RW);
+    for (int i = 0; i < 3; i++)
+        result.canary[i] = countCanary(i, seed);
+    result.handoff = countHandoff(handoff);
+    setSupercardMode(SC_MODE_FLASH);
+    return result;
 }

@@ -28,6 +28,12 @@ private:
         ITEM_COUNT
     };
 
+    struct CountText
+    {
+        char text[40];
+    };
+    static CountText FormatCounts(const GbaHandoffResult& result);
+
     struct Clock
     {
         int year, month, day, hour, minute, second, weekDay;

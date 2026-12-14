@@ -42,6 +42,8 @@
 #define BORDER_FB_1         ((vu16*)0x06020000)
 #endif
 
+/// @brief This app's own version, on the border and in the handoff.
+#define LONGGE_DS_VERSION   "0.2"
 #define CUSTOM_BORDER_PATH  "/_pico/longge/gbaborder.bmp"
 
 #define ROW_X       8
@@ -87,7 +89,8 @@ static const char kAllChinese[] =
     "GBA 卡带设置画面上屏下屏亮度只能开关边框上的信息开关返回启动没插卡普通卡带"
     "会收到时钟和名字时间名字电量正常低记得充电生日月日主机初代现在语言启动器"
     "开始玩快乐！，：周一二三四五六日这台是模式下不能切到没检测到请插好再试"
-    "读不回来照样启动不过固件收不到信息改设置直接左右上下选择";
+    "读不回来照样启动不过固件收不到信息改设置直接左右上下选择"
+    "写进内存按（）关机";
 
 static u32 daysSince1970(int year, int month, int day)
 {
@@ -672,13 +675,7 @@ void GbaSlotProcess::BuildHandoff(t_lg_handoff& h, const Clock& clock, int batte
     h.size = sizeof(t_lg_handoff);
     h.flags = LGH_FLAG_TIME | (_border ? LGH_FLAG_BORDER : 0);
 
-    // "Longge DS 1.11": the major and minor of the launcher version
-    char version[16];
-    copyUtf8(version, sizeof(version), kLauncherVersion);
-    char* dot = strchr(version, '.');
-    if (dot && (dot = strchr(dot + 1, '.')))
-        *dot = 0;
-    mini_snprintf(h.launcher, sizeof(h.launcher), "Longge DS %s", version);
+    mini_snprintf(h.launcher, sizeof(h.launcher), "Longge DS %s", LONGGE_DS_VERSION);
 
     h.model = _hasLevels ? LGH_MODEL_DSLITE : LGH_MODEL_DS;
     h.screen = _bottom ? 1 : 0;
@@ -737,6 +734,14 @@ void GbaSlotProcess::BuildHandoff(t_lg_handoff& h, const Clock& clock, int batte
     h.checksum = lgh_checksum((const volatile uint32_t*)&h, sizeof(h) / 4);
 }
 
+GbaSlotProcess::CountText GbaSlotProcess::FormatCounts(const GbaHandoffResult& result)
+{
+    CountText out;
+    mini_snprintf(out.text, sizeof(out.text), "H%u A%u B%u C%u",
+        (unsigned)result.handoff, (unsigned)result.canary[0], (unsigned)result.canary[1], (unsigned)result.canary[2]);
+    return out;
+}
+
 void GbaSlotProcess::Launch()
 {
     if (_dsiMode)
@@ -758,16 +763,30 @@ void GbaSlotProcess::Launch()
     Clock clock = ReadClock();
     int batteryLow = gbaIpc_getBatteryLow();
 
+    // What became of the handoff, for the border (a debugging aid while the
+    // handoff is new): written and read back, then read again right before
+    // the switch. The seed tells this launch's test blocks from older ones.
+    auto handoff = std::make_unique<t_lg_handoff>();
+    GbaHandoffResult written, rechecked;
+    u16 seed = (u16)(clock.timestamp * 7 + 1);
     if (_cart.superFw)
     {
-        auto handoff = std::make_unique<t_lg_handoff>();
         BuildHandoff(*handoff, clock, batteryLow);
-        if (!GbaCart::WriteHandoff(*handoff))
+        written = GbaCart::WriteHandoff(*handoff, seed);
+        if (!written.Ok())
         {
             // the cart still boots, only without the NDS info
-            ShowMessage(T("The cart did not keep the info, starting anyway",
-                "信息写不进卡带，照样启动，不过固件收不到信息"));
-            for (int i = 0; i < 90; i++)
+            char text[96];
+            mini_snprintf(text, sizeof(text), _zh
+                ? "写不进卡带内存（%s），按 A 照样启动"
+                : "The cart did not keep the info (%s), A to start anyway",
+                FormatCounts(written).text);
+            ShowMessage(text);
+            // (A may still be down from choosing Launch: wait for a new press)
+            vu16& keys = *(vu16*)0x04000130;
+            while (!(keys & 1))
+                VBlank::Wait();
+            while (keys & 1)
                 VBlank::Wait();
         }
     }
@@ -780,17 +799,33 @@ void GbaSlotProcess::Launch()
         REG_MASTER_BRIGHT_B = 0x8000 | fade;
     }
 
+    if (_cart.superFw)
+        rechecked = GbaCart::RecheckHandoff(*handoff, seed);
+
     // The border: in GBA mode the console shows VRAM A and B in turn, with the
     // GBA picture written into the middle; what is around it stays.
     REG_DISPCNT_B = 0;
     if (_border)
     {
         char topLeft[48], topRight[40], bottomLeft[64], bottomRight[40], wish[80];
-        FormatDate(topLeft, sizeof(topLeft), clock, true);
+        char date[32];
+        FormatDate(date, sizeof(date), clock, true);
+        mini_snprintf(topLeft, sizeof(topLeft), "%s %02d:%02d", date, clock.hour, clock.minute);
         copyUtf8(topRight, sizeof(topRight), _name);
-        mini_snprintf(bottomLeft, sizeof(bottomLeft), _zh ? "%02d:%02d 开始玩%s" : "Started %02d:%02d%s",
-            clock.hour, clock.minute,
-            batteryLow > 0 ? (_zh ? "，电量低" : ", battery low") : "");
+        // Bottom left: this launcher's version and how the handoff went, so
+        // it can be read while the firmware runs. "W" written and read back,
+        // "C" read again before the switch; counts are halfwords (H of the
+        // block, A B C of the test blocks) when something is missing.
+        if (!_cart.superFw)
+            mini_snprintf(bottomLeft, sizeof(bottomLeft), "DS %s%s", LONGGE_DS_VERSION,
+                batteryLow > 0 ? (_zh ? " 电量低" : " battery low") : "");
+        else if (!written.Ok())
+            mini_snprintf(bottomLeft, sizeof(bottomLeft), "DS %s W %s", LONGGE_DS_VERSION, FormatCounts(written).text);
+        else if (!rechecked.Ok())
+            mini_snprintf(bottomLeft, sizeof(bottomLeft), "DS %s W ok C %s", LONGGE_DS_VERSION, FormatCounts(rechecked).text);
+        else
+            mini_snprintf(bottomLeft, sizeof(bottomLeft), "DS %s W ok C ok%s", LONGGE_DS_VERSION,
+                batteryLow > 0 ? (_zh ? " 电量低" : " low batt") : "");
         if (_cart.longgeVersion != 0)
             mini_snprintf(bottomRight, sizeof(bottomRight), "Longge SC v0.%02d", _cart.longgeVersion);
         else if (_cart.superFw)

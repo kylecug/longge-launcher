@@ -16,6 +16,19 @@ struct GbaCartInfo
     u16 longgeVersion = 0;
 };
 
+/// @brief How much of what was written reads back (halfwords).
+struct GbaHandoffResult
+{
+    u32 handoff = 0;
+    u32 canary[3] = {};
+
+    bool Ok() const
+    {
+        return handoff == sizeof(t_lg_handoff) / 2 && canary[0] == LGH_CANARY_HW
+            && canary[1] == LGH_CANARY_HW && canary[2] == LGH_CANARY_HW;
+    }
+};
+
 class GbaCart
 {
 public:
@@ -28,9 +41,12 @@ public:
     /// @brief Reads the cart header. Only reads: nothing is written to the cart.
     static GbaCartInfo Detect();
 
-    /// @brief Writes the handoff block into the Supercard SDRAM and reads it back.
-    ///        Leaves the card in flash mode, as the GBA BIOS needs it to boot.
-    ///        Only call when Detect() said superFw.
-    /// @return Whether the block reads back the same.
-    static bool WriteHandoff(const t_lg_handoff& handoff);
+    /// @brief Writes the handoff block and the three test blocks into the
+    ///        Supercard SDRAM and reads them back. Leaves the card in flash
+    ///        mode, as the GBA BIOS needs it to boot. Only call when Detect()
+    ///        said superFw.
+    static GbaHandoffResult WriteHandoff(const t_lg_handoff& handoff, u16 seed);
+
+    /// @brief Reads the blocks WriteHandoff wrote again (right before the switch).
+    static GbaHandoffResult RecheckHandoff(const t_lg_handoff& handoff, u16 seed);
 };
