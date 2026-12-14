@@ -115,9 +115,9 @@ void gbaBorder_render(vu16* dst, int frame, const GbaBorderInfo& info, const u16
     }
     else
     {
-        drawShadowedText(dst, 9, bottomY, 168, info.bottomLeft,
+        drawShadowedText(dst, 9, bottomY, 148, info.bottomLeft,
             info.warnBottomLeft ? warn : dim, info.font, GbaTextAlign::Left);
-        drawShadowedText(dst, 247, bottomY, 76, info.bottomRight, dim, info.font, GbaTextAlign::Right);
+        drawShadowedText(dst, 247, bottomY, 90, info.bottomRight, dim, info.font, GbaTextAlign::Right);
     }
 }
 

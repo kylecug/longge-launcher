@@ -153,8 +153,11 @@ GbaHandoffResult GbaCart::WriteHandoff(const t_lg_handoff& handoff, u16 seed)
     for (int i = 0; i < 3; i++)
         result.canary[i] = countCanary(i, seed);
     result.handoff = countHandoff(handoff);
-    if (result.handoff != halfwords)
-        dst[0] = 0; // no half written block for the firmware to trust
+    result.first = dst[0];
+    // The read back is only reported, never acted on: on a real SuperChis the
+    // NDS reads the SDRAM wrong while the firmware later finds every halfword
+    // as written (Longge DS 0.2 cleared the block on a bad read back, and with
+    // it the handoff). The firmware checks the checksum.
     setSupercardMode(SC_MODE_FLASH);
     return result;
 }
@@ -167,6 +170,7 @@ GbaHandoffResult GbaCart::RecheckHandoff(const t_lg_handoff& handoff, u16 seed)
     for (int i = 0; i < 3; i++)
         result.canary[i] = countCanary(i, seed);
     result.handoff = countHandoff(handoff);
+    result.first = *(vu16*)LGH_ADDR;
     setSupercardMode(SC_MODE_FLASH);
     return result;
 }

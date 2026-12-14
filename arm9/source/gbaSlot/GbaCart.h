@@ -21,6 +21,7 @@ struct GbaHandoffResult
 {
     u32 handoff = 0;
     u32 canary[3] = {};
+    u16 first = 0; // the block's first halfword as read back
 
     bool Ok() const
     {

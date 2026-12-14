@@ -43,7 +43,7 @@
 #endif
 
 /// @brief This app's own version, on the border and in the handoff.
-#define LONGGE_DS_VERSION   "0.2"
+#define LONGGE_DS_VERSION   "0.3"
 #define CUSTOM_BORDER_PATH  "/_pico/longge/gbaborder.bmp"
 
 #define ROW_X       8
@@ -737,8 +737,9 @@ void GbaSlotProcess::BuildHandoff(t_lg_handoff& h, const Clock& clock, int batte
 GbaSlotProcess::CountText GbaSlotProcess::FormatCounts(const GbaHandoffResult& result)
 {
     CountText out;
-    mini_snprintf(out.text, sizeof(out.text), "H%u A%u B%u C%u",
-        (unsigned)result.handoff, (unsigned)result.canary[0], (unsigned)result.canary[1], (unsigned)result.canary[2]);
+    mini_snprintf(out.text, sizeof(out.text), "H%u A%u B%u C%u %04x",
+        (unsigned)result.handoff, (unsigned)result.canary[0], (unsigned)result.canary[1], (unsigned)result.canary[2],
+        (unsigned)result.first);
     return out;
 }
 
@@ -773,22 +774,6 @@ void GbaSlotProcess::Launch()
     {
         BuildHandoff(*handoff, clock, batteryLow);
         written = GbaCart::WriteHandoff(*handoff, seed);
-        if (!written.Ok())
-        {
-            // the cart still boots, only without the NDS info
-            char text[96];
-            mini_snprintf(text, sizeof(text), _zh
-                ? "写不进卡带内存（%s），按 A 照样启动"
-                : "The cart did not keep the info (%s), A to start anyway",
-                FormatCounts(written).text);
-            ShowMessage(text);
-            // (A may still be down from choosing Launch: wait for a new press)
-            vu16& keys = *(vu16*)0x04000130;
-            while (!(keys & 1))
-                VBlank::Wait();
-            while (keys & 1)
-                VBlank::Wait();
-        }
     }
 
     // fade both screens out
@@ -812,15 +797,16 @@ void GbaSlotProcess::Launch()
         FormatDate(date, sizeof(date), clock, true);
         mini_snprintf(topLeft, sizeof(topLeft), "%s %02d:%02d", date, clock.hour, clock.minute);
         copyUtf8(topRight, sizeof(topRight), _name);
-        // Bottom left: this launcher's version and how the handoff went, so
-        // it can be read while the firmware runs. "W" written and read back,
-        // "C" read again before the switch; counts are halfwords (H of the
-        // block, A B C of the test blocks) when something is missing.
+        // Bottom left: this launcher's version and, while the NDS reads the
+        // cart's SDRAM back wrong, what it read: "W" right after writing, "C"
+        // again before the switch; counts are halfwords that matched (H of the
+        // block, A B C of the test blocks), then the block's first halfword.
+        // Whether the handoff arrived is on the firmware's NDS info page.
         if (!_cart.superFw)
             mini_snprintf(bottomLeft, sizeof(bottomLeft), "DS %s%s", LONGGE_DS_VERSION,
                 batteryLow > 0 ? (_zh ? " 电量低" : " battery low") : "");
         else if (!written.Ok())
-            mini_snprintf(bottomLeft, sizeof(bottomLeft), "DS %s W %s", LONGGE_DS_VERSION, FormatCounts(written).text);
+            mini_snprintf(bottomLeft, sizeof(bottomLeft), "DS %s %s", LONGGE_DS_VERSION, FormatCounts(written).text);
         else if (!rechecked.Ok())
             mini_snprintf(bottomLeft, sizeof(bottomLeft), "DS %s W ok C %s", LONGGE_DS_VERSION, FormatCounts(rechecked).text);
         else

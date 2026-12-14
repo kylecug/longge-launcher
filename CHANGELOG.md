@@ -17,6 +17,12 @@
   on the GBA slot page. Start it from any launcher (DSpico or a DLDI flashcart) to try the GBA
   slot without replacing `_picoboot.nds`. It keeps its settings in `/_pico/longge/settings.json`,
   away from the launcher's, and its Back button powers the console off.
+- Longge DS 0.3: the handoff reaches the firmware. On a real SuperChis the NDS reads the cart's
+  SDRAM back wrong although the writes land (the firmware found every halfword as written), and
+  0.2 cleared the block on that bad read back, wiping the handoff itself. The read back is now
+  only shown on the border (matched halfwords, then the first halfword read), never acted on, and
+  the "A to start anyway" stop is gone; the firmware's checksum decides. The cart's version on
+  the border no longer gets cut off.
 - Longge DS 0.2: the border shows how the handoff went, for debugging. Bottom left: the app
   version, then "W ok C ok" when the block and three test blocks in the cart's SDRAM read back
   right after writing (W) and again just before the switch (C), or the halfword counts (H of 646,
