@@ -17,9 +17,14 @@ bool fallbackFont_isLoaded()
     return sLoaded;
 }
 
+// Static, not on the stack: main() runs on the DTCM stack, and the ARM7 that
+// does the card reads can't see DTCM. A FIL on the stack makes the ARM7 write
+// the partial sectors into whatever main RAM sits behind the DTCM address.
+static File sFontFile;
+
 bool fallbackFont_load(const char* path)
 {
-    File file;
+    File& file = sFontFile;
     if (file.Open(path, FA_READ | FA_OPEN_EXISTING) != FR_OK)
     {
         return false;
@@ -28,6 +33,7 @@ bool fallbackFont_load(const char* path)
     u32 size = file.GetSize();
     if (size < NFT2_HEADER_SIZE || size > MAX_FONT_SIZE)
     {
+        file.Close();
         return false;
     }
 
@@ -36,10 +42,13 @@ bool fallbackFont_load(const char* path)
     if (!data)
     {
         LOG_DEBUG("Not enough memory for the fallback font\n");
+        file.Close();
         return false;
     }
 
-    if (!file.ReadExact(data, size))
+    bool readOk = file.ReadExact(data, size);
+    file.Close();
+    if (!readOk)
     {
         free(data);
         return false;

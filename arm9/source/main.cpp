@@ -34,6 +34,7 @@
 #include "gui/FrameRate.h"
 #include "BootKeys.h"
 #include "dsiClock.h"
+#include <nds/arm9/exceptions.h>
 
 ProcessManager gProcessManager;
 ILogger* gLogger;
@@ -158,6 +159,9 @@ int main(int argc, char* argv[])
 {
     REG_MASTER_BRIGHT = 0x4010;
     REG_MASTER_BRIGHT_SUB = 0x4010;
+    // a crash shows the registers, the faulting pc and address, so a photo of the
+    // screen is enough to find the line
+    defaultExceptionHandler();
 
     bool dldiInitSuccessful = false;
     Environment::Initialize();
