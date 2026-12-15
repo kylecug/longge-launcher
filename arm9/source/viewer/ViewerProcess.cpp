@@ -94,7 +94,8 @@ void ViewerProcess::Run()
     {
         VBlank::Wait();
         if (text) reader->Apply(); else viewer->Apply();
-        Fade(true);
+        if (text)
+            Fade(true); // the picture viewer fades in on its loading screen
         while (!_exit)
         {
             input->Sample();
