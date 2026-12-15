@@ -16,7 +16,16 @@ public:
         , _isDsGame(romBrowserController->SelectedHasSaveSlots())
         , _newSaveSlot(_isDsGame ? romBrowserController->FindNewSaveSlotOfSelected() : 0)
         , _gameLanguageMask(_isDsGame ? romBrowserController->GetGameLanguageMaskOfSelected() : 0)
-        , _gameLanguage(_isDsGame ? romBrowserController->GetGameLanguageOfSelected() : PLOAD_GAME_LANGUAGE_AUTO) { }
+        , _gameLanguage(_isDsGame ? romBrowserController->GetGameLanguageOfSelected() : PLOAD_GAME_LANGUAGE_AUTO)
+        , _hasManual(romBrowserController->FindManualOfSelected())
+        , _hasSaveBackups(_isDsGame && romBrowserController->FindSaveBackupsOfSelected() != 0) { }
+
+    /// @brief Whether /_pico/manuals has pictures for the highlighted game.
+    bool HasManual() const { return _hasManual; }
+    void OpenManual() { if (_hasManual) _romBrowserController->OpenManual(); }
+    /// @brief Whether a launch has kept copies of the highlighted game's saves.
+    bool HasSaveBackups() const { return _hasSaveBackups; }
+    void ShowSaveBackups() { if (_hasSaveBackups) _romBrowserController->ShowSaveBackups(); }
 
     /// @brief Whether the highlighted entry is a DS game: only then are New save and Language
     ///        in the menu.
@@ -73,4 +82,6 @@ private:
     /// @brief Bit N for PicoLoaderGameLanguage N.
     u32 _gameLanguageMask;
     PicoLoaderGameLanguage _gameLanguage;
+    bool _hasManual;
+    bool _hasSaveBackups;
 };

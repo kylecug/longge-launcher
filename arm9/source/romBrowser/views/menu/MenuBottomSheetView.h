@@ -144,6 +144,9 @@ public:
 
     void SetGraphics(const IconButton2DView::VramToken& iconButtonVramToken);
 
+    /// @brief Six rows don't fit under the app bar: the menu rises to near the top.
+    int GetRestY() const override { return 8; }
+
 protected:
     void Close() override;
 
@@ -160,6 +163,8 @@ private:
         ITEM_COMPLETED_FILTER,
         ITEM_CHEATS,
         ITEM_HIDE,
+        ITEM_MANUAL,
+        ITEM_BACKUPS,
         ITEM_COUNT
     };
 

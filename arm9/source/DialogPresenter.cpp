@@ -43,7 +43,7 @@ void DialogPresenter::Update()
             {
                 _scrimAnimator.Goto(5, md::sys::motion::duration::short2,
                     &md::sys::motion::easing::linear);
-                _yAnimator.Goto(32, md::sys::motion::duration::long2,
+                _yAnimator.Goto(_currentDialog->GetRestY(), md::sys::motion::duration::long2,
                     &md::sys::motion::easing::emphasizedDecelerate);
                 _oldFocus = _focusManager->GetCurrentFocus();
                 _currentDialog->Focus(*_focusManager);

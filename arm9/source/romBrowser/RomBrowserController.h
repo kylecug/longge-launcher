@@ -12,6 +12,7 @@
 #include "FileType/ExtensionFileTypeProvider.h"
 #include "services/settings/IAppSettingsService.h"
 #include "cheats/ICheatRepository.h"
+#include "services/saveBackup/SaveBackup.h"
 
 class RomBrowserController : public IRomBrowserController
 {
@@ -44,6 +45,23 @@ public:
     bool IsCompletedFilterEnabled() const override { return _completedFilter; }
     void ShowGameInfo(const FileInfo& fileInfo) override;
     void ShowCheatsOfSelected() override;
+    bool FindManualOfSelected() override;
+    void OpenManual() override;
+    u32 FindSaveBackupsOfSelected() override;
+    void ShowSaveBackups() override;
+    bool IsSavePickerForBackups() const override { return _savePickerForBackups; }
+    u32 GetSaveBackupCount() const override { return _backupCount; }
+    const char* GetSaveBackupStamp(u32 index) const override { return _backups[index].stamp; }
+    u32 GetSaveBackupSize(u32 index) const override { return _backups[index].size; }
+    u32 GetSaveBackupSlot(u32 index) const override { return _backupSlots[index]; }
+    void RestoreSaveBackup(u32 index) override;
+    const char* TakeToast() override
+    {
+        if (!_toastPending)
+            return nullptr;
+        _toastPending = false;
+        return _toastText;
+    }
     /// @brief Moves the browser to the next layout, for SELECT, and saves it.
     /// @return The name of the new layout, for a toast.
     const char* CycleLayout();
@@ -252,4 +270,19 @@ private:
     /// @brief Deletes one save of the game being deleted, the one in the saves folder first.
     static void DeleteSave(const char* folderSaveFileName, const char* saveFileName);
     void LoadCheats() const;
+    /// @brief The whole path of the save slot uses for the game in _triggerFileInfo,
+    ///        and its file name. Sets _launchSaveSlot and _launchSavePath on the way.
+    bool BuildSavePathOfTrigger(u32 slot, char* path, u32 pathLength, char* saveName, u32 saveNameLength);
+    void PostToast(const char* text);
+
+    static constexpr u32 kMaxListedBackups = 10;
+    SaveBackup::Entry _backups[kMaxListedBackups];
+    u8 _backupSlots[kMaxListedBackups];
+    u32 _backupCount = 0;
+    bool _savePickerForBackups = false;
+    /// @brief "YYYYMMDD-HHMM" of the launch, read on the main thread for the io task's copy.
+    char _launchStamp[SaveBackup::kStampLength + 1] = "";
+    char _manualPath[256] = "";
+    char _toastText[48] = "";
+    volatile bool _toastPending = false;
 };

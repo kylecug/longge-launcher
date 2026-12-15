@@ -56,6 +56,28 @@ public:
     virtual void ShowGameInfo(const FileInfo& fileInfo) = 0;
     /// @brief Opens the cheats of the selected game; does nothing on anything else.
     virtual void ShowCheatsOfSelected() = 0;
+    /// @brief Looks for the highlighted game's manual: a folder of pictures in
+    ///        /_pico/manuals named like the game's file (without extension) or
+    ///        its game code. Reads the card.
+    virtual bool FindManualOfSelected() = 0;
+    /// @brief Opens the manual FindManualOfSelected found in the picture viewer.
+    virtual void OpenManual() = 0;
+    /// @brief Lists the copies of the highlighted game's saves, newest first.
+    ///        Reads the card. Returns how many there are.
+    virtual u32 FindSaveBackupsOfSelected() = 0;
+    /// @brief Opens the list FindSaveBackupsOfSelected made, to restore one.
+    virtual void ShowSaveBackups() = 0;
+    /// @brief Whether the save picker lists copies to restore instead of saves to start.
+    virtual bool IsSavePickerForBackups() const = 0;
+    virtual u32 GetSaveBackupCount() const = 0;
+    /// @brief "YYYYMMDD-HHMM" of copy index.
+    virtual const char* GetSaveBackupStamp(u32 index) const = 0;
+    virtual u32 GetSaveBackupSize(u32 index) const = 0;
+    virtual u32 GetSaveBackupSlot(u32 index) const = 0;
+    /// @brief Writes copy index over its save, keeping the save it replaces as a copy.
+    virtual void RestoreSaveBackup(u32 index) = 0;
+    /// @brief A message for the toast, once; nullptr when there is none.
+    virtual const char* TakeToast() = 0;
     virtual void HideGameInfo() = 0;
     virtual void ShowDisplaySettings() = 0;
     virtual void HideDisplaySettings() = 0;

@@ -313,6 +313,9 @@ void ImageViewer::ListFolder(const char* path)
             break;
         }
     }
+    // a folder ("…/") opens on its first picture, as a manual does
+    if (_index < 0 && name[0] == 0 && _count > 0)
+        _index = 0;
     if (_index < 0)
     {
         // not listed (hidden, or a name we don't recognise): view it alone

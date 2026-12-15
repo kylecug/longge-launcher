@@ -18,4 +18,9 @@ public:
     ///        this dialog for the purpose of culling views behind it.
     /// @return A rectangle that is fully covered by the dialog.
     virtual Rectangle GetFullyCoveredArea() const = 0;
+
+    /// @brief The y the dialog slides up to and rests at while open. Sheets rest
+    ///        at 32, leaving the app bar showing; a sheet with more to show can
+    ///        rise further.
+    virtual int GetRestY() const { return 32; }
 };

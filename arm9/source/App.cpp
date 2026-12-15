@@ -1,6 +1,6 @@
 #include "common.h"
 #ifndef DIAG_3D_LINES
-#define DIAG_3D_LINES 1
+#define DIAG_3D_LINES 0
 #endif
 #include <algorithm>
 #include <ctype.h>
@@ -677,6 +677,8 @@ void App::HandleHideMenuTrigger()
 
 void App::HandleShowSavePickerTrigger()
 {
+    // the menu's Save backups entry hands over to the picker
+    CloseSheetIfLeavingMenu();
     auto savePickerViewModel = SharedPtr<SavePickerViewModel>::MakeShared(&_romBrowserController);
     auto savePickerDialog = SavePickerBottomSheetView::CreateShared(
         std::move(savePickerViewModel), &_theme->GetMaterialColorScheme(), _theme->GetFontRepository());
@@ -837,6 +839,12 @@ void App::Update()
 
     const auto& stateMachine = _romBrowserController.GetStateMachine();
     _romBrowserController.Update();
+    // what the io thread finished for the menu (a restored save) says how it went
+    if (const char* toastText = _romBrowserController.TakeToast())
+    {
+        if (_toast)
+            _toast->Show(toastText);
+    }
     auto curState = stateMachine.GetCurrentState();
     if (_changeDisplayMode)
     {

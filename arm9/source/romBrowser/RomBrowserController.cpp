@@ -61,6 +61,7 @@ void RomBrowserController::LaunchFile(const FileInfo& fileInfo, const char* game
             _triggerFileInfo.AddSaveSlots(FindSaveSlotsOnCard(_triggerFileInfo.GetFileName()));
         if (_triggerFileInfo.GetSaveSlots() & ~1u)
         {
+            _savePickerForBackups = false;
             _stateMachine.Fire(RomBrowserStateTrigger::ShowSavePicker);
             return;
         }
@@ -1064,6 +1065,8 @@ void RomBrowserController::HandleLaunchTrigger()
         return;
     }
     _launchRefusal = LaunchRefusal::None;
+    // the clock is read here, on the main thread, for the copy of the save the check makes
+    SaveBackup::FormatNowStamp(_launchStamp);
     _launchCheckTask = _ioTaskQueue->Enqueue([this, applicationPath] (const vu8& cancelRequested)
     {
         FILINFO applicationInfo;
@@ -1072,7 +1075,25 @@ void RomBrowserController::HandleLaunchTrigger()
         else if (IsDsiOnlyCheckNeeded() && NdsRomHeader::IsDsiOnly(_triggerFileInfo.GetFastFileRef()))
             _launchRefusal = LaunchRefusal::DsiOnly;
         else if (_triggerFileInfo.GetFileType()->UsesLoaderSave())
+        {
             _launchRefusal = ResolveSavePath();
+            if (_launchRefusal == LaunchRefusal::None)
+            {
+                // a copy of the save as it is before the game runs; one that fails
+                // doesn't stop the game, as before there were copies
+                auto saveName = std::make_unique<char[]>(FF_LFN_BUF + 8);
+                auto savePath = std::make_unique<char[]>(sizeof(_launchSavePath));
+                if (BuildSaveFileName(_triggerFileInfo.GetFileName(), _launchSaveSlot,
+                    saveName.get(), FF_LFN_BUF + 8))
+                {
+                    bool hasPath = _launchSavePath[0] != 0
+                        ? (StringUtil::Copy(savePath.get(), _launchSavePath, sizeof(_launchSavePath)), true)
+                        : BuildCurrentFolderFilePath(saveName.get(), savePath.get(), sizeof(_launchSavePath)) == FR_OK;
+                    if (hasPath)
+                        SaveBackup::Backup(savePath.get(), saveName.get(), _launchStamp);
+                }
+            }
+        }
         return TaskResult<void>::Completed();
     });
 }
@@ -1379,4 +1400,196 @@ void RomBrowserController::LoadCheats() const
     auto cheats = _cheatRepository->GetCheatsForGame(_triggerFileInfo.GetFastFileRef());
     auto cheatData = PicoLoaderCheatDataFactory().CreateCheatData(cheats);
     pload_setCheatData(cheatData);
+}
+
+// ---------------------------------------------------------------------------------------
+// Manuals and save copies, both from the Y menu
+
+static bool isManualPicture(const char* name)
+{
+    const char* dot = strrchr(name, '.');
+    if (!dot || name[0] == '.')
+        return false;
+    dot++;
+    return !strcasecmp(dot, "png") || !strcasecmp(dot, "jpg") || !strcasecmp(dot, "jpeg") || !strcasecmp(dot, "bmp");
+}
+
+/// @brief Whether folder holds a picture; the menu's check runs on the main thread,
+///        so it stops at the first one.
+static bool folderHasPicture(const char* folder)
+{
+    static DIR sDir;
+    static FILINFO sInfo;
+    if (f_opendir(&sDir, folder) != FR_OK)
+        return false;
+    bool found = false;
+    while (!found && f_readdir(&sDir, &sInfo) == FR_OK && sInfo.fname[0])
+    {
+        if (!(sInfo.fattrib & (AM_DIR | AM_HID | AM_SYS)) && isManualPicture(sInfo.fname))
+            found = true;
+    }
+    f_closedir(&sDir);
+    return found;
+}
+
+bool RomBrowserController::FindManualOfSelected()
+{
+    _manualPath[0] = 0;
+    const FileInfo* game = GetSelectedGame();
+    if (!game)
+        return false;
+    // by the file name first, so two dumps of one game can have their own, then by code
+    const char* fileName = game->GetFileName();
+    const char* extension = strrchr(fileName, '.');
+    u32 baseLength = extension ? extension - fileName : strlen(fileName);
+    // mini-printf has no precision, so the folder is put together by hand
+    static constexpr char kManuals[] = "/_pico/manuals/";
+    char folder[sizeof(_manualPath)];
+    constexpr u32 prefixLength = sizeof(kManuals) - 1;
+    if (prefixLength + baseLength + 2 < sizeof(folder))
+    {
+        memcpy(folder, kManuals, prefixLength);
+        memcpy(folder + prefixLength, fileName, baseLength);
+        folder[prefixLength + baseLength] = 0;
+        if (folderHasPicture(folder))
+        {
+            mini_snprintf(_manualPath, sizeof(_manualPath), "%s/", folder);
+            return true;
+        }
+    }
+    const char* gameCode = FindGameCode(_romBrowserViewModel->GetSelectedItem());
+    if (gameCode && strlen(gameCode) >= 4)
+    {
+        memcpy(folder, kManuals, prefixLength);
+        memcpy(folder + prefixLength, gameCode, 4);
+        folder[prefixLength + 4] = 0;
+        if (folderHasPicture(folder))
+        {
+            mini_snprintf(_manualPath, sizeof(_manualPath), "%s/", folder);
+            return true;
+        }
+    }
+    return false;
+}
+
+void RomBrowserController::OpenManual()
+{
+    if (_manualPath[0] == 0)
+        return;
+    _stateMachine.Fire(RomBrowserStateTrigger::HideMenu);
+    _ioTaskQueue->Enqueue([this] (const vu8& cancelRequested)
+    {
+        // a path ending in '/' opens the folder's first picture; L and R turn the pages.
+        // Coming back, the browser opens where it was, on the game
+        ViewerProcess::SetPath(_manualPath);
+        gProcessManager.Goto<ViewerProcess>();
+        return TaskResult<void>::Completed();
+    });
+}
+
+bool RomBrowserController::BuildSavePathOfTrigger(u32 slot, char* path, u32 pathLength,
+    char* saveName, u32 saveNameLength)
+{
+    if (!BuildSaveFileName(_triggerFileInfo.GetFileName(), slot, saveName, saveNameLength))
+        return false;
+    u32 oldSlot = _launchSaveSlot;
+    _launchSaveSlot = slot;
+    LaunchRefusal refusal = ResolveSavePath();
+    _launchSaveSlot = oldSlot;
+    if (refusal != LaunchRefusal::None)
+        return false;
+    if (_launchSavePath[0] != 0)
+        return StringUtil::Copy(path, _launchSavePath, pathLength), true;
+    // empty: the loader names it next to the game
+    return BuildCurrentFolderFilePath(saveName, path, pathLength) == FR_OK;
+}
+
+u32 RomBrowserController::FindSaveBackupsOfSelected()
+{
+    _backupCount = 0;
+    const FileInfo* game = GetSelectedGame();
+    if (!game || !game->GetFileType()->UsesLoaderSave())
+        return 0;
+    u16 saveSlots = game->GetSaveSlots() | 1;
+    char saveName[FF_LFN_BUF + 8];
+    SaveBackup::Entry found[SaveBackup::kKeep + 2];
+    for (u32 slot = 0; slot <= IGameDataService::kMaxSaveSlot; slot++)
+    {
+        if (!(saveSlots & (1 << slot)))
+            continue;
+        if (!BuildSaveFileName(game->GetFileName(), slot, saveName, sizeof(saveName)))
+            continue;
+        u32 count = SaveBackup::List(saveName, found, SaveBackup::kKeep + 2);
+        for (u32 i = 0; i < count; i++)
+        {
+            // newest first across every save
+            u32 at = 0;
+            while (at < _backupCount && strcmp(_backups[at].stamp, found[i].stamp) >= 0)
+                at++;
+            if (at >= kMaxListedBackups)
+                continue;
+            u32 last = _backupCount < kMaxListedBackups ? _backupCount : kMaxListedBackups - 1;
+            for (u32 j = last; j > at; j--)
+            {
+                _backups[j] = _backups[j - 1];
+                _backupSlots[j] = _backupSlots[j - 1];
+            }
+            _backups[at] = found[i];
+            _backupSlots[at] = slot;
+            if (_backupCount < kMaxListedBackups)
+                _backupCount++;
+        }
+    }
+    return _backupCount;
+}
+
+void RomBrowserController::ShowSaveBackups()
+{
+    const FileInfo* game = GetSelectedGame();
+    if (!game || _backupCount == 0)
+        return;
+    _triggerFileInfo = FileInfo(*game);
+    _savePickerForBackups = true;
+    _stateMachine.Fire(RomBrowserStateTrigger::ShowSavePicker);
+}
+
+void RomBrowserController::PostToast(const char* text)
+{
+    StringUtil::Copy(_toastText, text, sizeof(_toastText));
+    _toastPending = true;
+}
+
+void RomBrowserController::RestoreSaveBackup(u32 index)
+{
+    if (index >= _backupCount)
+        return;
+    static char sStamp[SaveBackup::kStampLength + 1];
+    static char sNow[SaveBackup::kStampLength + 1];
+    static u32 sSlot;
+    StringUtil::Copy(sStamp, _backups[index].stamp, sizeof(sStamp));
+    SaveBackup::FormatNowStamp(sNow);
+    sSlot = _backupSlots[index];
+    _stateMachine.Fire(RomBrowserStateTrigger::HideSavePicker);
+    _ioTaskQueue->Enqueue([this] (const vu8& cancelRequested)
+    {
+        // heap, not the io thread's stack
+        auto path = std::make_unique<char[]>(sizeof(_launchSavePath));
+        auto saveName = std::make_unique<char[]>(FF_LFN_BUF + 8);
+        bool ok = BuildSavePathOfTrigger(sSlot, path.get(), sizeof(_launchSavePath),
+                saveName.get(), FF_LFN_BUF + 8) &&
+            SaveBackup::Restore(path.get(), saveName.get(), sStamp, sNow);
+        char text[48];
+        if (ok)
+        {
+            // "YYYYMMDD-HHMM" as "DD/MM HH:MM", the dates the recents list uses
+            mini_snprintf(text, sizeof(text), "Save restored: %c%c/%c%c %c%c:%c%c",
+                sStamp[6], sStamp[7], sStamp[4], sStamp[5], sStamp[9], sStamp[10], sStamp[11], sStamp[12]);
+        }
+        else
+        {
+            mini_snprintf(text, sizeof(text), "Couldn't restore the save");
+        }
+        PostToast(text);
+        return TaskResult<void>::Completed();
+    });
 }

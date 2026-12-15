@@ -26,11 +26,13 @@
 #include "infoIcon.h"
 #include "cheatIcon.h"
 #include "hiddenIcon.h"
+#include "manualIcon.h"
+#include "backupIcon.h"
 #include "MenuBottomSheetView.h"
 
 // Placed from the sheet's top edge, which rests at y 32 once the sheet is open.
 #define TITLE_X             20
-#define TITLE_Y             16
+#define TITLE_Y             13
 
 // The about button shares the title row, where the display settings sheet
 // keeps its theme button.
@@ -38,12 +40,12 @@
 #define ABOUT_BUTTON_Y      (TITLE_Y - 7)
 
 // Two cells per row over the 224 px the recents list uses. Y opens this sheet
-// for the highlighted game, and everything has to fit on one page: five rows
-// 25 apart keep a one pixel gap between the 24 px items, and the fifth ends at
-// 158, screen y 190, just above the screen's edge.
+// for the highlighted game, and everything has to fit on one page: the sheet
+// rises to y 8 (see GetRestY) and six rows 25 apart keep a one pixel gap
+// between the 24 px items; the sixth ends at 189, just above the screen's edge.
 #define ITEMS_X             16
 #define CELL_WIDTH          112
-#define ROWS_Y              34
+#define ROWS_Y              30
 #define ROW_SPACING         25
 
 // Inside an item. "Japanese", the longest state, takes all 34 px and leaves the
@@ -78,16 +80,18 @@ namespace
 // The highlighted game's entries come first; the first row is a DS game's alone.
 static constexpr MenuEntry kEntries[] =
 {
-    { "Recently played", 2, 0 },
-    { "Favorites", 2, 1 },
-    { "Statistics", 3, 0 },
+    { "Recently played", 3, 0 },
+    { "Favorites", 3, 1 },
+    { "Statistics", 4, 0 },
     { "Delete game", 1, 1 },
     { "New save", 0, 1 },
     { "Language", 1, 0 },
-    { "Only favorites", 3, 1 },
-    { "Only completed", 4, 0 },
+    { "Only favorites", 4, 1 },
+    { "Only completed", 5, 0 },
     { "Cheats", 0, 0 },
-    { "Hide game", 4, 1 }
+    { "Hide game", 5, 1 },
+    { "Manual", 2, 0 },
+    { "Save backups", 2, 1 }
 };
 
 // By PicoLoaderGameLanguage, from Japanese to Korean.
@@ -281,6 +285,8 @@ MenuBottomSheetView::MenuBottomSheetView(SharedPtr<MenuViewModel> viewModel,
     _items[ITEM_NEW_SAVE]->SetEnabled(newSaveSlot != 0);
     _items[ITEM_LANGUAGE]->SetEnabled(_viewModel->CanPickGameLanguage());
     _items[ITEM_CHEATS]->SetEnabled(_isDsGame);
+    _items[ITEM_MANUAL]->SetEnabled(_viewModel->HasManual());
+    _items[ITEM_BACKUPS]->SetEnabled(_viewModel->HasSaveBackups());
     if (_viewModel->IsSelectedHidden())
         _items[ITEM_HIDE]->SetName("Unhide game");
 }
@@ -294,10 +300,12 @@ void MenuBottomSheetView::InitVram(const VramContext& vramContext)
         return;
     static const unsigned int* const kTiles[ITEM_COUNT] =
         { recentIconTiles, smallHeartIconFilledTiles, statsIconTiles, trashIconTiles, plusIconTiles,
-          languageIconTiles, heartIconTiles, checkIconTiles, cheatIconTiles, hiddenIconTiles };
+          languageIconTiles, heartIconTiles, checkIconTiles, cheatIconTiles, hiddenIconTiles,
+          manualIconTiles, backupIconTiles };
     static const u32 kTilesLength[ITEM_COUNT] =
         { recentIconTilesLen, smallHeartIconFilledTilesLen, statsIconTilesLen, trashIconTilesLen, plusIconTilesLen,
-          languageIconTilesLen, heartIconTilesLen, checkIconTilesLen, cheatIconTilesLen, hiddenIconTilesLen };
+          languageIconTilesLen, heartIconTilesLen, checkIconTilesLen, cheatIconTilesLen, hiddenIconTilesLen,
+          manualIconTilesLen, backupIconTilesLen };
     _aboutButton->SetIconVramOffset(LoadSprite(*objVramManager, infoIconTiles, infoIconTilesLen));
     u32 selectorVramOffset = LoadSprite(*objVramManager, cheatSelectorTiles, cheatSelectorTilesLen);
     for (int i = 0; i < ITEM_COUNT; i++)
@@ -470,6 +478,13 @@ void MenuBottomSheetView::Activate(int index)
             break;
         case ITEM_HIDE:
             _viewModel->ToggleHiddenOfSelected();
+            break;
+        case ITEM_MANUAL:
+            // faded and inert without a manual folder: the view model checks
+            _viewModel->OpenManual();
+            break;
+        case ITEM_BACKUPS:
+            _viewModel->ShowSaveBackups();
             break;
     }
 }

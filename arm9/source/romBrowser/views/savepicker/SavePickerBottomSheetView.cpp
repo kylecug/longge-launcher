@@ -13,7 +13,7 @@
 #define TITLE_Y             16
 
 // After the title, where the cheats sheet names its category.
-#define GAME_NAME_X         (TITLE_X + 43)
+#define GAME_NAME_X         (TITLE_X + (_viewModel->IsBackups() ? 62 : 43))
 #define GAME_NAME_Y         (TITLE_Y + 1)
 
 // Two cells per row over the 224 px the recents list uses, rows as tall as its rows:
@@ -28,12 +28,12 @@ SavePickerBottomSheetView::SavePickerBottomSheetView(SharedPtr<SavePickerViewMod
     , _materialColorScheme(materialColorScheme)
     , _entryCount(_viewModel->GetEntryCount())
 {
-    _titleLabel = Label2DView::CreateShared(64, 16, 25, fontRepository->GetFont(FontType::Medium11));
-    _titleLabel->SetText("Saves");
+    _titleLabel = Label2DView::CreateShared(64, 16, 8, fontRepository->GetFont(FontType::Medium11));
+    _titleLabel->SetText(_viewModel->GetTitle());
     AddChildTail(_titleLabel.GetPointer());
 
     // a random pick opens this too, so the game it is for has to show
-    _gameNameLabel = Label2DView::CreateShared(153, 16, 128, fontRepository->GetFont(FontType::Regular10));
+    _gameNameLabel = Label2DView::CreateShared(134, 16, 128, fontRepository->GetFont(FontType::Regular10));
     _gameNameLabel->SetEllipsisStyle(LabelView::EllipsisStyle::Ellipsis);
     _gameNameLabel->SetText(_viewModel->GetGameName());
     AddChildTail(_gameNameLabel.GetPointer());
