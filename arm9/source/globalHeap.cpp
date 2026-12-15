@@ -7,15 +7,38 @@
 
 static tlsf_t sHeap;
 static rtos_mutex_t sHeapMutex;
+// False until the rtos runs: the mutex needs a current thread
+static bool sHeapLocking = false;
+
+// Static constructors can allocate before main() (libstdc++ sets up its
+// exception pool as soon as anything can throw), so the heap is made before
+// every other constructor. Without this the first malloc went through a null
+// tlsf handle, which the emulator lets pass and the MPU on hardware does not.
+__attribute__((constructor(101))) static void heapEarlyInit()
+{
+    heap_init();
+}
+
+static inline void lockHeap()
+{
+    if (sHeapLocking)
+        rtos_lockMutex(&sHeapMutex);
+}
+
+static inline void unlockHeap()
+{
+    if (sHeapLocking)
+        rtos_unlockMutex(&sHeapMutex);
+}
 
 extern "C" void* malloc(size_t size)
 {
     void* result;
-    rtos_lockMutex(&sHeapMutex);
+    lockHeap();
     {
         result = tlsf_malloc(sHeap, size);
     }
-    rtos_unlockMutex(&sHeapMutex);
+    unlockHeap();
     return result;
 }
 
@@ -26,11 +49,11 @@ extern "C" void* _malloc_r(struct _reent *, size_t size)
 
 extern "C" void free(void* ptr)
 {
-    rtos_lockMutex(&sHeapMutex);
+    lockHeap();
     {
         tlsf_free(sHeap, ptr);
     }
-    rtos_unlockMutex(&sHeapMutex);
+    unlockHeap();
 }
 
 extern "C" void _free_r(struct _reent *, void* ptr)
@@ -41,22 +64,22 @@ extern "C" void _free_r(struct _reent *, void* ptr)
 extern "C" void* realloc(void* ptr, size_t size)
 {
     void* result;
-    rtos_lockMutex(&sHeapMutex);
+    lockHeap();
     {
         result = tlsf_realloc(sHeap, ptr, size);
     }
-    rtos_unlockMutex(&sHeapMutex);
+    unlockHeap();
     return result;
 }
 
 extern "C" void* memalign(size_t alignment, size_t size)
 {
     void* result;
-    rtos_lockMutex(&sHeapMutex);
+    lockHeap();
     {
         result = tlsf_memalign(sHeap, alignment, size);
     }
-    rtos_unlockMutex(&sHeapMutex);
+    unlockHeap();
     return result;
 }
 
@@ -122,6 +145,8 @@ void operator delete[](void* ptr, std::size_t size, std::align_val_t align)
 
 void heap_init()
 {
+    if (sHeap)
+        return;
     rtos_createMutex(&sHeapMutex);
     u32 heapStart = (u32)getHeapStart();
     heapStart = (heapStart + 31) & ~31;
@@ -131,6 +156,11 @@ void heap_init()
     memset((void*)heapStart, 0, tlsfSize);
     memset((u8*)heapStart + tlsfSize, 0xA5, heapEnd - heapStart - tlsfSize);
     sHeap = tlsf_create_with_pool((void*)heapStart, heapEnd - heapStart);
+}
+
+void heap_startLocking()
+{
+    sHeapLocking = true;
 }
 
 static void dumpWalker(void* ptr, size_t size, int used, void* user)

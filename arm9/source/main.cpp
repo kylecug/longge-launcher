@@ -170,6 +170,7 @@ int main(int argc, char* argv[])
 
     rtos_initIrq();
     rtos_startMainThread();
+    heap_startLocking();
 
     // Insert bkpt #0 instruction in prefetch abort and data abort vectors for debugging purposes
     *(vu32*)0x0100000C = 0xE1200070;

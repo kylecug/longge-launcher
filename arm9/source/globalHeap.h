@@ -14,4 +14,6 @@ void operator delete[](void* ptr, std::size_t size, std::align_val_t align) noex
 constexpr std::align_val_t cache_align { 32 };
 
 void heap_init();
+/// Call once the rtos runs: from then on the heap is guarded by a mutex.
+void heap_startLocking();
 void heap_dump();
