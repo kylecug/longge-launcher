@@ -25,6 +25,43 @@
   entry first for DS games, next to New save.
 - In list layouts, Left and Right move a page up and down.
 
+- Twenty modern themes in all, each with its own colours, background pattern, focus style and
+  corner size, and a preview in the theme picker. The selection slides and springs into place
+  in every layout instead of jumping, and the icon grids keep the selection frame on its cell
+  at the screen edges.
+- A clock, the date and this week's days on the top screen in the modern themes.
+- The 75 Hz switch became Refresh, which steps through 60, 62, 66, 70 and 75 Hz. At 75 Hz a DS
+  Lite's 3D engine gets too few lines to draw ahead of the screen, so the steps in between are
+  there to find the fastest clean one on a given console.
+- Built-in icons for GB/GBC, NES, Master System/Game Gear, WonderSwan, Neo Geo Pocket, PC Engine,
+  SNES and Mega Drive ROMs, for text files and for pictures, and default associations that open
+  those ROMs with the matching emulator in `/_pico/emulators/` (GameYob, nesDS, S8DS, NitroSwan,
+  NGPDS, NitroGrafx, SNEmulDS, PicoDriveTWL) when no association says otherwise.
+- Auto start (launch the last game; hold B while starting to stay in the launcher), hidden
+  games, and key sounds, all in the START sheet.
+- A text reader for `.txt`: GBK, UTF-8 and UTF-16 detected, chapters, bookmarks, jump to a
+  point, automatic page turns, reading with the console held like a book, four colour themes,
+  line spacing. Place, encoding and bookmarks are kept per book in `/_pico/reader/`.
+- A picture viewer for BMP, PNG and JPEG: zoom, pan with the D-pad or by dragging with inertia,
+  double tap to zoom, turn for portrait pictures, L and R or a swipe for the previous and next
+  picture, with a thumbnail and the file's details on the top screen.
+- Manual in the Y menu opens the pictures in `/_pico/manuals/<game name or game code>/` in the
+  picture viewer, L and R turning pages.
+- Every launch keeps a copy of the game's save in `/_pico/backups/` (three per save, none when
+  it matches the newest), and Save backups in the Y menu lists them and puts one back, keeping
+  the save it replaces as a copy too.
+- GBA cart in the START sheet starts the game in the GBA slot (DS and DS Lite), on the bottom
+  screen or the top one (GBA on), with a frame around the picture on the other part of that
+  screen: `/_pico/gbaborder.bmp` (a 256x192 BMP) if it exists, otherwise a gradient in the
+  theme's accent with the date and the game's title.
+- Screen off in the START sheet: after 1, 3 or 5 minutes without a key the screens fade out and
+  the backlights go off; the first key wakes them without doing anything else.
+- Intro in the START sheet: the start-up page with a short chime, or straight to the list.
+- On a DSi (the same file runs on both): a battery with its level on the top screen clock, and
+  a bolt while it charges (a DS shows the battery only when it is low); brightness through the
+  DSi's own levels; and the ARM9 at 133MHz while the launcher runs, put back before a game
+  starts. Not tried on a DSi yet.
+
 - Chinese file names and game titles. The built-in fonts have no Chinese glyphs, so the launcher
   loads `/_pico/fonts/cjk.nft2` from the SD card when it exists and uses it for every character
   the built-in font lacks; with it, a DS game shows its Chinese banner title when it has one. Without

@@ -120,7 +120,7 @@ GlobalSettingsBottomSheetView::GlobalSettingsBottomSheetView(SharedPtr<GlobalSet
     {
         const char* stateText = IsToggle(i) ? GetStateText(i) : nullptr;
         _items[i] = MenuItemView::CreateShared(this, i, CELL_WIDTH, kEntries[i].name, stateText,
-            kCompletedGreen, materialColorScheme, fontRepository);
+            materialColorScheme->primary, materialColorScheme, fontRepository);
         AddChildTail(_items[i].GetPointer());
     }
 
