@@ -1,0 +1,1355 @@
+#include "common.h"
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "core/StringUtil.h"
+#include "services/clock/Clock.h"
+#include "gui/KeySounds.h"
+#include "VBlank.h"
+#include "fat/ff.h"
+#include "TextReader.h"
+
+using namespace vgfx;
+
+#define RGB15(r, g, b) ((u16)((r) | ((g) << 5) | ((b) << 10) | 0x8000))
+
+static const Colors kThemes[] =
+{
+    // night
+    { RGB15(2, 3, 4), RGB15(27, 27, 28), RGB15(14, 15, 17), RGB15(11, 20, 31), RGB15(5, 6, 8), RGB15(31, 31, 31), RGB15(9, 10, 12) },
+    // paper
+    { RGB15(30, 29, 26), RGB15(5, 4, 3), RGB15(17, 15, 13), RGB15(23, 11, 4), RGB15(28, 27, 24), RGB15(31, 31, 31), RGB15(22, 21, 18) },
+    // green
+    { RGB15(24, 28, 24), RGB15(3, 7, 4), RGB15(11, 15, 11), RGB15(4, 16, 10), RGB15(22, 26, 22), RGB15(31, 31, 31), RGB15(18, 22, 18) },
+    // ink
+    { RGB15(31, 31, 31), RGB15(0, 0, 0), RGB15(13, 13, 13), RGB15(3, 9, 23), RGB15(28, 28, 28), RGB15(31, 31, 31), RGB15(21, 21, 21) },
+};
+
+static const int kAutoSeconds[] = { 0, 10, 20, 30, 60 };
+static const int kLineHeights[] = { 16, 18, 21 };
+
+#define T(zh, en) (_zh ? (zh) : (en))
+
+static bool isClosingPunct(u16 c)
+{
+    switch (c)
+    {
+        case u'，': case u'。': case u'、': case u'；': case u'：': case u'？': case u'！':
+        case u'）': case u'」': case u'』': case u'”': case u'’': case u'》': case u'〉':
+        case u'…': case u'—': case u'·':
+        case ',': case '.': case ';': case ':': case '?': case '!': case ')':
+            return true;
+    }
+    return false;
+}
+
+static bool isWordChar(u16 c)
+{
+    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+        c == '\'' || (c >= 0xC0 && c < 0x2000);
+}
+
+static bool isSpace(u16 c)
+{
+    return c == ' ' || c == '\t' || c == 0x3000 || c == 0xA0;
+}
+
+static int advanceOf(u16 c)
+{
+    if (c == '\t')
+        return 24;
+    return TextFont::Advance(c);
+}
+
+// ---------------------------------------------------------------- files
+
+static void makeDirs()
+{
+    f_mkdir("/_pico/reader");
+    f_mkdir("/_pico/reader/books");
+}
+
+static int readIni(const char* path, char* buf, u32 size)
+{
+    // main RAM, not the stack: the stack is in DTCM, which the card driver on the
+    // ARM7 can't reach
+    static File file;
+    if (file.Open(path, FA_READ | FA_OPEN_EXISTING) != FR_OK)
+        return 0;
+    u32 read = 0;
+    file.Read(buf, size - 1, read);
+    file.Close();
+    buf[read] = 0;
+    return read;
+}
+
+static bool iniValue(const char* text, const char* key, int& out)
+{
+    u32 keyLen = strlen(key);
+    const char* p = text;
+    while (*p)
+    {
+        if (!strncmp(p, key, keyLen) && p[keyLen] == '=')
+        {
+            out = atoi(p + keyLen + 1);
+            return true;
+        }
+        const char* nl = strchr(p, '\n');
+        if (!nl)
+            break;
+        p = nl + 1;
+    }
+    return false;
+}
+
+void TextReader::LoadSettings()
+{
+    static char buf[256];
+    if (!readIni("/_pico/reader/reader.ini", buf, sizeof(buf)))
+        return;
+    int v;
+    if (iniValue(buf, "rotation", v) && v >= 0 && v <= 2) _settings.rotation = v;
+    if (iniValue(buf, "spacing", v) && v >= 0 && v <= 2) _settings.spacing = v;
+    if (iniValue(buf, "theme", v) && v >= 0 && v <= 3) _settings.theme = v;
+    if (iniValue(buf, "auto", v) && v >= 0 && v <= 4) _settings.autoTurn = v;
+}
+
+void TextReader::SaveSettings()
+{
+    makeDirs();
+    static File file;
+    if (file.Open("/_pico/reader/reader.ini", FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
+        return;
+    static char buf[128];
+    int n = snprintf(buf, sizeof(buf), "rotation=%d\nspacing=%d\ntheme=%d\nauto=%d\n",
+        _settings.rotation, _settings.spacing, _settings.theme, _settings.autoTurn);
+    u32 written;
+    file.Write(buf, n, written);
+    file.Close();
+}
+
+void TextReader::LoadBook()
+{
+    static char buf[1024];
+    _bookmarks.clear();
+    _savedOffset = 0;
+    _encodingChoice = 0;
+    if (!readIni(_bookFile, buf, sizeof(buf)))
+        return;
+    int v;
+    if (iniValue(buf, "pos", v) && v >= 0) _savedOffset = v;
+    if (iniValue(buf, "enc", v) && v >= 0 && v <= 4) _encodingChoice = v;
+    const char* p = buf;
+    while ((p = strstr(p, "bm=")) != nullptr)
+    {
+        p += 3;
+        _bookmarks.push_back((u32)atoi(p));
+        if (_bookmarks.size() >= 64)
+            break;
+    }
+}
+
+void TextReader::SaveBook()
+{
+    makeDirs();
+    static File file;
+    if (file.Open(_bookFile, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
+        return;
+    static char buf[1024];
+    u32 offset = _page < _pages.size() ? _pages[_page] : _savedOffset;
+    int n = snprintf(buf, sizeof(buf), "pos=%u\nenc=%d\n", (unsigned)offset, _encodingChoice);
+    for (u32 bm : _bookmarks)
+    {
+        if (n > (int)sizeof(buf) - 24)
+            break;
+        n += snprintf(buf + n, sizeof(buf) - n, "bm=%u\n", (unsigned)bm);
+    }
+    u32 written;
+    file.Write(buf, n, written);
+    file.Close();
+    _dirtyPosition = false;
+}
+
+// ---------------------------------------------------------------- open
+
+bool TextReader::Open(const char* path)
+{
+    StringUtil::Copy(_path, path, sizeof(_path));
+    _zh = TextFont::HasCjk();
+    const char* name = strrchr(path, '/');
+    name = name ? name + 1 : path;
+    StringUtil::Copy(_title, name, sizeof(_title));
+    char* dot = strrchr(_title, '.');
+    if (dot)
+        *dot = 0;
+    snprintf(_bookFile, sizeof(_bookFile), "/_pico/reader/books/%s.ini", name);
+
+    if (!_renderSource.Open(path) || !_indexSource.Open(path))
+        return false;
+    LoadSettings();
+    LoadBook();
+    _detected = _renderSource.Detect();
+    _indexSource.Detect();
+    ApplyEncoding();
+
+    ApplyTheme();
+    _top.SetRotation((ViewerScreen::Rotation)_settings.rotation);
+    _bottom.SetRotation((ViewerScreen::Rotation)_settings.rotation);
+    ConfigureLayout();
+    ResetIndex();
+    if (!EnsureOffset(_savedOffset))
+        _savedOffset = 0;
+    _page = PageOfOffset(_savedOffset);
+    EnsurePage(_page + 1);
+    RenderSpread(false);
+    return true;
+}
+
+void TextReader::ApplyEncoding()
+{
+    static const TextEncoding kChoices[] =
+        { TextEncoding::Utf8, TextEncoding::Utf8, TextEncoding::Gbk, TextEncoding::Utf16Le, TextEncoding::Utf16Be };
+    TextEncoding e = _encodingChoice == 0 ? _detected : kChoices[_encodingChoice];
+    _renderSource.SetEncoding(e);
+    _indexSource.SetEncoding(e);
+}
+
+void TextReader::ApplyTheme()
+{
+    BuildPalette(_top.Palette(), kThemes[_settings.theme]);
+    BuildPalette(_bottom.Palette(), kThemes[_settings.theme]);
+}
+
+void TextReader::Close()
+{
+    SaveBook();
+    _renderSource.Close();
+    _indexSource.Close();
+}
+
+// ---------------------------------------------------------------- layout
+
+void TextReader::ConfigureLayout()
+{
+    int w = _top.Width();
+    int h = _top.Height();
+    _marginX = _settings.rotation ? 10 : 12;
+    _width = w - 2 * _marginX;
+    _lineHeight = kLineHeights[_settings.spacing];
+    int contentH = h - 8 - 20; // top margin and footer
+    _lines = contentH / _lineHeight;
+    if (_lines > 24)
+        _lines = 24;
+    _textTop = 8 + (contentH - _lines * _lineHeight) / 2;
+}
+
+bool TextReader::PrecededByNewline(TextSource& src, u32 pos)
+{
+    if (pos <= src.Start())
+        return true;
+    u32 len;
+    TextEncoding e = src.GetEncoding();
+    u32 back = (e == TextEncoding::Utf16Le || e == TextEncoding::Utf16Be) ? 2 : 1;
+    if (pos < back)
+        return true;
+    u16 c = src.Get(pos - back, len);
+    return c == '\n';
+}
+
+static bool isChineseNumeral(u16 c)
+{
+    static const char16_t kNumerals[] = u"零一二三四五六七八九十百千万两〇壹贰叁肆伍陆柒捌玖拾佰仟";
+    if ((c >= '0' && c <= '9') || (c >= 0xFF10 && c <= 0xFF19) || c == ' ' || c == 0x3000)
+        return true;
+    for (const char16_t* p = kNumerals; *p; p++)
+        if (*p == c)
+            return true;
+    return false;
+}
+
+bool TextReader::ProbeChapter(TextSource& src, u32 start, u32 end, u32 pageIndex)
+{
+    char16_t text[44];
+    int n = 0;
+    u32 pos = start;
+    while (pos < end && n < 42)
+    {
+        u32 len;
+        u16 c = src.Get(pos, len);
+        if (len == 0)
+            break;
+        pos += len;
+        if (c == '\r')
+            continue;
+        if (n == 0 && isSpace(c))
+            continue;
+        text[n++] = c;
+    }
+    if (pos < end || n == 0)
+        return false; // longer than a heading
+    while (n > 0 && isSpace(text[n - 1]))
+        n--;
+    text[n] = 0;
+
+    bool heading = false;
+    if (text[0] == u'第' && n >= 3)
+    {
+        for (int i = 1; i < n && i < 12; i++)
+        {
+            u16 c = text[i];
+            if (c == u'章' || c == u'回' || c == u'节' || c == u'卷' || c == u'集' || c == u'部' || c == u'篇' || c == u'幕')
+            {
+                heading = i >= 2;
+                break;
+            }
+            if (!isChineseNumeral(c))
+                break;
+        }
+    }
+    else if ((text[0] == 'C' || text[0] == 'c') && n >= 9)
+    {
+        static const char16_t kChapter[] = u"hapter ";
+        static const char16_t kChapterUpper[] = u"HAPTER ";
+        bool lower = true, upper = true;
+        for (int i = 0; i < 7; i++)
+        {
+            lower &= text[1 + i] == kChapter[i];
+            upper &= text[1 + i] == kChapterUpper[i];
+        }
+        heading = lower || upper;
+    }
+    else if (n <= 20)
+    {
+        static const char16_t* const kWords[] =
+            { u"序章", u"序言", u"序幕", u"楔子", u"引子", u"前言", u"尾声", u"后记", u"番外", u"终章", u"序" };
+        for (const char16_t* word : kWords)
+        {
+            int len = 0;
+            while (word[len]) len++;
+            bool match = n >= len;
+            for (int i = 0; match && i < len; i++)
+                match = text[i] == word[i];
+            if (match && (n == len || len >= 2))
+            {
+                heading = true;
+                break;
+            }
+        }
+    }
+    if (!heading)
+        return false;
+    if (!_chapters.empty() && _chapters.back().offset >= start)
+        return true;
+    Chapter chapter;
+    chapter.offset = start;
+    chapter.page = pageIndex;
+    int copy = n < 29 ? n : 29;
+    memcpy(chapter.title, text, copy * 2);
+    chapter.title[copy] = 0;
+    _chapters.push_back(chapter);
+    return true;
+}
+
+u32 TextReader::Layout(TextSource& src, u32 pos, Line* lines, int& count, bool probe, u32 pageIndex)
+{
+    count = 0;
+    u32 size = src.Size();
+    bool atPara = PrecededByNewline(src, pos);
+    bool lastBlank = true; // no blank line at the top of a page
+    while (count < _lines && pos < size)
+    {
+        u32 len;
+        u16 c = src.Get(pos, len);
+        if (len == 0)
+            break;
+        if (c == '\r')
+        {
+            pos += len;
+            continue;
+        }
+        if (c == '\n')
+        {
+            pos += len;
+            if (!atPara)
+            {
+                // the newline of a paragraph that filled its last line exactly
+                atPara = true;
+                continue;
+            }
+            if (!lastBlank)
+            {
+                lines[count++] = { pos - len, pos - len, false };
+                lastBlank = true;
+            }
+            continue;
+        }
+        // a line of only spaces is a blank line
+        if (atPara && isSpace(c))
+        {
+            u32 p = pos;
+            u16 d = c;
+            u32 l = len;
+            while (l != 0 && isSpace(d))
+            {
+                p += l;
+                d = src.Get(p, l);
+            }
+            if (d == '\n' || d == '\r' || l == 0)
+            {
+                pos = p;
+                continue;
+            }
+        }
+        if (!atPara)
+        {
+            while (c == ' ')
+            {
+                pos += len;
+                c = src.Get(pos, len);
+            }
+            if (len == 0)
+                break;
+            if (c == '\n' || c == '\r')
+                continue;
+        }
+        bool paraStart = atPara;
+        u32 lineStart = pos;
+        u32 lineEnd = pos;
+        u32 lastBreak = 0;
+        int x = 0;
+        int chars = 0;
+        bool endsPara = false;
+        while (true)
+        {
+            c = src.Get(pos, len);
+            if (len == 0)
+            {
+                lineEnd = pos;
+                endsPara = true;
+                break;
+            }
+            if (c == '\r')
+            {
+                pos += len;
+                continue;
+            }
+            if (c == '\n')
+            {
+                lineEnd = pos;
+                pos += len;
+                endsPara = true;
+                break;
+            }
+            int adv = advanceOf(c);
+            if (x + adv > _width && chars > 0)
+            {
+                // CJK punctuation draws in the left half of its cell, so it may hang into the margin
+                if (isClosingPunct(c) && x + (c >= 0x2E80 ? adv / 2 : adv) <= _width + _marginX - 3)
+                {
+                    pos += len;
+                    lineEnd = pos;
+                    break;
+                }
+                if (isWordChar(c) && lastBreak > lineStart)
+                {
+                    pos = lastBreak;
+                    lineEnd = lastBreak;
+                    break;
+                }
+                lineEnd = pos;
+                break;
+            }
+            x += adv;
+            pos += len;
+            chars++;
+            if (c == ' ' || c >= 0x2E80 || c == '-' || c == '/')
+                lastBreak = pos;
+        }
+        bool heading = false;
+        if (probe && paraStart && endsPara && chars <= 40)
+            heading = ProbeChapter(src, lineStart, lineEnd, pageIndex);
+        lines[count++] = { lineStart, lineEnd, heading };
+        lastBlank = false;
+        atPara = endsPara;
+        if (endsPara && pos >= size)
+            break;
+    }
+    // leave a newline that ends the page's last paragraph with this page
+    if (pos < size)
+    {
+        u32 len;
+        u16 c = src.Get(pos, len);
+        while (len != 0 && (c == '\r' || (c == '\n' && !atPara)))
+        {
+            if (c == '\n')
+                atPara = true;
+            pos += len;
+            c = src.Get(pos, len);
+        }
+    }
+    return pos;
+}
+
+void TextReader::ResetIndex()
+{
+    _pages.clear();
+    _chapters.clear();
+    _indexPos = _indexSource.Start();
+    _indexDone = _indexPos >= _indexSource.Size();
+    if (_indexDone)
+        _pages.push_back(_indexPos);
+}
+
+void TextReader::IndexStep(int pages)
+{
+    for (int i = 0; i < pages && !_indexDone; i++)
+    {
+        if (_indexPos >= _indexSource.Size())
+        {
+            _indexDone = true;
+            break;
+        }
+        int n;
+        u32 next = Layout(_indexSource, _indexPos, _lineBuf, n, true, _pages.size());
+        if (n == 0)
+        {
+            _indexDone = true;
+            break;
+        }
+        _pages.push_back(_indexPos);
+        if (next <= _indexPos)
+            next = _indexPos + 1;
+        _indexPos = next;
+        if (_indexPos >= _indexSource.Size())
+            _indexDone = true;
+    }
+    if (_indexDone && _pages.empty())
+        _pages.push_back(_indexSource.Start());
+}
+
+void TextReader::ShowProgress(const char* text, int percent)
+{
+    ViewerScreen& s = _bottom;
+    Canvas8 c = s.Front();
+    int w = c.width, h = c.height;
+    int cardW = w - 40;
+    int x = 20, y = h / 2 - 28;
+    c.Fill(Bg());
+    c.RoundRect(x, y, cardW, 56, 12, kRampPanel);
+    TextFont::DrawUtf8(c, x + 14, y + 10, text, kRampPanelText, cardW - 28);
+    c.RoundRect(x + 14, y + 34, cardW - 28, 6, 3, kRampTrack);
+    int fill = (cardW - 28) * percent / 100;
+    if (fill >= 6)
+        c.RoundRect(x + 14, y + 34, fill, 6, 3, kRampPanelAccent);
+    VBlank::Wait();
+    _bottom.Apply(0, 0, false, 0, false, 0);
+    _top.Apply(0, 0, false, 0, false, 0);
+}
+
+bool TextReader::EnsureOffset(u32 offset)
+{
+    if (offset >= _indexSource.Size())
+        offset = _indexSource.Size() ? _indexSource.Size() - 1 : 0;
+    bool shown = false;
+    int frame = 0;
+    while (!_indexDone && _indexPos <= offset)
+    {
+        IndexStep(24);
+        if (++frame > 4)
+        {
+            int pct = _indexSource.Size() ? (int)((u64)_indexPos * 100 / _indexSource.Size()) : 100;
+            ShowProgress(T("正在排版…", "Laying out the book..."), pct);
+            shown = true;
+        }
+    }
+    (void)shown;
+    return true;
+}
+
+bool TextReader::EnsurePage(u32 page)
+{
+    while (!_indexDone && page >= _pages.size())
+        IndexStep(8);
+    return page < _pages.size();
+}
+
+u32 TextReader::PageOfOffset(u32 offset) const
+{
+    if (_pages.empty())
+        return 0;
+    u32 lo = 0, hi = _pages.size() - 1;
+    while (lo < hi)
+    {
+        u32 mid = (lo + hi + 1) / 2;
+        if (_pages[mid] <= offset)
+            lo = mid;
+        else
+            hi = mid - 1;
+    }
+    return lo;
+}
+
+int TextReader::ChapterOfPage(u32 page) const
+{
+    int found = -1;
+    int lo = 0, hi = (int)_chapters.size() - 1;
+    while (lo <= hi)
+    {
+        int mid = (lo + hi) / 2;
+        if (_chapters[mid].page <= page)
+        {
+            found = mid;
+            lo = mid + 1;
+        }
+        else
+            hi = mid - 1;
+    }
+    return found;
+}
+
+// ---------------------------------------------------------------- drawing
+
+void TextReader::RenderPage(const Canvas8& canvas, u32 page, bool first)
+{
+    canvas.Fill(Bg());
+    if (page >= _pages.size())
+    {
+        if (_indexDone)
+            RenderEnd(canvas);
+        return;
+    }
+    int n;
+    Layout(_renderSource, _pages[page], _lineBuf, n, false, page);
+    int chapter = ChapterOfPage(page);
+    for (int i = 0; i < n; i++)
+    {
+        const Line& line = _lineBuf[i];
+        bool heading = chapter >= 0 && _chapters[chapter].offset == line.start;
+        if (!heading)
+        {
+            // a heading further up the page
+            for (int k = chapter - 1; k >= 0 && _chapters[k].page == page; k--)
+            {
+                if (_chapters[k].offset == line.start)
+                {
+                    heading = true;
+                    break;
+                }
+            }
+        }
+        int y = _textTop + i * _lineHeight + (_lineHeight - TextFont::LineHeight()) / 2;
+        int x = _marginX;
+        u32 pos = line.start;
+        u8 ramp = heading ? kRampAccent : kRampText;
+        while (pos < line.end)
+        {
+            u32 len;
+            u16 c = _renderSource.Get(pos, len);
+            if (len == 0)
+                break;
+            pos += len;
+            if (c == '\r' || c == '\n')
+                continue;
+            if (c == '\t')
+            {
+                x += 24;
+                continue;
+            }
+            x += TextFont::DrawChar(canvas, x, y, c, ramp);
+        }
+    }
+    RenderFooter(canvas, page, first);
+}
+
+void TextReader::RenderFooter(const Canvas8& canvas, u32 page, bool first)
+{
+    int w = canvas.width, h = canvas.height;
+    int y = h - 17;
+    canvas.FillRect(0, y - 2, w, 19, Bg());
+    canvas.FillRect(_marginX, y - 2, w - 2 * _marginX, 1, kRampDim + 4);
+    char right[40];
+    if (first)
+    {
+        Clock::Now now;
+        if (Clock::Get(now))
+            snprintf(right, sizeof(right), "%02d:%02d", now.hour, now.minute);
+        else
+            right[0] = 0;
+        int rw = TextFont::MeasureUtf8(right);
+        TextFont::DrawUtf8(canvas, w - _marginX - rw, y, right, kRampDim);
+        TextFont::DrawUtf8(canvas, _marginX, y, _title, kRampDim, w - 2 * _marginX - rw - 10);
+    }
+    else
+    {
+        u32 size = _renderSource.Size() ? _renderSource.Size() : 1;
+        u32 offset = page < _pages.size() ? _pages[page] : size;
+        int permille = (int)((u64)offset * 1000 / size);
+        if (_indexDone)
+            snprintf(right, sizeof(right), "%u/%u  %d.%d%%", (unsigned)page + 1, (unsigned)_pages.size(), permille / 10, permille % 10);
+        else
+            snprintf(right, sizeof(right), "%u  %d.%d%%", (unsigned)page + 1, permille / 10, permille % 10);
+        int rw = TextFont::MeasureUtf8(right);
+        TextFont::DrawUtf8(canvas, w - _marginX - rw, y, right, kRampDim);
+        int chapter = ChapterOfPage(page);
+        if (chapter >= 0)
+            TextFont::DrawString(canvas, _marginX, y, _chapters[chapter].title, kRampDim, w - 2 * _marginX - rw - 10);
+    }
+}
+
+void TextReader::RenderEnd(const Canvas8& canvas)
+{
+    const char* text = T("— 全书完 —", "- The End -");
+    int tw = TextFont::MeasureUtf8(text);
+    TextFont::DrawUtf8(canvas, (canvas.width - tw) / 2, canvas.height / 2 - 20, text, kRampDim);
+    const char* hint = T("按 B 返回，按 Y 打开菜单", "B to close, Y for the menu");
+    int hw = TextFont::MeasureUtf8(hint);
+    TextFont::DrawUtf8(canvas, (canvas.width - hw) / 2, canvas.height / 2 + 4, hint, kRampDim);
+}
+
+void TextReader::RenderSpread(bool toBack)
+{
+    EnsurePage(_page + 1);
+    ViewerScreen& first = FirstScreen();
+    ViewerScreen& second = SecondScreen();
+    RenderPage(toBack ? first.Back() : first.Front(), _page, true);
+    RenderPage(toBack ? second.Back() : second.Front(), _page + 1, false);
+    _lastMinute = -1;
+}
+
+// ---------------------------------------------------------------- turning
+
+void TextReader::FinishSlide()
+{
+    if (_slideFrame < 0)
+        return;
+    _top.SwapLayers();
+    _bottom.SwapLayers();
+    _slideFrame = -1;
+}
+
+void TextReader::Turn(int direction)
+{
+    FinishSlide();
+    u32 target;
+    if (direction > 0)
+    {
+        EnsurePage(_page + 2);
+        if (_page + 2 >= _pages.size() && _indexDone)
+        {
+            if (_page + 1 >= _pages.size())
+                return; // the end is showing
+            // the last page alone: show it with the end page
+        }
+        target = _page + 2;
+        if (target >= _pages.size())
+            target = _pages.size() - 1 > _page ? _pages.size() - 1 : _page + 1;
+    }
+    else
+    {
+        if (_page == 0)
+            return;
+        target = _page >= 2 ? _page - 2 : 0;
+    }
+    _page = target;
+    RenderSpread(true);
+    _slideDir = direction;
+    _slideFrame = 0;
+    _autoFrames = 0;
+    _toastFrames = 0;
+    KeySounds::Play(KeySounds::Sound::Move);
+    _dirtyPosition = true;
+    _idleFrames = 0;
+}
+
+void TextReader::JumpToPage(u32 page)
+{
+    FinishSlide();
+    EnsurePage(page);
+    if (page >= _pages.size())
+        page = _pages.empty() ? 0 : _pages.size() - 1;
+    int dir = page >= _page ? 1 : -1;
+    _page = page;
+    RenderSpread(true);
+    _slideDir = dir;
+    _slideFrame = 0;
+    _dirtyPosition = true;
+    _idleFrames = 0;
+}
+
+void TextReader::Relayout()
+{
+    u32 offset = _page < _pages.size() ? _pages[_page] : 0;
+    FinishSlide();
+    _top.SetRotation((ViewerScreen::Rotation)_settings.rotation);
+    _bottom.SetRotation((ViewerScreen::Rotation)_settings.rotation);
+    ConfigureLayout();
+    ResetIndex();
+    EnsureOffset(offset);
+    _page = PageOfOffset(offset);
+    RenderSpread(false);
+}
+
+// ---------------------------------------------------------------- menus
+
+void TextReader::RootRow(void* ctx, int index, char* label, u32 labelSize, char* value, u32 valueSize)
+{
+    TextReader* r = (TextReader*)ctx;
+    bool zh = r->_zh;
+    static const char* const kAutoZh[] = { "关", "10 秒", "20 秒", "30 秒", "60 秒" };
+    static const char* const kAutoEn[] = { "Off", "10 s", "20 s", "30 s", "60 s" };
+    static const char* const kRotZh[] = { "关", "向左转", "向右转" };
+    static const char* const kRotEn[] = { "Off", "Left", "Right" };
+    static const char* const kSpaceZh[] = { "紧凑", "标准", "宽松" };
+    static const char* const kSpaceEn[] = { "Compact", "Normal", "Loose" };
+    static const char* const kThemeZh[] = { "夜间", "纸张", "护眼", "墨水" };
+    static const char* const kThemeEn[] = { "Night", "Paper", "Green", "Ink" };
+    static const char* const kEnc[] = { "UTF-8", "UTF-8", "GBK", "UTF-16", "UTF-16 BE" };
+    switch (index)
+    {
+        case 0:
+            StringUtil::Copy(label, zh ? "目录" : "Contents", labelSize);
+            if (r->_indexDone)
+                snprintf(value, valueSize, zh ? "%d 章" : "%d", (int)r->_chapters.size());
+            else
+                snprintf(value, valueSize, zh ? "%d 章…" : "%d...", (int)r->_chapters.size());
+            break;
+        case 1:
+            StringUtil::Copy(label, zh ? "书签" : "Bookmarks", labelSize);
+            snprintf(value, valueSize, "%d", (int)r->_bookmarks.size());
+            break;
+        case 2:
+            StringUtil::Copy(label, zh ? "跳到进度" : "Go to", labelSize);
+            snprintf(value, valueSize, "◀ %d%% ▶", r->_gotoPercent);
+            break;
+        case 3:
+            StringUtil::Copy(label, zh ? "自动翻页" : "Auto turn", labelSize);
+            StringUtil::Copy(value, (zh ? kAutoZh : kAutoEn)[r->_settings.autoTurn], valueSize);
+            break;
+        case 4:
+            StringUtil::Copy(label, zh ? "横握阅读" : "Hold sideways", labelSize);
+            StringUtil::Copy(value, (zh ? kRotZh : kRotEn)[r->_settings.rotation], valueSize);
+            break;
+        case 5:
+            StringUtil::Copy(label, zh ? "行距" : "Line spacing", labelSize);
+            StringUtil::Copy(value, (zh ? kSpaceZh : kSpaceEn)[r->_settings.spacing], valueSize);
+            break;
+        case 6:
+            StringUtil::Copy(label, zh ? "配色" : "Colours", labelSize);
+            StringUtil::Copy(value, (zh ? kThemeZh : kThemeEn)[r->_settings.theme], valueSize);
+            break;
+        case 7:
+        {
+            StringUtil::Copy(label, zh ? "文字编码" : "Encoding", labelSize);
+            if (r->_encodingChoice == 0)
+            {
+                int d = (int)r->_detected;
+                static const char* const kDet[] = { "UTF-8", "GBK", "UTF-16", "UTF-16 BE" };
+                snprintf(value, valueSize, zh ? "自动 %s" : "Auto %s", kDet[d]);
+            }
+            else
+                StringUtil::Copy(value, kEnc[r->_encodingChoice], valueSize);
+            break;
+        }
+        case 8:
+            StringUtil::Copy(label, zh ? "另存为 UTF-8" : "Save as UTF-8", labelSize);
+            break;
+        case 9:
+            StringUtil::Copy(label, zh ? "关闭阅读" : "Close", labelSize);
+            break;
+    }
+}
+
+void TextReader::ChapterRow(void* ctx, int index, char* label, u32 labelSize, char* value, u32 valueSize)
+{
+    TextReader* r = (TextReader*)ctx;
+    if (index >= (int)r->_chapters.size())
+        return;
+    const Chapter& c = r->_chapters[index];
+    // UTF-16 title to UTF-8 for the row
+    char* out = label;
+    char* end = label + labelSize - 4;
+    for (const char16_t* p = c.title; *p && out < end; p++)
+    {
+        u16 ch = *p;
+        if (ch < 0x80) *out++ = ch;
+        else if (ch < 0x800) { *out++ = 0xC0 | (ch >> 6); *out++ = 0x80 | (ch & 0x3F); }
+        else { *out++ = 0xE0 | (ch >> 12); *out++ = 0x80 | ((ch >> 6) & 0x3F); *out++ = 0x80 | (ch & 0x3F); }
+    }
+    *out = 0;
+    snprintf(value, valueSize, "%u", (unsigned)c.page + 1);
+}
+
+void TextReader::BookmarkRow(void* ctx, int index, char* label, u32 labelSize, char* value, u32 valueSize)
+{
+    TextReader* r = (TextReader*)ctx;
+    if (index == 0)
+    {
+        StringUtil::Copy(label, r->_zh ? "+ 在这一页加书签" : "+ Bookmark this page", labelSize);
+        return;
+    }
+    u32 offset = r->_bookmarks[index - 1];
+    u32 size = r->_renderSource.Size() ? r->_renderSource.Size() : 1;
+    int permille = (int)((u64)offset * 1000 / size);
+    u32 page = r->PageOfOffset(offset);
+    int chapter = r->ChapterOfPage(page);
+    if (chapter >= 0)
+        ChapterRow(ctx, chapter, label, labelSize, value, valueSize);
+    else
+        snprintf(label, labelSize, r->_zh ? "书签 %d" : "Bookmark %d", index);
+    snprintf(value, valueSize, "%d.%d%%", permille / 10, permille % 10);
+}
+
+void TextReader::OpenMenu(MenuKind kind)
+{
+    _menuKind = kind;
+    _menuClosing = false;
+    switch (kind)
+    {
+        case MenuKind::Root:
+        {
+            u32 size = _renderSource.Size() ? _renderSource.Size() : 1;
+            _gotoPercent = (int)((u64)(_page < _pages.size() ? _pages[_page] : 0) * 100 / size);
+            _menu.Open(T("阅读菜单", "Reader"), T("B 返回", "B back"), 10, RootRow, this, _menu.IsOpen() ? _menu.GetSelected() : 0);
+            break;
+        }
+        case MenuKind::Chapters:
+        {
+            int current = ChapterOfPage(_page);
+            _menu.Open(T("目录", "Contents"), _indexDone ? "" : T("还在扫描", "still reading"),
+                (int)_chapters.size(), ChapterRow, this, current < 0 ? 0 : current);
+            break;
+        }
+        case MenuKind::Bookmarks:
+            _menu.Open(T("书签", "Bookmarks"), T("X 删除", "X delete"), 1 + (int)_bookmarks.size(), BookmarkRow, this, 0);
+            break;
+        default:
+            break;
+    }
+    _menu.Invalidate();
+    // the layer outside the sheet must be clear the moment it shows
+    _bottom.Menu().Fill(kClear);
+    KeySounds::Play(KeySounds::Sound::Open);
+}
+
+void TextReader::CloseMenu()
+{
+    _menuClosing = true;
+    KeySounds::Play(KeySounds::Sound::Back);
+}
+
+void TextReader::Toast(const char* text)
+{
+    StringUtil::Copy(_toastText, text, sizeof(_toastText));
+    _toastFrames = 120;
+    Canvas8 c = _bottom.Menu();
+    c.Fill(kClear);
+    int tw = TextFont::MeasureUtf8(_toastText);
+    int w = tw + 28;
+    int x = (c.width - w) / 2;
+    int y = c.height - 52;
+    c.Pill(x, y, w, 26, kRampOnAccent);
+    TextFont::DrawUtf8(c, x + 14, y + 6, _toastText, kRampOnAccent);
+}
+
+void TextReader::ActivateRoot(int row, int delta)
+{
+    switch (row)
+    {
+        case 0:
+            if (delta == 0)
+                OpenMenu(MenuKind::Chapters);
+            break;
+        case 1:
+            if (delta == 0)
+                OpenMenu(MenuKind::Bookmarks);
+            break;
+        case 2:
+        {
+            if (delta != 0)
+            {
+                int step = (_input.Held() & (ViewerInput::L | ViewerInput::R)) ? 10 : 1;
+                _gotoPercent += delta * step;
+                if (_gotoPercent < 0) _gotoPercent = 0;
+                if (_gotoPercent > 100) _gotoPercent = 100;
+                KeySounds::Play(KeySounds::Sound::Move);
+            }
+            else
+            {
+                u32 offset = (u32)((u64)_renderSource.Size() * _gotoPercent / 100);
+                _menuKind = MenuKind::None;
+                _menu.Close();
+                _menuAnim = 0;
+                EnsureOffset(offset);
+                JumpToPage(PageOfOffset(offset));
+            }
+            break;
+        }
+        case 3:
+            _settings.autoTurn = (_settings.autoTurn + (delta < 0 ? 4 : 1)) % 5;
+            _autoFrames = 0;
+            SaveSettings();
+            break;
+        case 4:
+            _settings.rotation = (_settings.rotation + (delta < 0 ? 2 : 1)) % 3;
+            SaveSettings();
+            _menuKind = MenuKind::None;
+            _menu.Close();
+            _menuAnim = 0;
+            Relayout();
+            break;
+        case 5:
+            _settings.spacing = (_settings.spacing + (delta < 0 ? 2 : 1)) % 3;
+            SaveSettings();
+            _menuKind = MenuKind::None;
+            _menu.Close();
+            _menuAnim = 0;
+            Relayout();
+            break;
+        case 6:
+            _settings.theme = (_settings.theme + (delta < 0 ? 3 : 1)) % 4;
+            ApplyTheme();
+            SaveSettings();
+            break;
+        case 7:
+            _encodingChoice = (_encodingChoice + (delta < 0 ? 4 : 1)) % 5;
+            ApplyEncoding();
+            _dirtyPosition = true;
+            _menuKind = MenuKind::None;
+            _menu.Close();
+            _menuAnim = 0;
+            Relayout();
+            break;
+        case 8:
+            if (delta == 0)
+            {
+                _menuKind = MenuKind::None;
+                _menu.Close();
+                _menuAnim = 0;
+                SaveAsUtf8();
+            }
+            break;
+        case 9:
+            if (delta == 0)
+                _exit = true;
+            break;
+    }
+    _menu.Invalidate();
+}
+
+void TextReader::HandleMenu()
+{
+    Point touch = _bottom.ToPage(_input.TouchPos());
+    ViewerMenu::Action action = _menu.Update(_input, _input.TouchDown(), touch, _bottom.Height());
+    int before = _menu.GetSelected();
+    (void)before;
+    switch (_menuKind)
+    {
+        case MenuKind::Root:
+            if (action == ViewerMenu::Action::Back)
+                CloseMenu();
+            else if (action == ViewerMenu::Action::Activate)
+            {
+                KeySounds::Play(KeySounds::Sound::Select);
+                ActivateRoot(_menu.GetSelected(), 0);
+            }
+            else if (action == ViewerMenu::Action::Left || action == ViewerMenu::Action::Right)
+                ActivateRoot(_menu.GetSelected(), action == ViewerMenu::Action::Left ? -1 : 1);
+            break;
+        case MenuKind::Chapters:
+            if (action == ViewerMenu::Action::Back)
+                OpenMenu(MenuKind::Root);
+            else if (action == ViewerMenu::Action::Activate && !_chapters.empty())
+            {
+                KeySounds::Play(KeySounds::Sound::Select);
+                u32 page = _chapters[_menu.GetSelected()].page;
+                _menuKind = MenuKind::None;
+                _menu.Close();
+                _menuAnim = 0;
+                JumpToPage(page);
+            }
+            break;
+        case MenuKind::Bookmarks:
+            if (action == ViewerMenu::Action::Back)
+                OpenMenu(MenuKind::Root);
+            else if (action == ViewerMenu::Action::Activate)
+            {
+                KeySounds::Play(KeySounds::Sound::Select);
+                int sel = _menu.GetSelected();
+                if (sel == 0)
+                {
+                    u32 offset = _pages[_page];
+                    bool exists = false;
+                    for (u32 b : _bookmarks)
+                        exists |= b == offset;
+                    if (!exists && _bookmarks.size() < 64)
+                    {
+                        // keep them in reading order
+                        auto it = _bookmarks.begin();
+                        while (it != _bookmarks.end() && *it < offset)
+                            ++it;
+                        _bookmarks.insert(it, offset);
+                        SaveBook();
+                    }
+                    _menu.SetRowCount(1 + _bookmarks.size());
+                    _menuKind = MenuKind::None;
+                    _menu.Close();
+                    _menuAnim = 0;
+                    Toast(T("已加书签", "Bookmarked"));
+                }
+                else
+                {
+                    u32 offset = _bookmarks[sel - 1];
+                    _menuKind = MenuKind::None;
+                    _menu.Close();
+                    _menuAnim = 0;
+                    EnsureOffset(offset);
+                    JumpToPage(PageOfOffset(offset));
+                }
+            }
+            else if (action == ViewerMenu::Action::Delete)
+            {
+                int sel = _menu.GetSelected();
+                if (sel > 0)
+                {
+                    _bookmarks.erase(_bookmarks.begin() + (sel - 1));
+                    SaveBook();
+                    _menu.SetRowCount(1 + _bookmarks.size());
+                    KeySounds::Play(KeySounds::Sound::Back);
+                }
+            }
+            break;
+        default:
+            break;
+    }
+    if (_menu.GetSelected() != before)
+        KeySounds::Play(KeySounds::Sound::Move);
+}
+
+// ---------------------------------------------------------------- convert
+
+static int putUtf8(u8* out, u16 c)
+{
+    if (c < 0x80) { out[0] = c; return 1; }
+    if (c < 0x800) { out[0] = 0xC0 | (c >> 6); out[1] = 0x80 | (c & 0x3F); return 2; }
+    out[0] = 0xE0 | (c >> 12); out[1] = 0x80 | ((c >> 6) & 0x3F); out[2] = 0x80 | (c & 0x3F);
+    return 3;
+}
+
+void TextReader::SaveAsUtf8()
+{
+    char outPath[300];
+    StringUtil::Copy(outPath, _path, sizeof(outPath));
+    char* dot = strrchr(outPath, '.');
+    char* slash = strrchr(outPath, '/');
+    if (dot && (!slash || dot > slash))
+        *dot = 0;
+    strlcat(outPath, "_utf8.txt", sizeof(outPath));
+    static File out; // main RAM: the card driver on the ARM7 can't reach the DTCM stack
+    if (out.Open(outPath, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
+    {
+        Toast(T("无法写入 SD 卡", "Can't write to the SD card"));
+        return;
+    }
+    static u8 buf[8192];
+    u32 n = 0;
+    buf[n++] = 0xEF; buf[n++] = 0xBB; buf[n++] = 0xBF;
+    TextSource& src = _indexSource;
+    u32 pos = src.Start();
+    u32 size = src.Size();
+    u32 written;
+    int counter = 0;
+    bool ok = true;
+    while (pos < size)
+    {
+        u32 len;
+        u16 c = src.Get(pos, len);
+        if (len == 0)
+            break;
+        pos += len;
+        n += putUtf8(buf + n, c);
+        if (n > sizeof(buf) - 4)
+        {
+            if (out.Write(buf, n, written) != FR_OK || written != n)
+            {
+                ok = false;
+                break;
+            }
+            n = 0;
+            if (++counter % 8 == 0)
+                ShowProgress(T("正在转存为 UTF-8…", "Saving as UTF-8..."), (int)((u64)pos * 100 / size));
+        }
+    }
+    if (ok && n > 0 && (out.Write(buf, n, written) != FR_OK || written != n))
+        ok = false;
+    out.Close();
+    // the index source was read out of order: start its window again
+    _indexSource.Open(_path);
+    _indexSource.Detect();
+    ApplyEncoding();
+    if (!_indexDone)
+    {
+        // carry on where indexing stopped, nothing else changed
+    }
+    RenderSpread(false);
+    const char* name = strrchr(outPath, '/');
+    char msg[64];
+    if (ok)
+        snprintf(msg, sizeof(msg), T("已存为 %s", "Saved %s"), name ? name + 1 : outPath);
+    else
+        StringUtil::Copy(msg, T("SD 卡写满了？没存完", "Couldn't finish writing"), sizeof(msg));
+    Toast(msg);
+}
+
+// ---------------------------------------------------------------- frame
+
+bool TextReader::Update()
+{
+    if (_exit)
+        return false;
+    Clock::Poll();
+
+    // keep laying out the rest of the book in the background
+    if (!_indexDone && _slideFrame < 0)
+    {
+        IndexStep(6);
+        if (_menuKind == MenuKind::Chapters)
+            _menu.SetRowCount(_chapters.size());
+    }
+
+    if (_menuKind != MenuKind::None && !_menuClosing)
+    {
+        HandleMenu();
+        if (_exit)
+            return false;
+    }
+    else if (_menuKind == MenuKind::None)
+    {
+        u32 rep = _input.Repeat();
+        u32 down = _input.Pressed();
+        if (down & ViewerInput::B)
+        {
+            KeySounds::Play(KeySounds::Sound::Back);
+            _exit = true;
+            return false;
+        }
+        if (down & (ViewerInput::Y | ViewerInput::X | ViewerInput::Start | ViewerInput::Select))
+            OpenMenu(MenuKind::Root);
+        else if (rep & (ViewerInput::A | ViewerInput::Right | ViewerInput::Down | ViewerInput::R))
+            Turn(1);
+        else if (rep & (ViewerInput::Left | ViewerInput::Up | ViewerInput::L))
+            Turn(-1);
+        else if (_input.TouchDown())
+        {
+            Point p = _bottom.ToPage(_input.TouchPos());
+            int w = _bottom.Width();
+            bool bottomIsSecond = _settings.rotation != 2;
+            if (p.x < w * 2 / 5)
+                Turn(bottomIsSecond ? -1 : -1);
+            else if (p.x > w * 3 / 5)
+                Turn(1);
+            else
+                OpenMenu(MenuKind::Root);
+        }
+    }
+
+    // automatic page turns
+    int autoSeconds = kAutoSeconds[_settings.autoTurn];
+    if (autoSeconds > 0 && _menuKind == MenuKind::None)
+    {
+        if (++_autoFrames >= autoSeconds * 60)
+        {
+            _autoFrames = 0;
+            Turn(1);
+        }
+    }
+
+    // the clock in the footer
+    Clock::Now now;
+    if (_slideFrame < 0 && Clock::Get(now) && now.minute != _lastMinute)
+    {
+        _lastMinute = now.minute;
+        RenderFooter(FirstScreen().Front(), _page, true);
+    }
+    // progress of the automatic turn: a thin line over the footer
+    if (_slideFrame < 0)
+    {
+        Canvas8 c = SecondScreen().Front();
+        int x0 = _marginX, w = c.width - 2 * _marginX;
+        int y = c.height - 19;
+        if (autoSeconds > 0)
+        {
+            int fill = w * _autoFrames / (autoSeconds * 60);
+            c.FillRect(x0, y, fill, 1, kRampAccent + 12);
+            c.FillRect(x0 + fill, y, w - fill, 1, kRampDim + 4);
+        }
+    }
+
+    // save the place once the reader has stayed on a page for a while
+    if (_dirtyPosition && ++_idleFrames > 300)
+        SaveBook();
+
+    if (_toastFrames > 0)
+        _toastFrames--;
+
+    // menu slide
+    if (_menuKind != MenuKind::None)
+    {
+        if (_menuClosing)
+        {
+            if (_menuAnim > 0)
+                _menuAnim--;
+            if (_menuAnim == 0)
+            {
+                _menuKind = MenuKind::None;
+                _menu.Close();
+                _menuClosing = false;
+            }
+        }
+        else if (_menuAnim < 10)
+            _menuAnim++;
+        if (_menu.IsOpen() && _menu.IsDirty())
+            _menu.Draw(_bottom.Menu());
+    }
+    else if (_menuAnim > 0 && !_menu.IsOpen())
+        _menuAnim = 0;
+
+    if (_slideFrame >= 0)
+    {
+        _slideFrame++;
+        if (_slideFrame > kSlideFrames)
+            FinishSlide();
+    }
+    return true;
+}
+
+void TextReader::Apply()
+{
+    int frontShift = 0, backShift = 0;
+    bool back = false;
+    if (_slideFrame >= 0)
+    {
+        int t = _slideFrame * 256 / kSlideFrames;
+        int inv = 256 - t;
+        int e = 256 - (inv * inv / 256) * inv / 256; // ease out cubic
+        int w = _top.Width();
+        int moved = w * e / 256;
+        frontShift = _slideDir * moved;
+        backShift = -_slideDir * (w - moved);
+        back = true;
+    }
+    bool menu = _menuKind != MenuKind::None;
+    int menuShift = 0;
+    int darken = 0;
+    if (menu)
+    {
+        int sheet = _menu.SheetHeight(_bottom.Height());
+        int t = _menuAnim * 256 / 10;
+        int inv = 256 - t;
+        int e = 256 - (inv * inv / 256) * inv / 256;
+        menuShift = -sheet * (256 - e) / 256;
+        darken = 9 * e / 256;
+    }
+    bool toast = !menu && _toastFrames > 0;
+    _top.Apply(frontShift, backShift, back, 0, false, 0);
+    _bottom.Apply(frontShift, backShift, back && !menu && !toast, menuShift, menu || toast, darken);
+}

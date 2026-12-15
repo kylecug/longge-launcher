@@ -24,6 +24,7 @@
 #include "gui/KeySounds.h"
 #include "BootKeys.h"
 #include "RomBrowserController.h"
+#include "viewer/ViewerProcess.h"
 
 RomBrowserController::RomBrowserController(
     IAppSettingsService* appSettingsService, IGameDataService* gameDataService,
@@ -1037,6 +1038,19 @@ void RomBrowserController::BackfillFavoritePaths()
 void RomBrowserController::HandleLaunchTrigger()
 {
     LOG_DEBUG("RomBrowserStateTrigger::Launch\n");
+    if (_triggerFileInfo.GetFileType()->OpensInViewer())
+    {
+        // text and pictures open in the launcher's own reader and viewer: the path is
+        // remembered as for a game, so coming back puts the highlight on the same file
+        _ioTaskQueue->Enqueue([this] (const vu8& cancelRequested)
+        {
+            UpdateLastUsedFilepath();
+            ViewerProcess::SetPath(_navigatePath);
+            gProcessManager.Goto<ViewerProcess>();
+            return TaskResult<void>::Completed();
+        });
+        return;
+    }
     // A launch that can't go as the player asked is turned away before anything about it
     // is recorded: on a DS or DS Lite a DSi-only game can only end in a white screen, a
     // save other than the main one that the loader can't be pointed at would have it open

@@ -66,6 +66,10 @@ public:
     /// @return \c true when the save of the file is "<name>.sav", or \c false otherwise.
     virtual bool HasKnownSave() const { return false; }
 
+    /// @brief Returns whether the launcher opens a file of this type itself, in its text
+    ///        reader or picture viewer, rather than handing it to the loader.
+    virtual bool OpensInViewer() const { return false; }
+
     /// @brief Tries to set the launch parameters to launch a file of this file type at the specified \p filePath.
     /// @param launchParameters The launch parameters to set.
     /// @param filePath The file that is going to be launched.

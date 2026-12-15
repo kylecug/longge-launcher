@@ -3,6 +3,7 @@
 #include "UnknownFileType.h"
 #include "Nds/NdsFileType.h"
 #include "Gba/GbaFileType.h"
+#include "ViewerFileType.h"
 #include "ExtensionFileTypeProvider.h"
 
 static bool isNdsExtension(const char* extension)
@@ -126,6 +127,13 @@ const FileType* ExtensionFileTypeProvider::GetFileType(const TCHAR* path) const
             {
                 return &_builtinFileTypes[i];
             }
+        }
+
+        // the launcher's own reader and picture viewer, when nothing above claims them
+        const FileType* viewerFileType = ViewerFileType::FindForExtension(extension);
+        if (viewerFileType)
+        {
+            return viewerFileType;
         }
     }
 
