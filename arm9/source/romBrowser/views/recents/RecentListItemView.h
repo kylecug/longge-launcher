@@ -27,6 +27,8 @@ public:
     void HandlePenMove(const Point& touchPoint, FocusManager& focusManager) override;
     void HandlePenUp(const Point& lastTouchPoint, FocusManager& focusManager) override;
 
+    void SetFocusAmount(int amount) override { _focusAmount = amount; }
+
     Rectangle GetBounds() const override
     {
         return Rectangle(_position.x, _position.y, 224, 24);
@@ -35,6 +37,7 @@ public:
     void SetEntry(const GameDataEntry* entry, int index);
 
 private:
+    int _focusAmount = 0;
     SharedPtr<RecentsViewModel> _viewModel;
     SharedPtr<Label2DView> _nameLabel;
     SharedPtr<Label2DView> _dateLabel;

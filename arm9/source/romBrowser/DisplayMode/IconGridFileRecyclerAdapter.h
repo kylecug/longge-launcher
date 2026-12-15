@@ -19,6 +19,8 @@ public:
 
     void InitVram(const VramContext& vramContext) override;
 
+    ISelectionHighlight* GetSelectionHighlight() const override;
+
 private:
     const IRomBrowserViewFactory* _romBrowserViewFactory;
     IconGridItemView::VramToken _iconGridItemViewGraphics;

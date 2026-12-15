@@ -16,6 +16,7 @@
 #include "gui/palette/GradientPalette.h"
 #include "gui/palette/DirectPalette.h"
 #include "gui/views/Label2DView.h"
+#include "gui/RoundedQuad.h"
 #include "MaterialBannerListItemView.h"
 
 MaterialBannerListItemView::MaterialBannerListItemView(std::unique_ptr<IRomBrowserItemViewModel> viewModel,
@@ -32,9 +33,9 @@ void MaterialBannerListItemView::Draw(GraphicsContext& graphicsContext)
         return;
 
     auto backColor = _materialColorScheme->inverseOnSurface;
-    auto frontColor = _isFocused
-        ? _materialColorScheme->mainIconBg
-        : _materialColorScheme->surfaceBright;
+    int amount = _focusAmount;
+    auto frontColor = RoundedQuad::Mix(_materialColorScheme->surfaceBright,
+        _materialColorScheme->mainIconBg, amount);
     u16 bgPltt[16];
     for (int i = 0; i < 16; i++)
     {
@@ -75,24 +76,16 @@ void MaterialBannerListItemView::Draw(GraphicsContext& graphicsContext)
         .WithPriority(graphicsContext.GetPriority())
         .Build(oam[3]);
 
-    if (_isFocused)
-    {
-        _firstLine->SetBackgroundColor(frontColor);
-        _firstLine->SetForegroundColor(_materialColorScheme->onSecondaryContainer);
-        _secondLine->SetBackgroundColor(frontColor);
-        _secondLine->SetForegroundColor(_materialColorScheme->onSecondaryContainer);
-        _thirdLine->SetBackgroundColor(frontColor);
-        _thirdLine->SetForegroundColor(_materialColorScheme->onSecondaryContainer);
-    }
-    else
-    {
-        _firstLine->SetForegroundColor(_materialColorScheme->onSurface);
-        _firstLine->SetBackgroundColor(_materialColorScheme->surfaceBright);
-        _secondLine->SetForegroundColor(_materialColorScheme->onSurfaceVariant);
-        _secondLine->SetBackgroundColor(_materialColorScheme->surfaceBright);
-        _thirdLine->SetForegroundColor(_materialColorScheme->onSurfaceVariant);
-        _thirdLine->SetBackgroundColor(_materialColorScheme->surfaceBright);
-    }
+    auto firstFore = RoundedQuad::Mix(_materialColorScheme->onSurface,
+        _materialColorScheme->onSecondaryContainer, amount);
+    auto otherFore = RoundedQuad::Mix(_materialColorScheme->onSurfaceVariant,
+        _materialColorScheme->onSecondaryContainer, amount);
+    _firstLine->SetBackgroundColor(frontColor);
+    _firstLine->SetForegroundColor(firstFore);
+    _secondLine->SetBackgroundColor(frontColor);
+    _secondLine->SetForegroundColor(otherFore);
+    _thirdLine->SetBackgroundColor(frontColor);
+    _thirdLine->SetForegroundColor(otherFore);
 
     if (_lines == 1)
     {

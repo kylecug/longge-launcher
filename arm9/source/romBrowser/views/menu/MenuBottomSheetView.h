@@ -1,4 +1,5 @@
 #pragma once
+#include "gui/SheetSelector.h"
 #include "core/SharedPtr.h"
 #include "core/math/Rgb.h"
 #include "romBrowser/views/BottomSheetView.h"
@@ -58,6 +59,19 @@ public:
         _hasIcon = true;
     }
     void SetSelectorVramOffset(u32 vramOffset) { _selectorVramOffset = vramOffset; }
+    u32 GetSelectorVramOffset() const { return _selectorVramOffset; }
+
+    /// @brief How much of the sheet's sliding bar is over this entry, 0 to 256.
+    void SetFocusAmount(int amount) override { _focusAmount = amount; }
+
+    /// @brief Moves a sheet's sliding bar towards its focused entry and tells
+    ///        every entry how much of the bar is over it. For a sheet's Update.
+    static void UpdateSelector(SheetSelector& selector, const Point& sheetPosition,
+        const SharedPtr<MenuItemView>* entries, int count);
+
+    /// @brief Draws a sheet's sliding bar, under its entries. For a sheet's Draw.
+    static void DrawSelector(const SheetSelector& selector, GraphicsContext& graphicsContext,
+        const Point& sheetPosition, const MenuItemView& anyEntry);
 
     /// @brief A filter that is on draws its name and icon in its color.
     void SetActive(bool active) { _active = active; }
@@ -85,6 +99,7 @@ private:
     SharedPtr<Label2DView> _stateLabel;
     u32 _iconVramOffset = 0;
     u32 _selectorVramOffset = 0;
+    int _focusAmount = 0;
     bool _hasIcon = false;
     bool _active = false;
     bool _enabled = true;
@@ -166,4 +181,5 @@ private:
     int GetRow(int index) const;
     /// @brief The shown entry of a row in a column, or -1 when there is none.
     int FindEntry(int row, int column) const;
+    SheetSelector _selector;
 };

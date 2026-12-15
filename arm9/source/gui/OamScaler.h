@@ -72,4 +72,53 @@ namespace OamScaler
         }
         return true;
     }
+
+    /// @brief Scales the sprites from \p first up to, not including, \p end
+    ///        about \p center. Growing sprites switch to double size boxes so
+    ///        their art is not cut off at the edge of the box.
+    /// @param scale256 The scale in 1/256: 128 halves, 256 keeps, 288 grows by an eighth.
+    /// @return False when no matrix was left; the sprites stay as they were then.
+    static inline bool ScaleRange(OamManager& oamManager, gfx_oam_entry_t* first,
+        gfx_oam_entry_t* end, const Point& center, int scale256)
+    {
+        if (first >= end || scale256 <= 0 || oamManager.GetFreeMatrixCount() == 0)
+            return false;
+        if (scale256 == 256)
+            return true;
+        u32 mtxId;
+        gfx_oam_mtx_t* mtx = oamManager.AllocMatrices(1, mtxId);
+        int inverse = (256 * 256 + scale256 / 2) / scale256;
+        mtx->pa = inverse;
+        mtx->pb = 0;
+        mtx->pc = 0;
+        mtx->pd = inverse;
+        const bool doubleSize = scale256 > 256;
+        for (auto oam = first; oam < end; oam++)
+        {
+            if (oam->attr0 & (3 << 8))
+                continue;
+            int width, height;
+            SpriteSize(*oam, width, height);
+            int y = oam->attr0 & 0xFF;
+            if (y >= 192)
+                y -= 256;
+            int x = oam->attr1 & 0x1FF;
+            if (x >= 256)
+                x -= 512;
+            // the centre moves away from (or towards) the scale point
+            int centerX = x * 2 + width;     // doubled
+            int centerY = y * 2 + height;
+            int newCenterX = center.x * 2 + (((centerX - center.x * 2) * scale256) >> 8);
+            int newCenterY = center.y * 2 + (((centerY - center.y * 2) * scale256) >> 8);
+            int boxW = doubleSize ? width * 2 : width;
+            int boxH = doubleSize ? height * 2 : height;
+            int newX = (newCenterX - boxW) / 2;
+            int newY = (newCenterY - boxH) / 2;
+            oam->attr0 = (oam->attr0 & ~(0xFF | (3 << 8))) | (newY & 0xFF) | GFX_OAM_ATTR0_AFFINE
+                | (doubleSize ? (1 << 9) : 0);
+            oam->attr1 = (oam->attr1 & ~(0x1FF | GFX_OAM_ATTR1_MTX(0x1F))) | (newX & 0x1FF)
+                | GFX_OAM_ATTR1_MTX(mtxId);
+        }
+        return true;
+    }
 }

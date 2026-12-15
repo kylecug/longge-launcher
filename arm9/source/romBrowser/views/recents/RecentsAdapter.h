@@ -1,4 +1,5 @@
 #pragma once
+#include "gui/ObjSelector.h"
 #include "gui/views/RecyclerAdapter.h"
 #include "romBrowser/viewModels/RecentsViewModel.h"
 #include "RecentListItemView.h"
@@ -35,6 +36,12 @@ public:
         listItemView->SetEntry(&_recentsViewModel->GetItem(index), index);
     }
 
+    ISelectionHighlight* GetSelectionHighlight() const override
+    {
+        _highlight = ObjSelectorHighlight(_materialColorScheme, _vramOffsets.selectorVramOffset);
+        return &_highlight;
+    }
+
     void ReleaseView(SharedPtr<View> view, int index) const override
     {
         // Nothing to do
@@ -45,4 +52,5 @@ private:
     const MaterialColorScheme* _materialColorScheme;
     const IFontRepository* _fontRepository;
     RecentListItemView::VramOffsets _vramOffsets;
+    mutable ObjSelectorHighlight _highlight { nullptr, 0 };
 };

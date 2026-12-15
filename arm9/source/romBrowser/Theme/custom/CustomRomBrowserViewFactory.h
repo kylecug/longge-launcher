@@ -1,4 +1,6 @@
 #pragma once
+#include <memory>
+#include "romBrowser/views/SelectionHighlights.h"
 #include "CustomIconGridItemView.h"
 #include "CustomAppBarView.h"
 #include "CustomFileInfoView.h"
@@ -50,6 +52,18 @@ public:
         return DenseListItemView::CreateShared(std::move(viewModel), _materialColorScheme, _fontRepository,
             vblankTextureLoader, smallIcon ? DenseListItemView::Variant::SmallIcon : DenseListItemView::Variant::Compact, DenseListItemView::kWidth,
             DenseListItemView::FocusStyle::Translucent, &textColor);
+    }
+
+    ISelectionHighlight* GetListSelectionHighlight(bool dense) const override
+    {
+        if (!dense)
+            return nullptr;
+        if (!_listHighlight)
+        {
+            _listHighlight = std::make_unique<DenseListHighlight>(_materialColorScheme);
+            _listHighlight->SetStyle(DenseListItemView::FocusStyle::Translucent);
+        }
+        return _listHighlight.get();
     }
 
     SharedPtr<AppBarView> CreateAppBarView(int x, int y, AppBarView::Orientation orientation,
@@ -113,4 +127,5 @@ private:
     const CustomThemeInfo* _customThemeInfo;
     const MaterialColorScheme* _materialColorScheme;
     const IFontRepository* _fontRepository;
+    mutable std::unique_ptr<DenseListHighlight> _listHighlight;
 };

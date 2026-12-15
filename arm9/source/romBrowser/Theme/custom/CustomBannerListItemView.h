@@ -18,7 +18,10 @@ public:
         return Rectangle(_position, 203, 44);
     }
 
+    void SetFocusAmount(int amount) override { _focusAmount = amount; }
+
 private:
+    int _focusAmount = 0;
     const CustomThemeInfo* _customThemeInfo;
     const MaterialColorScheme* _materialColorScheme;
     u32 _texVramOffset = 0;

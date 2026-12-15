@@ -1,4 +1,6 @@
 #include "common.h"
+#include "gui/RoundedQuad.h"
+#include "gui/ObjSelector.h"
 #include <algorithm>
 #include <iterator>
 #include "core/mini-printf.h"
@@ -121,6 +123,35 @@ MenuItemView::MenuItemView(IMenuItemHost* sheet, int index, int width, const cha
     }
 }
 
+void MenuItemView::UpdateSelector(SheetSelector& selector, const Point& sheetPosition,
+    const SharedPtr<MenuItemView>* entries, int count)
+{
+    Rectangle focused(0, 0, 0, 0);
+    bool hasFocused = false;
+    for (int i = 0; i < count; i++)
+    {
+        if (entries[i] && entries[i]->IsFocused())
+        {
+            focused = entries[i]->GetBounds();
+            hasFocused = true;
+        }
+    }
+    selector.Update(sheetPosition, hasFocused ? &focused : nullptr);
+    for (int i = 0; i < count; i++)
+    {
+        if (entries[i])
+            entries[i]->SetFocusAmount(selector.GetAmount(sheetPosition, entries[i]->GetBounds()));
+    }
+}
+
+void MenuItemView::DrawSelector(const SheetSelector& selector, GraphicsContext& graphicsContext,
+    const Point& sheetPosition, const MenuItemView& anyEntry)
+{
+    selector.Draw(graphicsContext, sheetPosition, anyEntry._selectorVramOffset,
+        *anyEntry._materialColorScheme,
+        anyEntry._materialColorScheme->GetColor(md::sys::color::surfaceContainerLow));
+}
+
 void MenuItemView::Update()
 {
     _nameLabel->SetPosition(_position.x + _nameX, _position.y + NAME_DY);
@@ -135,24 +166,10 @@ void MenuItemView::Draw(GraphicsContext& graphicsContext)
     if (!graphicsContext.IsVisible(GetBounds()))
         return;
 
-    auto back = _materialColorScheme->GetColor(md::sys::color::surfaceContainerLow);
-    if (IsFocused())
-    {
-        // The recents list's highlight: a rounded bar a tenth of the way to the text colour.
-        back = RgbMixer::Lerp(back, _materialColorScheme->onSurface, 10, 100);
-        u32 selectorRow = graphicsContext.GetPaletteManager().AllocRow(
-            GradientPalette(back, back), _position.y, _position.y + HEIGHT);
-        for (int dx = 0; dx < _width; dx += SELECTOR_WIDTH)
-        {
-            // the last sprite is pulled back to the edge, so the bar ends rounded
-            auto oams = graphicsContext.GetOamManager().AllocOams(1);
-            OamBuilder::OamWithSize<SELECTOR_WIDTH, 32>(
-                    _position.x + std::min(dx, _width - SELECTOR_WIDTH), _position.y, _selectorVramOffset >> 7)
-                .WithPalette16(selectorRow)
-                .WithPriority(graphicsContext.GetPriority())
-                .Build(oams[0]);
-        }
-    }
+    // The bar under the entry is the sheet's sliding selector; the entry only
+    // blends its text background and icon into it as the bar arrives.
+    auto surface = _materialColorScheme->GetColor(md::sys::color::surfaceContainerLow);
+    auto back = RoundedQuad::Mix(surface, ObjSelector::BodyColor(*_materialColorScheme, surface), _focusAmount);
 
     // Faded when it cannot act, its own colour while a filter is on, plain
     // otherwise. Focus also takes the icon to the accent while the entry can
@@ -165,8 +182,8 @@ void MenuItemView::Draw(GraphicsContext& graphicsContext)
         tint = nameColor = _materialColorScheme->outline;
     else if (_active)
         tint = nameColor = _activeColor;
-    if (_enabled && IsFocused())
-        tint = _materialColorScheme->primary;
+    if (_enabled)
+        tint = RoundedQuad::Mix(tint, _materialColorScheme->primary, _focusAmount);
 
     _nameLabel->SetBackgroundColor(back);
     _nameLabel->SetForegroundColor(nameColor);
@@ -333,6 +350,7 @@ void MenuBottomSheetView::Update()
     _items[ITEM_HIDE]->SetActive(_viewModel->IsSelectedHidden());
     _items[ITEM_FAVORITES_FILTER]->SetActive(_viewModel->IsFavoritesFilterEnabled());
     _items[ITEM_COMPLETED_FILTER]->SetActive(_viewModel->IsCompletedFilterEnabled());
+    MenuItemView::UpdateSelector(_selector, _position, _items, ITEM_COUNT);
     BottomSheetView::Update();
 }
 
@@ -343,6 +361,7 @@ void MenuBottomSheetView::Draw(GraphicsContext& graphicsContext)
     {
         _titleLabel->SetBackgroundColor(_materialColorScheme->GetColor(md::sys::color::surfaceContainerLow));
         _titleLabel->SetForegroundColor(_materialColorScheme->onSurface);
+        MenuItemView::DrawSelector(_selector, graphicsContext, _position, *_items[0]);
         BottomSheetView::Draw(graphicsContext);
     }
     graphicsContext.SetPriority(oldPrio);

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include "gui/materialDesign.h"
 #include "gui/input/InputProvider.h"
+#include "gui/FrameRate.h"
 #include "RecyclerView.h"
 
 RecyclerView::RecyclerView(int x, int y, int width, int height, Mode mode)
@@ -42,12 +43,15 @@ void RecyclerView::SetAdapter(SharedPtr<const RecyclerAdapter> adapter, int init
         _viewPoolTotalCount = 0;
         _xOffset = 0;
         _yOffset = 0;
+        _scroll.Set(0);
+        _highlightValid = false;
         _curRangeStart = 0;
         _curRangeLength = 0;
     }
     _adapter = std::move(adapter);
     _adapter->GetViewSize(_itemWidth, _itemHeight);
     _itemCount = _adapter->GetItemCount();
+    _selectionHighlight = _adapter->GetSelectionHighlight();
     if (_mode == Mode::HorizontalList || _mode == Mode::HorizontalGrid)
     {
         if (_mode == Mode::HorizontalList)
@@ -112,22 +116,51 @@ void RecyclerView::Update()
     {
         return;
     }
-    if (!_scrollOffsetAnimator.IsFinished())
+    _scroll.Update(Spring::Speed::Glide);
+    if (_highlightValid)
     {
-        _scrollOffsetAnimator.Update();
+        _highlightX.Update(Spring::Speed::Fast);
+        _highlightY.Update(Spring::Speed::Fast);
+    }
+
+    // The scroll trails the selection a little; it must never trail so far
+    // that the selected item leaves the screen, held d-pad or not.
+    if (_keepSelectionVisible && _selectedItem && !_penDown)
+    {
+        auto itemPosition = GetItemPosition(_selectedItem->itemIdx);
+        int maxScroll = GetMaxScrollOffset();
+        if (_mode == Mode::HorizontalList || _mode == Mode::HorizontalGrid)
+        {
+            _scroll.Clamp(std::clamp(-itemPosition.x, maxScroll, 0),
+                std::clamp(-itemPosition.x + _width - _itemWidth, maxScroll, 0));
+        }
+        else
+        {
+            _scroll.Clamp(std::clamp(-itemPosition.y, maxScroll, 0),
+                std::clamp(-itemPosition.y + _height - _itemHeight, maxScroll, 0));
+        }
+    }
+
+    // fade the highlight with the focus: about 130 ms either way
+    {
+        bool focused = _selectedItem && _selectedItem->view->IsFocused();
+        int step = FrameRate::Frames(60) != 60 ? 26 : 32;
+        _highlightVisibility = focused
+            ? std::min(256, _highlightVisibility + step)
+            : std::max(0, _highlightVisibility - step);
     }
 
     int rangeStartIndex = 0;
     int rangeEndIndex = 0;
     if (_mode == Mode::HorizontalList || _mode == Mode::HorizontalGrid)
     {
-        _xOffset = _scrollOffsetAnimator.GetValue();
+        _xOffset = _scroll.GetValue();
         rangeStartIndex = ((-_xOffset - _xPadding) / (_xSpacing + _itemWidth) - 1) * _rows;
         rangeEndIndex = rangeStartIndex + (_columns + 1) * _rows;
     }
     else
     {
-        _yOffset = _scrollOffsetAnimator.GetValue();
+        _yOffset = _scroll.GetValue();
         rangeStartIndex = ((-_yOffset - _yPadding) / (_ySpacing + _itemHeight) - 1) * _columns;
         rangeEndIndex = rangeStartIndex + (_rows + 1) * _columns;
     }
@@ -156,6 +189,8 @@ void RecyclerView::Update()
         _curRangeLength = rangeEndIndex - rangeStartIndex;
     }
 
+    UpdateFocusAmounts();
+
     for (u32 i = _viewPoolFreeCount; i < _viewPoolTotalCount; i++)
     {
         UpdatePosition(_viewPool[i]);
@@ -163,8 +198,41 @@ void RecyclerView::Update()
     }
 }
 
+void RecyclerView::UpdateFocusAmounts()
+{
+    if (!_highlightValid)
+        return;
+    const int stepX = std::max(1, _itemWidth + _xSpacing);
+    const int stepY = std::max(1, _itemHeight + _ySpacing);
+    const int hx = _highlightX.GetValue();
+    const int hy = _highlightY.GetValue();
+    for (u32 i = _viewPoolFreeCount; i < _viewPoolTotalCount; i++)
+    {
+        auto itemPosition = GetItemPosition(_viewPool[i].itemIdx);
+        int ax = std::max(0, 256 - std::abs(itemPosition.x - hx) * 256 / stepX);
+        int ay = std::max(0, 256 - std::abs(itemPosition.y - hy) * 256 / stepY);
+        int amount = (((ax * ay) >> 8) * _highlightVisibility) >> 8;
+        _viewPool[i].view->SetFocusAmount(amount);
+    }
+}
+
 void RecyclerView::Draw(GraphicsContext& graphicsContext)
 {
+    if (_selectionHighlight && _highlightValid && _highlightVisibility > 0 && _itemCount != 0)
+    {
+        int x = _position.x + _xOffset + _highlightX.GetValue();
+        int y = _position.y + _yOffset + _highlightY.GetValue();
+        if (_keepSelectionVisible)
+        {
+            // the scroll may run ahead of the sliding highlight; keep it on screen
+            if (_mode == Mode::HorizontalList || _mode == Mode::HorizontalGrid)
+                x = std::clamp(x, _position.x, _position.x + _width - _itemWidth);
+            else
+                y = std::clamp(y, _position.y, _position.y + _height - _itemHeight);
+        }
+        _selectionHighlight->Draw(graphicsContext, Rectangle(x, y, _itemWidth, _itemHeight), _highlightVisibility);
+    }
+
     for (u32 i = _viewPoolFreeCount; i < _viewPoolTotalCount; i++)
     {
         _viewPool[i].view->Draw(graphicsContext);
@@ -342,7 +410,7 @@ int RecyclerView::GetVerticalPageTarget(int direction)
 {
     int selected = _selectedItem->itemIdx;
     int visibleRows = _height / (_itemHeight + _ySpacing);
-    SetScrollOffset(_scrollOffsetAnimator.GetTargetValue() + direction * visibleRows * (_itemHeight + _ySpacing), true);
+    SetScrollOffset(_scroll.GetTargetValue() + direction * visibleRows * (_itemHeight + _ySpacing), true);
     int column = selected % _columns;
     selected = std::clamp(selected - direction * visibleRows * _columns, 0, (int)_itemCount - 1);
     selected = selected / _columns * _columns + column; // try to stay in the same column
@@ -377,7 +445,7 @@ bool RecyclerView::HandleInput(const InputProvider& inputProvider, FocusManager&
         if (_mode == Mode::HorizontalList || _mode == Mode::HorizontalGrid)
         {
             int visibleColumns = _width / (_itemWidth + _xSpacing);
-            SetScrollOffset(_scrollOffsetAnimator.GetTargetValue() + direction * visibleColumns * (_itemWidth + _xSpacing), true);
+            SetScrollOffset(_scroll.GetTargetValue() + direction * visibleColumns * (_itemWidth + _xSpacing), true);
             int row = selected % _rows;
             selected = std::clamp(selected - direction * visibleColumns * _rows, 0, (int)_itemCount - 1);
             selected = selected / _rows * _rows + row; // try to stay in the same row
@@ -404,7 +472,7 @@ void RecyclerView::HandlePenDown(const Point& touchPoint, FocusManager& focusMan
         _penDown = true;
         _penDownPosition = touchPoint;
         _hasScrollStarted = false;
-        _penDownScrollOffset = _scrollOffsetAnimator.GetValue();
+        _penDownScrollOffset = _scroll.GetValue();
 
         for (u32 i = _viewPoolFreeCount; i < _viewPoolTotalCount; i++)
         {
@@ -442,6 +510,7 @@ void RecyclerView::HandlePenMove(const Point& touchPoint, FocusManager& focusMan
             if (shouldScrollStart)
             {
                 _hasScrollStarted = true;
+                _keepSelectionVisible = false;
             }
             else
             {
@@ -655,7 +724,37 @@ void RecyclerView::SetSelectedItem(int itemIdx)
         _selectedItem = BindViewPoolEntry(itemIdx);
     }
 
+    _keepSelectionVisible = true;
+    MoveHighlightTo(itemIdx);
     EnsureVisible(itemIdx, true);
+}
+
+void RecyclerView::MoveHighlightTo(int itemIdx)
+{
+    auto target = GetItemPosition(itemIdx);
+    if (!_highlightValid)
+    {
+        _highlightX.Set(target.x);
+        _highlightY.Set(target.y);
+        _highlightValid = true;
+        return;
+    }
+
+    // A long jump (a page, a letter, a wrap) would streak across the list:
+    // start it one item short instead, so it still glides into place.
+    const int stepX = _itemWidth + _xSpacing;
+    const int stepY = _itemHeight + _ySpacing;
+    int dx = target.x - _highlightX.GetValue();
+    int dy = target.y - _highlightY.GetValue();
+    if (std::abs(dx) > 3 * stepX || std::abs(dy) > 3 * stepY)
+    {
+        int fromX = std::abs(dx) > stepX ? target.x - (dx > 0 ? stepX : -stepX) : _highlightX.GetValue();
+        int fromY = std::abs(dy) > stepY ? target.y - (dy > 0 ? stepY : -stepY) : _highlightY.GetValue();
+        _highlightX.Set(fromX);
+        _highlightY.Set(fromY);
+    }
+    _highlightX.SetTarget(target.x);
+    _highlightY.SetTarget(target.y);
 }
 
 int RecyclerView::GetMaxScrollOffset()
@@ -677,24 +776,10 @@ int RecyclerView::GetMaxScrollOffset()
 void RecyclerView::SetScrollOffset(int offset, bool animate)
 {
     offset = std::clamp(offset, GetMaxScrollOffset(), 0);
-
-    if (!animate)
-    {
-        _scrollOffsetAnimator = Animator<int>(offset);
-    }
+    if (animate)
+        _scroll.SetTarget(offset);
     else
-    {
-        if (std::abs(offset - _scrollOffsetAnimator.GetTargetValue()) <= 128)
-        {
-            _scrollOffsetAnimator.Goto(offset,
-                md::sys::motion::duration::medium1, &md::sys::motion::easing::emphasized);
-        }
-        else
-        {
-            _scrollOffsetAnimator.Goto(offset,
-                md::sys::motion::duration::long2, &md::sys::motion::easing::standard);
-        }
-    }
+        _scroll.Set(offset);
 }
 
 void RecyclerView::EnsureVisible(int itemIdx, bool animate)
@@ -706,14 +791,28 @@ void RecyclerView::EnsureVisible(int itemIdx, bool animate)
     {
         minItemScrollOffset = -itemPosition.x + _xPadding;
         maxItemScollOffset = -itemPosition.x + _width - _itemWidth - _xPadding;
+        const int stepX = _itemWidth + _xSpacing;
+        if (_width >= 4 * stepX)
+        {
+            minItemScrollOffset += stepX;
+            maxItemScollOffset -= stepX;
+        }
     }
     else
     {
         minItemScrollOffset = -itemPosition.y + _yPadding;
         maxItemScollOffset = -itemPosition.y + _height - _itemHeight - _yPadding;
+        // keep a row of what comes next in view while there is room for it,
+        // so the list shows where the selection is heading
+        const int stepY = _itemHeight + _ySpacing;
+        if (_height >= 4 * stepY)
+        {
+            minItemScrollOffset += stepY;
+            maxItemScollOffset -= stepY;
+        }
     }
-    int targetScrollOffset = std::clamp(_scrollOffsetAnimator.GetTargetValue(), minItemScrollOffset, maxItemScollOffset);
-    if (targetScrollOffset != _scrollOffsetAnimator.GetTargetValue())
+    int targetScrollOffset = std::clamp(_scroll.GetTargetValue(), minItemScrollOffset, maxItemScollOffset);
+    if (targetScrollOffset != _scroll.GetTargetValue())
     {
         SetScrollOffset(targetScrollOffset, animate);
     }

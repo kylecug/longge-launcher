@@ -1,4 +1,5 @@
 #pragma once
+#include "gui/ObjSelector.h"
 #include "gui/views/RecyclerAdapter.h"
 #include "cheats/CheatEntry.h"
 #include "CheatListItemView.h"
@@ -39,6 +40,12 @@ public:
         listItemView->SetEntry(&subEntries[index], index);
     }
 
+    ISelectionHighlight* GetSelectionHighlight() const override
+    {
+        _highlight = ObjSelectorHighlight(_materialColorScheme, _vramOffsets.cheatSelectorVramOffset);
+        return &_highlight;
+    }
+
     void ReleaseView(SharedPtr<View> view, int index) const override
     {
         // Nothing to do
@@ -50,4 +57,5 @@ private:
     const MaterialColorScheme* _materialColorScheme;
     const IFontRepository* _fontRepository;
     CheatListItemView::VramOffsets _vramOffsets;
+    mutable ObjSelectorHighlight _highlight { nullptr, 0 };
 };

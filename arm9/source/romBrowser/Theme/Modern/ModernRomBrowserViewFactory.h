@@ -48,6 +48,8 @@ public:
     }
 
 protected:
+    bool HasDenseBannerList() const override { return true; }
+
     DenseListItemView::FocusStyle GetDenseFocusStyle() const override
     {
         return _palette->GetStyle() == ModernStyle::Handheld

@@ -22,9 +22,12 @@ public:
 
     static VramToken UploadGraphics(const VramContext& vramContext);
 
+    void SetFocusAmount(int amount) override { _focusAmount = amount; }
+
 private:
     const MaterialColorScheme* _materialColorScheme;
     u32 _bgVramOffset;
+    int _focusAmount = 0;
 
     MaterialIconGridItemView(std::unique_ptr<IRomBrowserItemViewModel> viewModel, const MaterialColorScheme* materialColorScheme)
         : IconGridItemView(std::move(viewModel)), _materialColorScheme(materialColorScheme) { }

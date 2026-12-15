@@ -107,6 +107,12 @@ public:
     /// @param focused True if the view is currently focused, or false otherwise.
     virtual void SetFocused(bool focused) { _isFocused = focused; }
 
+    /// @brief How near a sliding selection is to this view, from 0 (far) to 256
+    ///        (right on it). A list that draws its selection as one sliding shape
+    ///        sets this every frame, so the view can light up and grow gradually
+    ///        as the selection passes instead of switching at once.
+    virtual void SetFocusAmount(int amount) { }
+
     /// @brief Gets whether the view is currently focused.
     /// @return True if the view is currently focused, or false otherwise.
     bool IsFocused() const { return _isFocused; }

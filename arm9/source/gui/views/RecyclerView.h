@@ -3,7 +3,8 @@
 #include "View.h"
 #include "RecyclerAdapter.h"
 #include "gui/FocusManager.h"
-#include "animation/Animator.h"
+#include "animation/Spring.h"
+#include "SelectionHighlight.h"
 #include "RecyclerViewBase.h"
 
 class RecyclerView : public RecyclerViewBase
@@ -114,7 +115,17 @@ private:
     ViewPoolEntry* _selectedItem;
     int _curRangeStart;
     int _curRangeLength;
-    Animator<int> _scrollOffsetAnimator;
+    /// @brief The scroll position, a spring so a held d-pad glides on.
+    Spring _scroll;
+    /// @brief The selection highlight's place in content pixels.
+    Spring _highlightX;
+    Spring _highlightY;
+    bool _highlightValid = false;
+    /// @brief 0 to 256: the highlight fades with the focus of the list.
+    int _highlightVisibility = 0;
+    /// @brief Off while the list is dragged by touch, so the selection may scroll away.
+    bool _keepSelectionVisible = true;
+    ISelectionHighlight* _selectionHighlight = nullptr;
     bool _penDown = false;
     Point _penDownPosition = Point(0, 0);
     bool _hasScrollStarted = false;
@@ -139,6 +150,8 @@ private:
     void SetScrollOffset(int offset, bool animate);
     void EnsureVisible(int itemIdx, bool animate);
     Point GetItemPosition(int itemIdx);
+    void MoveHighlightTo(int itemIdx);
+    void UpdateFocusAmounts();
 
     SharedPtr<View> MoveFocusHorizontal(const SharedPtr<View>& currentFocus, FocusMoveDirection direction, View* source);
     SharedPtr<View> MoveFocusVertical(const SharedPtr<View>& currentFocus, FocusMoveDirection direction, View* source);

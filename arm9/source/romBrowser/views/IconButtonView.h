@@ -151,8 +151,15 @@ protected:
     Rgb<8, 8, 8> GetFocusIconColor() const;
 
     /// @brief The icon tint for the current frame: focused or resting.
-    Rgb<8, 8, 8> GetDrawnIconColor() const
-    {
-        return _isFocused || _penDown ? GetFocusIconColor() : GetIconColor();
-    }
+    Rgb<8, 8, 8> GetDrawnIconColor() const;
+
+    /// @brief 0..256: how far the focus circle has grown (or faded) in.
+    int GetVeilAmount() const;
+
+    /// @brief 0..256, eases towards focused/pressed so the veil and the icon
+    ///        tint fade in and out instead of switching on one frame.
+    int _focusAnim = 0;
+
+public:
+    void Update() override;
 };

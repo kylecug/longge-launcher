@@ -6,7 +6,7 @@ class MaterialColorScheme;
 class IFontRepository;
 class VBlankTextureLoader;
 
-/// @brief A list row drawn as a bar on the 3D layer with 3D text, so it works
+/// @brief A list row drawn with 3D text, so it works
 ///        on any background, a custom theme's picture included. The compact
 ///        row shows the file name alone on a row a little taller than the
 ///        text; the small icon row puts the game's icon at half size before
@@ -49,6 +49,8 @@ public:
 
     void Draw(GraphicsContext& graphicsContext) override;
 
+    void SetFocusAmount(int amount) override { _focusAmount = amount; }
+
     Rectangle GetBounds() const override
     {
         return Rectangle(_position, _width, GetHeight(_variant));
@@ -60,6 +62,7 @@ private:
     Variant _variant;
     int _width;
     bool _hasTextColor;
+    int _focusAmount = 0;
     Rgb<8, 8, 8> _textColor;
 
     DenseListItemView(std::unique_ptr<IRomBrowserItemViewModel> viewModel,

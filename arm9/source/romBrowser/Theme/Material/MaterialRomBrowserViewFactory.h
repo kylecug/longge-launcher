@@ -8,6 +8,7 @@
 #include "MaterialCoverFlowFileRecyclerAdapter.h"
 #include "MaterialAppBarView.h"
 #include "romBrowser/views/DenseListItemView.h"
+#include "romBrowser/views/SelectionHighlights.h"
 
 class MaterialColorScheme;
 class IFontRepository;
@@ -89,9 +90,31 @@ public:
         return { Point(40, 114), false, true, true };
     }
 
+    ISelectionHighlight* GetListSelectionHighlight(bool dense) const override
+    {
+        if (!dense && !HasDenseBannerList())
+            return nullptr;
+        if (!_listHighlight)
+            _listHighlight = std::make_unique<DenseListHighlight>(_materialColorScheme);
+        _listHighlight->SetStyle(GetDenseFocusStyle());
+        return _listHighlight.get();
+    }
+
+    ISelectionHighlight* GetIconGridSelectionHighlight() const override
+    {
+        if (!_gridHighlight)
+            _gridHighlight = std::make_unique<IconGridHighlight>(_materialColorScheme);
+        return _gridHighlight.get();
+    }
+
 protected:
     const MaterialColorScheme* _materialColorScheme;
     const IFontRepository* _fontRepository;
+    mutable std::unique_ptr<DenseListHighlight> _listHighlight;
+    mutable std::unique_ptr<IconGridHighlight> _gridHighlight;
+
+    /// @brief True when the banner list's rows are dense rows too.
+    virtual bool HasDenseBannerList() const { return false; }
 
     virtual DenseListItemView::FocusStyle GetDenseFocusStyle() const
     {

@@ -21,7 +21,7 @@ public:
     {
         auto recyclerView = RecyclerView::CreateShared(42, 0, 256 - 42, 192, RecyclerView::Mode::VerticalGrid);
         recyclerView->SetPadding(0, 3);
-        recyclerView->SetItemSpacing(9, 3);
+        recyclerView->SetItemSpacing(9, 6);
         return recyclerView;
     }
 

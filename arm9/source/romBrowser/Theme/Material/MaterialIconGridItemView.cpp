@@ -12,6 +12,8 @@
 #include "core/math/RgbMixer.h"
 #include "themes/material/MaterialColorScheme.h"
 #include "gui/palette/DirectPalette.h"
+#include "gui/RoundedQuad.h"
+#include "gui/OamScaler.h"
 #include "MaterialIconGridItemView.h"
 
 void MaterialIconGridItemView::Draw(GraphicsContext& graphicsContext)
@@ -20,9 +22,11 @@ void MaterialIconGridItemView::Draw(GraphicsContext& graphicsContext)
         return;
 
     auto backColor = _materialColorScheme->inverseOnSurface;
-    auto frontColor = (_isFocused || _inputHandler.IsPenDown())
-        ? _materialColorScheme->mainIconBg
-        : _materialColorScheme->surfaceBright;
+    // the grid's sliding frame marks the selection; the cell under it warms
+    // up and its icon grows as the frame passes, like the covers do
+    const int amount = _inputHandler.IsPenDown() ? 256 : _focusAmount;
+    auto frontColor = RoundedQuad::Mix(_materialColorScheme->surfaceBright,
+        _materialColorScheme->mainIconBg, amount);
     u16 selectedIconCellPltt[16];
     for (int i = 0; i < 16; i++)
     {
@@ -48,7 +52,13 @@ void MaterialIconGridItemView::Draw(GraphicsContext& graphicsContext)
     if (_icon)
     {
         _icon->SetPosition(6 + _position.x, 6 + _position.y);
+        auto& oamManager = graphicsContext.GetOamManager();
+        auto before = oamManager.PeekOams();
         _icon->Draw(graphicsContext, frontColor);
+        auto after = oamManager.PeekOams();
+        if (amount > 0)
+            OamScaler::ScaleRange(oamManager, after, before, Point(_position.x + 22, _position.y + 22),
+                256 + (amount * 40 >> 8));
     }
 }
 

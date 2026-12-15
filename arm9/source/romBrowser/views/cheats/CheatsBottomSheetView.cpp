@@ -1,4 +1,5 @@
 #include "common.h"
+#include "gui/ObjSelector.h"
 #include "gui/GraphicsContext.h"
 #include "themes/material/MaterialColorScheme.h"
 #include "themes/IFontRepository.h"
@@ -169,51 +170,26 @@ void CheatsBottomSheetView::Draw(GraphicsContext& graphicsContext)
         graphicsContext.SetClipArea(GetBounds());
 
         auto backColor = _materialColorScheme->GetColor(md::sys::color::surfaceContainerLow);
-        auto maskOam = graphicsContext.GetOamManager().AllocOams(8);
-        // Top
-        u32 maskPaletteRow = graphicsContext.GetPaletteManager().AllocRow(
-            GradientPalette(backColor, backColor),
-            _position.y + LIST_Y - 24, _position.y + LIST_Y);
-        OamBuilder::OamWithSize<64, 32>(LIST_X, _position.y + LIST_Y - 24, _vramOffsets.cheatSelectorVramOffset >> 7)
-            .WithPalette16(maskPaletteRow)
-            .WithPriority(graphicsContext.GetPriority())
-            .Build(maskOam[0]);
-        OamBuilder::OamWithSize<64, 32>(LIST_X + 64, _position.y + LIST_Y - 24, _vramOffsets.cheatSelectorVramOffset >> 7)
-            .WithPalette16(maskPaletteRow)
-            .WithPriority(graphicsContext.GetPriority())
-            .Build(maskOam[1]);
-        OamBuilder::OamWithSize<64, 32>(LIST_X + 2 * 64, _position.y + LIST_Y - 24, _vramOffsets.cheatSelectorVramOffset >> 7)
-            .WithPalette16(maskPaletteRow)
-            .WithPriority(graphicsContext.GetPriority())
-            .Build(maskOam[2]);
-        OamBuilder::OamWithSize<64, 32>(LIST_X + 2 * 64 + 32, _position.y + LIST_Y - 24, _vramOffsets.cheatSelectorVramOffset >> 7)
-            .WithPalette16(maskPaletteRow)
-            .WithPriority(graphicsContext.GetPriority())
-            .Build(maskOam[3]);
-
-        // Bottom
-        if (graphicsContext.IsVisible(Rectangle(LIST_X, _position.y + LIST_Y + LIST_HEIGHT, 224, 24)))
+        // Masks in the sheet's colour above and below the list, so rows that
+        // scroll past its ends disappear under them: the selector art's flat
+        // piece, all of its colours set to the sheet's.
+        auto drawMask = [&] (int maskY, int yEnd)
         {
-            maskPaletteRow = graphicsContext.GetPaletteManager().AllocRow(
-                GradientPalette(backColor, backColor),
-                _position.y + LIST_Y + LIST_HEIGHT, 192);
-            OamBuilder::OamWithSize<64, 32>(LIST_X, _position.y + LIST_Y + LIST_HEIGHT, _vramOffsets.cheatSelectorVramOffset >> 7)
-                .WithPalette16(maskPaletteRow)
-                .WithPriority(graphicsContext.GetPriority())
-                .Build(maskOam[4]);
-            OamBuilder::OamWithSize<64, 32>(LIST_X + 64, _position.y + LIST_Y + LIST_HEIGHT, _vramOffsets.cheatSelectorVramOffset >> 7)
-                .WithPalette16(maskPaletteRow)
-                .WithPriority(graphicsContext.GetPriority())
-                .Build(maskOam[5]);
-            OamBuilder::OamWithSize<64, 32>(LIST_X + 2 * 64, _position.y + LIST_Y + LIST_HEIGHT, _vramOffsets.cheatSelectorVramOffset >> 7)
-                .WithPalette16(maskPaletteRow)
-                .WithPriority(graphicsContext.GetPriority())
-                .Build(maskOam[6]);
-            OamBuilder::OamWithSize<64, 32>(LIST_X + 2 * 64 + 32, _position.y + LIST_Y + LIST_HEIGHT, _vramOffsets.cheatSelectorVramOffset >> 7)
-                .WithPalette16(maskPaletteRow)
-                .WithPriority(graphicsContext.GetPriority())
-                .Build(maskOam[7]);
-        }
+            u32 maskPaletteRow = graphicsContext.GetPaletteManager().AllocRow(
+                GradientPalette(backColor, backColor), maskY, yEnd);
+            auto maskOam = graphicsContext.GetOamManager().AllocOams(7);
+            for (int i = 0; i < 7; i++)
+            {
+                OamBuilder::OamWithSize<32, 32>(LIST_X + i * 32, maskY,
+                        (_vramOffsets.cheatSelectorVramOffset + ObjSelector::kFlatOffset) >> 7)
+                    .WithPalette16(maskPaletteRow)
+                    .WithPriority(graphicsContext.GetPriority())
+                    .Build(maskOam[i]);
+            }
+        };
+        drawMask(_position.y + LIST_Y - 24, _position.y + LIST_Y);
+        if (graphicsContext.IsVisible(Rectangle(LIST_X, _position.y + LIST_Y + LIST_HEIGHT, 224, 24)))
+            drawMask(_position.y + LIST_Y + LIST_HEIGHT, 192);
 
         _titleLabel->SetBackgroundColor(backColor);
         _titleLabel->SetForegroundColor(_materialColorScheme->onSurface);

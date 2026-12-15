@@ -39,4 +39,5 @@ private:
 
     SavePickerBottomSheetView(SharedPtr<SavePickerViewModel> viewModel,
         const MaterialColorScheme* materialColorScheme, const IFontRepository* fontRepository);
+    SheetSelector _selector;
 };

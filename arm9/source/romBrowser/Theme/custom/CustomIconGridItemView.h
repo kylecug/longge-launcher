@@ -15,7 +15,10 @@ public:
         return Rectangle(_position.x + 2, _position.y + 2, 40, 40);
     }
 
+    void SetFocusAmount(int amount) override { _focusAmount = amount; }
+
 private:
+    int _focusAmount = 0;
     const CustomThemeInfo* _customThemeInfo;
     u32 _texVramOffset;
     u32 _plttVramOffset;

@@ -34,6 +34,8 @@ public:
 
     void InitVram(const VramContext& vramContext) override;
 
+    ISelectionHighlight* GetSelectionHighlight() const override;
+
 private:
     const IRomBrowserViewFactory* _romBrowserViewFactory;
     BannerListItemView::VramToken _bannerListItemViewGraphics;

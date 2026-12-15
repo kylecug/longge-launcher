@@ -24,7 +24,10 @@ public:
 
     static VramToken UploadGraphics(const VramContext& vramContext);
 
+    void SetFocusAmount(int amount) override { _focusAmount = amount; }
+
 private:
+    int _focusAmount = 0;
     const MaterialColorScheme* _materialColorScheme;
     u32 _bgVramOffset;
 

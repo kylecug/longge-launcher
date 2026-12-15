@@ -71,6 +71,7 @@ void SavePickerBottomSheetView::Update()
     _gameNameLabel->SetPosition(GAME_NAME_X, y + GAME_NAME_Y);
     for (u32 i = 0; i < _entryCount; i++)
         _entries[i]->SetPosition(ENTRIES_X + (i % 2) * CELL_WIDTH, y + ROWS_Y + (i / 2) * MenuItemView::HEIGHT);
+    MenuItemView::UpdateSelector(_selector, _position, _entries, _entryCount);
     BottomSheetView::Update();
 }
 
@@ -84,6 +85,8 @@ void SavePickerBottomSheetView::Draw(GraphicsContext& graphicsContext)
         _titleLabel->SetForegroundColor(_materialColorScheme->onSurface);
         _gameNameLabel->SetBackgroundColor(backColor);
         _gameNameLabel->SetForegroundColor(_materialColorScheme->onSurfaceVariant);
+        if (_entryCount > 0)
+            MenuItemView::DrawSelector(_selector, graphicsContext, _position, *_entries[0]);
         BottomSheetView::Draw(graphicsContext);
     }
     graphicsContext.SetPriority(oldPrio);

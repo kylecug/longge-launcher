@@ -57,3 +57,8 @@ void IconGridFileRecyclerAdapter::InitVram(const VramContext& vramContext)
 {
     _iconGridItemViewGraphics = _romBrowserViewFactory->UploadIconGridItemViewGraphics(vramContext);
 }
+
+ISelectionHighlight* IconGridFileRecyclerAdapter::GetSelectionHighlight() const
+{
+    return _romBrowserViewFactory->GetIconGridSelectionHighlight();
+}

@@ -1,6 +1,7 @@
 #include "common.h"
 #include "gui/GraphicsContext.h"
 #include "gui/SolidQuad.h"
+#include "gui/RoundedQuad.h"
 #include "gui/OamScaler.h"
 #include "gui/views/Label3DView.h"
 #include "themes/material/MaterialColorScheme.h"
@@ -59,43 +60,19 @@ void DenseListItemView::Draw(GraphicsContext& graphicsContext)
         return;
 
     const auto& scheme = *_materialColorScheme;
-    if (_isFocused)
+    // The bar is the list's sliding highlight now; a row only lights up its
+    // text and grows its icon as the highlight passes over it.
+    const int amount = _focusAmount;
+    const auto mix = [amount](const Rgb<8, 8, 8>& a, const Rgb<8, 8, 8>& b)
     {
-        switch (_focusStyle)
-        {
-            case FocusStyle::Stripe:
-            {
-                SolidQuad::Draw(_position.x, _position.y, STRIPE_WIDTH, height, BAR_DEPTH, scheme.primary);
-                SolidQuad::Draw(_position.x + STRIPE_WIDTH, _position.y, _width - STRIPE_WIDTH, height,
-                    BAR_DEPTH, scheme.mainIconBg);
-                break;
-            }
-            case FocusStyle::Ring:
-            {
-                const int x = _position.x;
-                const int y = _position.y;
-                SolidQuad::Draw(x, y, _width, 2, BAR_DEPTH, scheme.primary);
-                SolidQuad::Draw(x, y + height - 2, _width, 2, BAR_DEPTH, scheme.primary);
-                SolidQuad::Draw(x, y + 2, 2, height - 4, BAR_DEPTH, scheme.primary);
-                SolidQuad::Draw(x + _width - 2, y + 2, 2, height - 4, BAR_DEPTH, scheme.primary);
-                SolidQuad::Draw(x + 2, y + 2, _width - 4, height - 4, BAR_DEPTH, scheme.mainIconBg);
-                break;
-            }
-            case FocusStyle::Translucent:
-            {
-                // its own polygon id, so the text drawn over it still shows
-                SolidQuad::Draw(_position.x, _position.y, _width, height, BAR_DEPTH, scheme.primary, 12, 2);
-                SolidQuad::Draw(_position.x, _position.y, STRIPE_WIDTH, height, BAR_DEPTH - 1, scheme.primary);
-                break;
-            }
-        }
-    }
+        return RoundedQuad::Mix(a, b, amount);
+    };
 
     Rgb<8, 8, 8> textColor;
     if (_hasTextColor)
         textColor = _textColor;
     else
-        textColor = _isFocused ? scheme.onSecondaryContainer : scheme.onSurface;
+        textColor = mix(scheme.onSurface, scheme.onSecondaryContainer);
     _firstLine->SetForegroundColor(textColor);
 
     const int textX = _position.x + getTextX(_variant);
@@ -105,14 +82,22 @@ void DenseListItemView::Draw(GraphicsContext& graphicsContext)
         _firstLine->SetPosition(textX, _position.y + 4);
         _firstLine->Draw(graphicsContext);
         Rgb<8, 8, 8> secondColor = _hasTextColor ? _textColor
-            : (_isFocused ? scheme.onSecondaryContainer : scheme.onSurfaceVariant);
+            : mix(scheme.onSurfaceVariant, scheme.onSecondaryContainer);
         _secondLine->SetForegroundColor(secondColor);
         _secondLine->SetPosition(textX, _position.y + 19);
         _secondLine->Draw(graphicsContext);
         if (_icon)
         {
-            _icon->SetPosition(_position.x + BANNER_ICON_X, _position.y + (height - 32) / 2);
-            _icon->Draw(graphicsContext, _isFocused ? scheme.mainIconBg : scheme.inverseOnSurface);
+            const int iconX = _position.x + BANNER_ICON_X;
+            const int iconY = _position.y + (height - 32) / 2;
+            _icon->SetPosition(iconX, iconY);
+            auto& oamManager = graphicsContext.GetOamManager();
+            auto before = oamManager.PeekOams();
+            _icon->Draw(graphicsContext, mix(scheme.inverseOnSurface, scheme.mainIconBg));
+            auto after = oamManager.PeekOams();
+            // up to an eighth bigger under the highlight
+            if (amount > 0)
+                OamScaler::ScaleRange(oamManager, after, before, Point(iconX + 16, iconY + 16), 256 + (amount >> 3));
         }
         return;
     }
@@ -130,8 +115,9 @@ void DenseListItemView::Draw(GraphicsContext& graphicsContext)
         _icon->SetPosition(iconX - 8, iconY - 8);
         auto& oamManager = graphicsContext.GetOamManager();
         auto before = oamManager.PeekOams();
-        _icon->Draw(graphicsContext, _isFocused ? scheme.mainIconBg : scheme.inverseOnSurface);
+        _icon->Draw(graphicsContext, mix(scheme.inverseOnSurface, scheme.mainIconBg));
         auto after = oamManager.PeekOams();
-        OamScaler::HalveRange(oamManager, after, before, Point(iconX + 8, iconY + 8));
+        // half size, and a little more under the highlight
+        OamScaler::ScaleRange(oamManager, after, before, Point(iconX + 8, iconY + 8), 128 + (amount * 20 >> 8));
     }
 }

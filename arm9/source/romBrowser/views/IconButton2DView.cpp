@@ -1,4 +1,6 @@
 #include "common.h"
+#include <algorithm>
+#include "gui/OamScaler.h"
 #include "gui/OamManager.h"
 #include "gui/OamBuilder.h"
 #include "gui/IVramManager.h"
@@ -32,6 +34,12 @@ void IconButton2DView::Draw(GraphicsContext& graphicsContext)
             .WithPalette16(circlePaletteRow)
             .WithPriority(graphicsContext.GetPriority())
             .Build(selectorOam[0]);
+        int veil = GetVeilAmount();
+        if (veil < 256)
+        {
+            OamScaler::ScaleRange(graphicsContext.GetOamManager(), selectorOam, selectorOam + 1,
+                Point(_position.x + 3 + 16, _position.y + 3 + 16), std::max(32, veil));
+        }
         iconPaletteRow = graphicsContext.GetPaletteManager().AllocRow(
             GradientPalette(circleColor, iconColor), _position.y + 8, _position.y + 24);
     }

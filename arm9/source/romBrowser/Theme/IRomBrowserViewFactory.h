@@ -14,6 +14,7 @@ class RomBrowserViewModel;
 class IThemeFileIconFactory;
 class FileRecyclerAdapter;
 class IRomBrowserItemViewModel;
+class ISelectionHighlight;
 
 // Where the selected game's markers (star, check, heart) go. Unless centered,
 // position is the top-right corner of their pill, which grows to the left;
@@ -82,6 +83,15 @@ public:
     virtual SharedPtr<BannerListItemView> CreateDenseListItemView(
         std::unique_ptr<IRomBrowserItemViewModel> viewModel,
         VBlankTextureLoader* vblankTextureLoader, bool smallIcon) const = 0;
+
+    /// @brief The sliding selection of a list, or nullptr when its rows show
+    ///        their selection themselves.
+    /// @param dense True for the compact and small icon lists, false for the banner list.
+    virtual ISelectionHighlight* GetListSelectionHighlight(bool dense) const { return nullptr; }
+
+    /// @brief The sliding selection of the icon grids, or nullptr when the
+    ///        cells show their selection themselves.
+    virtual ISelectionHighlight* GetIconGridSelectionHighlight() const { return nullptr; }
 };
 
 inline IRomBrowserViewFactory::~IRomBrowserViewFactory() { }

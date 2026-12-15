@@ -1,7 +1,9 @@
 #include "common.h"
+#include <algorithm>
 #include "gui/input/InputProvider.h"
 #include "core/math/RgbMixer.h"
 #include "themes/material/MaterialColorScheme.h"
+#include "gui/FrameRate.h"
 #include "IconButtonView.h"
 
 #define LONG_PRESS_FRAMES   30
@@ -161,17 +163,41 @@ md::sys::color IconButtonView::GetCircleBackgroundColor() const
 // state layer. Faint enough that a selected circle still reads as selected.
 #define FOCUS_VEIL_PERCENT  12
 
+void IconButtonView::Update()
+{
+    View::Update();
+    bool focused = _isFocused || _penDown;
+    int step = FrameRate::Frames(60) != 60 ? 26 : 32; // about 130 ms
+    _focusAnim = focused ? std::min(256, _focusAnim + step) : std::max(0, _focusAnim - step);
+}
+
 bool IconButtonView::GetDrawnCircleColor(Rgb<8, 8, 8>& color) const
 {
-    bool focused = _isFocused || _penDown;
+    // Colours switch at the half-way point and never take in-between values:
+    // every in-between colour would need a palette row of its own, and the
+    // rows on a line run out. The veil of a button with no circle of its own
+    // grows in instead (see GetVeilAmount).
     bool ownCircle = IsCircleBackgroundVisible();
-    if (!ownCircle && !focused)
+    if (!ownCircle && _focusAnim == 0)
         return false;
     auto base = _materialColorScheme->GetColor(ownCircle ? GetCircleBackgroundColor() : _backgroundColor);
-    color = focused
-        ? RgbMixer::Lerp(base, _materialColorScheme->GetColor(md::sys::color::primary), FOCUS_VEIL_PERCENT, 100)
-        : base;
+    auto veiled = RgbMixer::Lerp(base, _materialColorScheme->GetColor(md::sys::color::primary), FOCUS_VEIL_PERCENT, 100);
+    color = (!ownCircle || _focusAnim >= 128) ? veiled : base;
     return true;
+}
+
+int IconButtonView::GetVeilAmount() const
+{
+    if (IsCircleBackgroundVisible())
+        return 256;
+    // ease out: quick start, soft landing
+    int inv = 256 - _focusAnim;
+    return 256 - ((inv * inv) >> 8);
+}
+
+Rgb<8, 8, 8> IconButtonView::GetDrawnIconColor() const
+{
+    return _focusAnim >= 128 ? GetFocusIconColor() : GetIconColor();
 }
 
 // Half way to the button's own background: enough to read as inactive on any

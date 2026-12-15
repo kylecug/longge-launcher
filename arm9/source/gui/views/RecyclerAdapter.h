@@ -2,6 +2,7 @@
 #include "core/SharedPtr.h"
 
 class View;
+class ISelectionHighlight;
 
 /// @brief Adapter class providing the content to show in a \see RecyclerView.
 ///        All items in the adapter use an identical view that can be reused to
@@ -49,4 +50,8 @@ public:
     ///        so an adapter can react to it. Const like GetBigStepTarget: it does
     ///        not change the adapter, only forwards elsewhere. Default does nothing.
     virtual void OnBigStepJump() const { }
+
+    /// @brief The shape the view slides from item to item to show the selection,
+    ///        or nullptr when the items show their selection themselves.
+    virtual ISelectionHighlight* GetSelectionHighlight() const { return nullptr; }
 };

@@ -89,3 +89,8 @@ void BannerListFileRecyclerAdapter::InitVram(const VramContext& vramContext)
 {
     _bannerListItemViewGraphics = _romBrowserViewFactory->UploadBannerListItemViewGraphics(vramContext);
 }
+
+ISelectionHighlight* BannerListFileRecyclerAdapter::GetSelectionHighlight() const
+{
+    return _romBrowserViewFactory->GetListSelectionHighlight(_kind != Kind::Banner);
+}

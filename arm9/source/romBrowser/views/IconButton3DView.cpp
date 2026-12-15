@@ -1,4 +1,5 @@
 #include "common.h"
+#include <algorithm>
 #include "gui/Gx.h"
 #include "gui/VramContext.h"
 #include "gui/GraphicsContext.h"
@@ -58,7 +59,7 @@ void IconButton3DView::DrawSelector(GraphicsContext& graphicsContext, const Rgb<
 {
     Gx::MtxIdentity();
     Gx::PolygonAttr(GX_LIGHTMASK_NONE, GX_POLYGON_MODE_MODULATE, GX_DISPLAY_MODE_FRONT,
-        false, false, false, GX_DEPTH_FUNC_LESS, false, 31, 62);
+        false, false, false, GX_DEPTH_FUNC_LESS, false, std::max(1, GetVeilAmount() * 31 >> 8), 62);
     Gx::TexImageParam(sSelectorTextureVramOffset >> 3, true, true, true, true, GX_TEXSIZE_16,
         GX_TEXSIZE_16, GX_TEXFMT_A5I3, false, GX_TEXGEN_NONE);
 

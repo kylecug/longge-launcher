@@ -1,4 +1,6 @@
 #include "common.h"
+#include "gui/RoundedQuad.h"
+#include "gui/ObjSelector.h"
 #include <string.h>
 #include "core/mini-printf.h"
 #include "themes/material/MaterialColorScheme.h"
@@ -86,41 +88,15 @@ void RecentListItemView::Draw(GraphicsContext& graphicsContext)
         return;
     }
 
-    auto backColor = _materialColorScheme->GetColor(md::sys::color::surfaceContainerLow);
-    if (IsFocused())
-    {
-        auto selectorFullColor = _materialColorScheme->GetColor(md::sys::color::onSurface);
-        backColor = RgbMixer::Lerp(backColor, selectorFullColor, 10, 100);
-    }
+    // the list slides its selection bar under the rows; a row blends its
+    // text background into the bar as the bar arrives
+    auto surface = _materialColorScheme->GetColor(md::sys::color::surfaceContainerLow);
+    auto backColor = RoundedQuad::Mix(surface, ObjSelector::BodyColor(*_materialColorScheme, surface), _focusAmount);
 
     _nameLabel->SetBackgroundColor(backColor);
     _nameLabel->SetForegroundColor(_materialColorScheme->onSurface);
     _dateLabel->SetBackgroundColor(backColor);
     _dateLabel->SetForegroundColor(_materialColorScheme->onSurfaceVariant);
-
-    if (IsFocused())
-    {
-        u32 selectorPaletteRow = graphicsContext.GetPaletteManager().AllocRow(
-            GradientPalette(backColor, backColor),
-            _position.y, _position.y + 24);
-        auto selectorOam = graphicsContext.GetOamManager().AllocOams(4);
-        OamBuilder::OamWithSize<64, 32>(_position.x, _position.y, _vramOffsets.selectorVramOffset >> 7)
-            .WithPalette16(selectorPaletteRow)
-            .WithPriority(graphicsContext.GetPriority())
-            .Build(selectorOam[0]);
-        OamBuilder::OamWithSize<64, 32>(_position.x + 64, _position.y, _vramOffsets.selectorVramOffset >> 7)
-            .WithPalette16(selectorPaletteRow)
-            .WithPriority(graphicsContext.GetPriority())
-            .Build(selectorOam[1]);
-        OamBuilder::OamWithSize<64, 32>(_position.x + 2 * 64, _position.y, _vramOffsets.selectorVramOffset >> 7)
-            .WithPalette16(selectorPaletteRow)
-            .WithPriority(graphicsContext.GetPriority())
-            .Build(selectorOam[2]);
-        OamBuilder::OamWithSize<64, 32>(_position.x + 2 * 64 + 32, _position.y, _vramOffsets.selectorVramOffset >> 7)
-            .WithPalette16(selectorPaletteRow)
-            .WithPriority(graphicsContext.GetPriority())
-            .Build(selectorOam[3]);
-    }
 
     ViewContainer::Draw(graphicsContext);
 

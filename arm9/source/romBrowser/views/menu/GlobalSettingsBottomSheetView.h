@@ -53,4 +53,5 @@ private:
         const MaterialColorScheme* materialColorScheme, const IFontRepository* fontRepository);
 
     int FindEntry(int row, int column) const;
+    SheetSelector _selector;
 };

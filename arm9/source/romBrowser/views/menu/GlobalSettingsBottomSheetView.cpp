@@ -144,6 +144,7 @@ void GlobalSettingsBottomSheetView::Update()
             UpdateNote(i);
     }
     _noteLabel->SetPosition(NOTE_X, y + ROWS_Y + (lastRow + 1) * ROW_SPACING + NOTE_DY);
+    MenuItemView::UpdateSelector(_selector, _position, _items, ITEM_COUNT);
     BottomSheetView::Update();
 }
 
@@ -157,6 +158,7 @@ void GlobalSettingsBottomSheetView::Draw(GraphicsContext& graphicsContext)
         _titleLabel->SetForegroundColor(_materialColorScheme->onSurface);
         _noteLabel->SetBackgroundColor(back);
         _noteLabel->SetForegroundColor(_materialColorScheme->onSurfaceVariant);
+        MenuItemView::DrawSelector(_selector, graphicsContext, _position, *_items[0]);
         BottomSheetView::Draw(graphicsContext);
     }
     graphicsContext.SetPriority(oldPrio);
