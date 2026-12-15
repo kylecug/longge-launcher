@@ -1083,6 +1083,22 @@ New files:
 
 </details>
 
+## kylecug's fork on top of rasalopa's
+
+Everything below is in `kylecug/pico-launcher-enhanced` only, on top of rasalopa's `enhanced` at `ea067e1`. The entries above don't cover it. The how and why behind these commits, the pitfalls and the hardware findings are in [DevNotes.md](DevNotes.md) (in Chinese).
+
+- **Chinese file names and titles** from `/_pico/fonts/cjk.nft2`. `e1d9811`, `b3e4149`, `9ba4343` (font read through a static file, which the ARM7 card driver can reach)
+- **Modern themes, denser lists and new keys** (SELECT layout, START settings, Y item menu with Cheats). `52a5703`, `1b93181` (top screen clock and week), `8fff75a` (twenty themes, patterns, six focus styles), `e4f41e5`
+- **Smooth selection**: spring scrolling, sliding rounded highlights, focus by distance, grid frames on their cells. `d4114fd`, `643d263`
+- **Refresh rate** 60/62/66/70/75 Hz, and **Draw 3D/2D** so the faster rates can be used: `f97d213`, `a119bfc`
+- **Auto start, hidden games, key sounds.** `2fbe891`
+- **Built-in icons and default emulator associations** for GB/GBC, NES, SMS/GG, WonderSwan, NGP, PC Engine, SNES, Mega Drive, text and pictures. `0add6b8`
+- **Text reader** `9b954be`, **picture viewer** `48020be`, **manuals and save backups** in the Y menu `b99c492`, `942510c`
+- **GBA cart boot and screen saver** `3c0087c`; **start-up chime and Intro off** `402d089`
+- **DSi**: battery on the top clock, MCU brightness, ARM9 at 133MHz. `2c562f5` (not tried on a DSi yet)
+- **Heap made before static constructors** (red "Data abort" at power on, hardware only). `dc914b7`
+- **Development notes and tools** (`docs/DevNotes.md`, `tools/dev`). `01a2ace` and the commit that adds this section
+
 ## Housekeeping
 
 Commits with no feature of their own, listed so every commit is accounted for. Two of them could still go upstream on their own: the error log and the VRAM offset fix.
