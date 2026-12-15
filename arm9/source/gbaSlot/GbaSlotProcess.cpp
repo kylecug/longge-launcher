@@ -1585,9 +1585,8 @@ void GbaSlotProcess::Launch()
     Clock clock = ReadClock();
     int batteryLow = gbaIpc_getBatteryLow();
 
-    // What became of the handoff, for the border (a debugging aid while the
-    // handoff is new): written and read back, then read again right before
-    // the switch. The seed tells this launch's test blocks from older ones.
+    // What became of the handoff: written and read back, then read again
+    // right before the switch. The seed tells this launch's test blocks from older ones.
     auto handoff = std::make_unique<t_lg_handoff>();
     GbaHandoffResult written, rechecked;
     u16 seed = (u16)(clock.timestamp * 7 + 1);
@@ -1628,22 +1627,15 @@ void GbaSlotProcess::Launch()
         // border, so a time would stand still
         copyUtf8(topLeft, sizeof(topLeft), date);
         copyUtf8(topRight, sizeof(topRight), _name);
-        // Bottom left: this launcher's version and, while the NDS reads the
-        // cart's SDRAM back wrong, what it read: "W" right after writing, "C"
-        // again before the switch; counts are halfwords that matched (H of the
-        // block, A B C of the test blocks), then the block's first halfword.
-        // Whether the handoff arrived is on the firmware's NDS info page.
-        if (!_cart.superFw)
-            mini_snprintf(bottomLeft, sizeof(bottomLeft), "DS %s%s", LONGGE_DS_VERSION,
-                batteryLow > 0 ? (_zh ? " 电量低" : " battery low") : "");
-        else if (!written.Ok())
-            mini_snprintf(bottomLeft, sizeof(bottomLeft), "DS %s %04x %04x %04x %04x", LONGGE_DS_VERSION,
-                written.probe[0], written.probe[1], written.probe[2], written.probe[3]);
-        else if (!rechecked.Ok())
-            mini_snprintf(bottomLeft, sizeof(bottomLeft), "DS %s W ok C %s", LONGGE_DS_VERSION, FormatCounts(rechecked).text);
+        // Bottom left: a low battery, or a word when the clock and settings
+        // didn't reach the cart (the firmware's NDS info page has the details)
+        bool handoffFailed = _cart.superFw && !(written.Ok() && rechecked.Ok());
+        if (handoffFailed)
+            copyUtf8(bottomLeft, sizeof(bottomLeft), _zh ? "时间没传到卡上" : "clock not passed on");
+        else if (batteryLow > 0)
+            copyUtf8(bottomLeft, sizeof(bottomLeft), _zh ? "电量低" : "battery low");
         else
-            mini_snprintf(bottomLeft, sizeof(bottomLeft), "DS %s W ok C ok%s", LONGGE_DS_VERSION,
-                batteryLow > 0 ? (_zh ? " 电量低" : " low batt") : "");
+            bottomLeft[0] = 0;
         if (_cart.longgeVersion != 0)
             mini_snprintf(bottomRight, sizeof(bottomRight), "Longge SC v0.%02d", _cart.longgeVersion);
         else if (_cart.superFw)

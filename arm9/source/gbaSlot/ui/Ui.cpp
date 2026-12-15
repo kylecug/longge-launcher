@@ -154,6 +154,11 @@ void Invalidate(bool top, int y, int h)
 #define CUR_CHUNK_BYTES 2048                // 64 x 64 at 4 bits
 #define CUR_SET_BYTES (CUR_CHUNKS * CUR_CHUNK_BYTES)
 #define CUR_BUF_BYTES (2 * CUR_SET_BYTES)   // fill, edge
+// The frame meter (bottom centre: the busiest frame's work in ms over the last
+// second, and the frames missed): a tuning aid, off in releases
+#ifndef UI_FRAME_METER
+#define UI_FRAME_METER 0
+#endif
 #define METER_OFFSET  (2 * CUR_BUF_BYTES)   // after the two halves
 #define OAM_METER   0
 #define OAM_EDGE    1
@@ -354,7 +359,8 @@ static void initCursor()
     REG_WIN1H = (METER_X << 8) | (METER_X + 32);
     REG_WIN1V = (METER_Y << 8) | (METER_Y + 8);
     // bitmap BG3, sprites with 1D tiles in steps of 64 bytes, both windows
-    *(vu32*)0x04000000 = 0x10000 | 5 | (1 << 11) | (1 << 12) | (1 << 4) | (1 << 20) | (1 << 13) | (1 << 14);
+    *(vu32*)0x04000000 = 0x10000 | 5 | (1 << 11) | (1 << 12) | (1 << 4) | (1 << 20) | (1 << 13)
+        | (UI_FRAME_METER ? (1 << 14) : 0);
 #endif
 }
 
@@ -457,6 +463,8 @@ static void drawMeter(u32 ticks, int missed)
 
 static void meterFrameStart()
 {
+    if (!UI_FRAME_METER)
+        return;
     // the work of the frame that ends now
     u64 now = gTickCounter.GetValue();
     if (sWorkStart)
@@ -471,6 +479,8 @@ static void meterFrameStart()
 
 static void meterFrameEnd()
 {
+    if (!UI_FRAME_METER)
+        return;
     if (++sMeterFrames >= 60)
     {
         if (sWorkMax != sShownMax || sMissed != sShownMissed)
