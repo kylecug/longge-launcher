@@ -27,17 +27,23 @@ void UiList::ClampScroll()
 
 void UiList::KeepInView()
 {
-    // keep a row of the list around the cursor in view when there is one
+    // keep a whole row around the cursor in view when there is one (long
+    // lists only), and stop on whole rows like a game menu does
     int top = _cursor * _rowH;
     int bottom = top + _rowH;
-    int margin = _count * _rowH > _h ? _rowH / 2 : 0;
+    int margin = _count * _rowH > _h && VisibleRows() >= 5 ? _rowH : 0;
     int view = _scrollTarget16 >> 4;
     if (top - margin < view)
         view = top - margin;
     else if (bottom + margin > view + _h)
         view = bottom + margin - _h;
-    _scrollTarget16 = view << 4;
+    _scrollTarget16 = SnapRow(view) << 4;
     ClampScroll();
+}
+
+int UiList::SnapRow(int px) const
+{
+    return (px + _rowH / 2) / _rowH * _rowH;
 }
 
 void UiList::Reset(int count, int cursor)
@@ -49,7 +55,7 @@ void UiList::Reset(int count, int cursor)
     // centre the cursor when jumping into a long list
     if (count * _rowH > _h && _cursor * _rowH > _h / 2)
     {
-        _scrollTarget16 = (_cursor * _rowH + _rowH / 2 - _h / 2) << 4;
+        _scrollTarget16 = SnapRow(_cursor * _rowH + _rowH / 2 - _h / 2) << 4;
         ClampScroll();
     }
     _scroll16 = _scrollTarget16;
@@ -129,7 +135,10 @@ UiList::Action UiList::HandleInput(bool pageKeys)
         _penInside = false;
         if (_dragging)
         {
+            // the list glides on to the nearest whole row
             _dragging = false;
+            _scrollTarget16 = SnapRow(_scrollTarget16 >> 4) << 4;
+            ClampScroll();
             return NONE;
         }
         // a tap (the pen came up where it went down)

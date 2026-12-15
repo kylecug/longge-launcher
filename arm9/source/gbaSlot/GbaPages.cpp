@@ -431,7 +431,8 @@ void DrawToolsTop(UiCanvas& c, const ToolItem& item, const char* firmware, const
 
 void ListView(UiList& list)
 {
-    list.SetView(4, 38, 248, HINT_Y - 38, 18);
+    // whole rows only: a cut row at the edge looks broken
+    list.SetView(4, 38, 248, (HINT_Y - 38) / 18 * 18, 18);
 }
 
 void DrawRows(UiCanvas& c, const ListModel& m)

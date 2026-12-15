@@ -51,5 +51,6 @@ private:
     bool _penInside = false;
 
     void KeepInView();
+    int SnapRow(int px) const;
     void ClampScroll();
 };

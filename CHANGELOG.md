@@ -5,6 +5,9 @@
 ### [Unreleased]
 
 #### Changed
+- Longge DS 0.14 (not out yet): lists stop on whole rows; a row cut in half at the top of the
+  game list or the file manager is gone. tools/ui-preview runs the page's UI code on a PC with
+  scripted keys and records a video with the key sounds.
 - Longge DS 0.13: the GBA slot page is rebuilt to look and move like a DS game. Every screen is
   drawn in RAM and only the rows that changed are copied to the screen in the vertical blank, so
   nothing flickers; text is cached; the cursor, tabs, toggles and highlights glide; pages slide

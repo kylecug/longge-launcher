@@ -27,6 +27,9 @@ bool uiHost_touch(int& x, int& y);
 void uiHost_present(bool top, const u16* pixels);
 void uiHost_clock(int& hour, int& minute);
 void uiHost_brightness(int level);
+void uiHost_bottomOffset(int x);
+void uiHost_bottomBrightness(int level);
+void uiHost_sound(const s8* samples, int length, int rate);
 #endif
 
 #include "UiAssets.inc"
@@ -173,7 +176,7 @@ static void setBottomOffset(int x)
 #ifndef UI_HOST
     *(volatile s32*)0x04000038 = x << 8; // BG3 reference point X of engine A
 #else
-    (void)x;
+    uiHost_bottomOffset(x);
 #endif
 }
 
@@ -182,7 +185,7 @@ static void setBottomBrightness(int level)
 #ifndef UI_HOST
     REG_MASTER_BRIGHT_A = level >= 16 ? 0 : (0x8000 | (16 - level));
 #else
-    (void)level;
+    uiHost_bottomBrightness(level);
 #endif
 }
 
@@ -517,6 +520,8 @@ void Play(Sfx sfx)
     c.start = SND_IPC_CMD_START_CHANNELS | ((1u << channel) << 8);
     DC_FlushRange(&c, sizeof(c));
     ipc_sendFifoMessage(IPC_CHANNEL_SOUND, (u32)&c);
+#else
+    uiHost_sound(sSfx[id], sSfxLength[id], SFX_RATE);
 #endif
 }
 
