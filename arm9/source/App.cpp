@@ -329,7 +329,10 @@ void App::Run()
 
 void App::MainLoop()
 {
-    int fadeWaitFrames = SPLASH_FRAMES;
+    // Intro off: no lingering on the boot page and no chime, the browser comes
+    // in as soon as it is ready
+    bool intro = _appSettingsService.GetAppSettings().bootIntro;
+    int fadeWaitFrames = intro ? SPLASH_FRAMES : 0;
     while (true)
     {
         Update();
@@ -359,7 +362,11 @@ void App::MainLoop()
             else
             {
                 if (_splashBottom)
+                {
                     EndSplashBottom();
+                    if (intro)
+                        KeySounds::PlayChime();
+                }
                 bool fadeComplete = _fadeAnimator.Update();
                 if (fadeComplete)
                 {
@@ -887,6 +894,7 @@ void App::Update()
     // Copying the captured frame out of vram is far too long for vblank, so it
     // happens here, in the visible period.
     _screenshot.Update();
+    KeySounds::Update();
 
     // The io thread is what finishes a capture, so the answer turns up a few
     // frames after the shutter. Saying so only once it is on the card means the

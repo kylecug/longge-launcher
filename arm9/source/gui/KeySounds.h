@@ -23,6 +23,13 @@ public:
     /// @brief Plays the given sound if key sounds are enabled.
     static void Play(Sound sound);
 
+    /// @brief Plays the start-up chime on channel 6, whether or not key sounds are on
+    ///        (the Intro setting decides). Its samples are made now, on the heap.
+    static void PlayChime();
+
+    /// @brief Frees the chime's samples once it has played. Call once a frame.
+    static void Update();
+
 private:
     static inline bool sEnabled = true;
     static inline bool sInitialized = false;

@@ -1,6 +1,7 @@
 #include "common.h"
 #include <math.h>
 #include <string.h>
+#include <stdlib.h>
 #include <nds/arm9/cache.h>
 #include <libtwl/ipc/ipcFifoSystem.h>
 #include <../../libtwl7/include/libtwl/sound/soundChannel.h>
@@ -147,4 +148,113 @@ void KeySounds::Play(Sound sound)
     list.startChannels = ((1u << channel) << 8) | SND_IPC_CMD_START_CHANNELS;
     DC_FlushRange(&list, sizeof(list));
     ipc_sendFifoMessage(IPC_CHANNEL_SOUND, (u32)&list);
+}
+
+// The start-up chime: a bell-like rising arpeggio, C6 E6 G6 C7, each note with a
+// quiet octave above and a long soft decay. Synthesised with a sine table and
+// fixed point, which takes a few milliseconds instead of a long float loop.
+#define CHIME_RATE          16384
+#define CHIME_CHANNEL       6
+#define CHIME_LENGTH_MS     1500
+
+namespace
+{
+    struct ChimeNote
+    {
+        u32 startMs;
+        u32 frequency;
+        u32 level;      // of 256
+        u32 decayMs;    // time to fall to about a third
+    };
+
+    constexpr ChimeNote kChimeNotes[] =
+    {
+        { 0, 1047, 150, 420 },
+        { 95, 1319, 140, 440 },
+        { 190, 1568, 135, 480 },
+        { 300, 2093, 120, 620 }
+    };
+
+    s8* sChime = nullptr;
+    u32 sChimeFrames = 0;
+    PlayCmdList sChimeCmdList alignas(32);
+
+    s16 sSine[256];
+
+    void buildSine()
+    {
+        for (int i = 0; i < 256; i++)
+            sSine[i] = (s16)(sinf(i * 2.0f * (float)M_PI / 256.0f) * 32767.0f);
+    }
+}
+
+void KeySounds::PlayChime()
+{
+    if (sChime)
+        return;
+    u32 count = CHIME_LENGTH_MS * CHIME_RATE / 1000;
+    count = (count + 3) & ~3;
+    sChime = (s8*)malloc(count);
+    if (!sChime)
+        return;
+    buildSine();
+    memset(sChime, 0, count);
+    for (const ChimeNote& note : kChimeNotes)
+    {
+        u32 start = note.startMs * CHIME_RATE / 1000;
+        // phase step: table entries per sample, in 16.16 fixed point
+        u32 step = (u32)(((u64)note.frequency << 24) / CHIME_RATE);
+        u32 phase = 0;
+        u32 phase2 = 0;
+        // envelope in 16.16: multiplied by a factor just under 1 every sample
+        u32 envelope = 65536;
+        u32 decay = (u32)(65536.0f * expf(-1000.0f / (note.decayMs * (float)CHIME_RATE)));
+        for (u32 i = start; i < count; i++)
+        {
+            u32 local = i - start;
+            // a 2 ms attack so the note starts without a click
+            u32 attack = local < CHIME_RATE / 500 ? local * 65536 / (CHIME_RATE / 500) : 65536;
+            s32 tone = sSine[(phase >> 16) & 255] + (sSine[(phase2 >> 16) & 255] >> 2);
+            s32 value = (s32)(((s64)tone * (s32)((u64)envelope * attack >> 16)) >> 16);
+            value = value * (s32)note.level >> 8;
+            s32 sample = sChime[i] + (value >> 9);
+            if (sample > 127)
+                sample = 127;
+            else if (sample < -127)
+                sample = -127;
+            sChime[i] = (s8)sample;
+            phase += step;
+            phase2 += step * 2;
+            envelope = (u32)(((u64)envelope * decay) >> 16);
+        }
+    }
+    // the last 20 ms fade out so the end never clicks
+    u32 tail = CHIME_RATE / 50;
+    for (u32 i = 0; i < tail; i++)
+        sChime[count - 1 - i] = (s8)(sChime[count - 1 - i] * (s32)i / (s32)tail);
+    DC_FlushRange(sChime, count);
+
+    PlayCmdList& list = sChimeCmdList;
+    list.cmdCount = 2;
+    list.setup.cmd = SND_IPC_CMD_SETUP_CHANNEL;
+    list.setup.channel = CHIME_CHANNEL;
+    list.setup.sourceAddress = sChime;
+    list.setup.timer = (u16)-((33513982 + CHIME_RATE) / (CHIME_RATE * 2));
+    list.setup.loopStart = 0;
+    list.setup.length = count >> 2;
+    list.setup.control = SOUNDCNT_VOLUME(127) | SOUNDCNT_PAN(64) | SOUNDCNT_MODE_ONCE | SOUNDCNT_FORMAT_PCM8;
+    list.startChannels = ((1u << CHIME_CHANNEL) << 8) | SND_IPC_CMD_START_CHANNELS;
+    DC_FlushRange(&list, sizeof(list));
+    ipc_sendFifoMessage(IPC_CHANNEL_SOUND, (u32)&list);
+    // freed a little after it ends (see Update)
+    sChimeFrames = (CHIME_LENGTH_MS + 500) * 60 / 1000;
+}
+
+void KeySounds::Update()
+{
+    if (sChime && sChimeFrames && --sChimeFrames == 0)
+    {
+        free(sChime);
+        sChime = nullptr;
+    }
 }
