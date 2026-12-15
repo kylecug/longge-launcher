@@ -52,6 +52,20 @@ public:
         }
     }
 
+    constexpr bool GetList2D() const
+    {
+        return _romBrowserDisplaySettings.list2D;
+    }
+
+    void SetList2D(bool list2D)
+    {
+        if (_romBrowserDisplaySettings.list2D != list2D)
+        {
+            _romBrowserDisplaySettings.list2D = list2D;
+            _romBrowserController->SetRomBrowserDisplaySettings(_romBrowserDisplaySettings);
+        }
+    }
+
     int GetBacklightLevel() const
     {
         return _romBrowserController->GetBacklightLevel();

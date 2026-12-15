@@ -44,16 +44,31 @@ private:
     SharedPtr<Label2DView> _layoutLabel;
     SharedPtr<Label2DView> _sortingLabel;
     SharedPtr<Label2DView> _brightnessLabel;
+    SharedPtr<Label2DView> _drawLabel;
 
     std::array<SharedPtr<IconButton2DView>, 6> _layoutOptions;
     std::array<SharedPtr<IconButton2DView>, /*3*/2> _sortOptions;
     std::array<SharedPtr<IconButton2DView>, 4> _brightnessOptions;
+    /// @brief 3D or 2D drawing of the lists, on the right of the sorting row.
+    std::array<SharedPtr<IconButton2DView>, 2> _drawOptions;
+
+    /// @brief The sorting row as focus walks it: the sort options, then the draw options.
+    static constexpr int kSortRowCount = 2 + 2;
+    const SharedPtr<IconButton2DView>& GetSortRowButton(int index) const
+    {
+        return index < (int)_sortOptions.size() ? _sortOptions[index] : _drawOptions[index - _sortOptions.size()];
+    }
+    /// @brief Where a button of the sorting row sits, for moving straight up or down.
+    static int GetSortRowX(int index);
+    /// @brief The button of the sorting row nearest to a button above or below at \p x.
+    static int NearestSortRowButton(int x);
 
     const MaterialColorScheme* _materialColorScheme;
 
     SharedPtr<IconButton2DView> CreateLayoutOptionIconButton();
     SharedPtr<IconButton2DView> CreateSortOptionIconButton();
     SharedPtr<IconButton2DView> CreateBrightnessOptionIconButton();
+    SharedPtr<IconButton2DView> CreateDrawOptionIconButton();
 
     DisplaySettingsBottomSheetView(DisplaySettingsViewModel* viewModel,
         const MaterialColorScheme* materialColorScheme, const IFontRepository* fontRepository);

@@ -3,6 +3,8 @@
 #include <libtwl/mem/memVram.h>
 #include "gui/Gx.h"
 #include "gui/GraphicsContext.h"
+#include "gui/Render2D.h"
+#include <libtwl/gfx/gfx.h>
 #include "../ITheme.h"
 #include "MaterialMainBackground.h"
 
@@ -10,6 +12,12 @@
 
 void MaterialMainBackground::Draw(GraphicsContext& graphicsContext)
 {
+    // in 2D the backdrop, which already has this color, is the background
+    if (Render2D::sEnabled)
+    {
+        Render2D::sGroundValid = false;
+        return;
+    }
     Gx::MtxIdentity();
     Gx::PolygonAttr(GX_LIGHTMASK_NONE, GX_POLYGON_MODE_MODULATE, GX_DISPLAY_MODE_FRONT,
         false, false, false, GX_DEPTH_FUNC_LESS, false, 31, 0);
@@ -23,6 +31,15 @@ void MaterialMainBackground::Draw(GraphicsContext& graphicsContext)
     REG_GX_VTX_10 = BLOCK_VTX_PACK(256, 192, 500);
     REG_GX_VTX_10 = BLOCK_VTX_PACK(256, 0, 500);
     Gx::End();
+}
+
+void MaterialMainBackground::VBlank()
+{
+    // in 2D nothing covers background 3, so it goes off; the browser has no
+    // use for it (its display control turns it on with the others, and only
+    // while the backgrounds are on, which background 1 tells)
+    if (Render2D::sEnabled && (REG_DISPCNT & (1 << 9)))
+        REG_DISPCNT &= ~(1 << 11);
 }
 
 void MaterialMainBackground::LoadResources(const ITheme& theme, const VramContext& vramContext)

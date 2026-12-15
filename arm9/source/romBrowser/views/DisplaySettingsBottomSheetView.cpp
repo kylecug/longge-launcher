@@ -1,4 +1,6 @@
 #include "common.h"
+#include <algorithm>
+#include <cstdlib>
 #include "gui/GraphicsContext.h"
 #include "gui/VramContext.h"
 #include "gui/IVramManager.h"
@@ -22,6 +24,8 @@
 #include "coverflowIcon.h"
 #include "themeIcon.h"
 #include "hideEmptyFoldersIcon.h"
+#include "render3DIcon.h"
+#include "render2DIcon.h"
 #include "../IRomBrowserController.h"
 #include "gui/input/InputProvider.h"
 #include "themes/material/MaterialColorScheme.h"
@@ -47,6 +51,12 @@
 
 #define BRIGHTNESS_LABEL_X  20
 #define BRIGHTNESS_LABEL_Y  110
+
+// the draw options share the sorting row, right of its two buttons
+#define DRAW_LABEL_X        144
+#define DRAW_LABEL_Y        SORTING_LABEL_Y
+#define DRAW_OPTIONS_X      186
+#define SORT_OPTIONS_X      70
 
 #define FILTERS_LABEL_X     20
 #define FILTERS_LABEL_Y     112
@@ -87,6 +97,7 @@ DisplaySettingsBottomSheetView::DisplaySettingsBottomSheetView(
     , _layoutLabel(Label2DView::CreateShared(64, 16, 25, fontRepository->GetFont(FontType::Regular10)))
     , _sortingLabel(Label2DView::CreateShared(64, 16, 25, fontRepository->GetFont(FontType::Regular10)))
     , _brightnessLabel(Label2DView::CreateShared(64, 16, 25, fontRepository->GetFont(FontType::Regular10)))
+    , _drawLabel(Label2DView::CreateShared(64, 16, 25, fontRepository->GetFont(FontType::Regular10)))
     , _materialColorScheme(materialColorScheme)
 {
     _titleLabel->SetText(u"Display Settings");
@@ -114,6 +125,8 @@ DisplaySettingsBottomSheetView::DisplaySettingsBottomSheetView(
     // how the sheet looked before the row existed. The label and buttons are
     // still made, so the vram and layout code need no special case; they are
     // just never added to the sheet, and MoveFocus never moves down to them.
+    _drawLabel->SetText(u"Draw");
+    AddChildTail(_drawLabel.GetPointer());
     _brightnessLabel->SetText(u"Light");
     if (_hasBacklightLevels)
         AddChildTail(_brightnessLabel.GetPointer());
@@ -128,6 +141,12 @@ DisplaySettingsBottomSheetView::DisplaySettingsBottomSheetView(
     {
         sortOption = CreateSortOptionIconButton();
         AddChildTail(sortOption.GetPointer());
+    }
+
+    for (auto& drawOption : _drawOptions)
+    {
+        drawOption = CreateDrawOptionIconButton();
+        AddChildTail(drawOption.GetPointer());
     }
 
     for (auto& brightnessOption : _brightnessOptions)
@@ -184,6 +203,38 @@ SharedPtr<IconButton2DView> DisplaySettingsBottomSheetView::CreateSortOptionIcon
     return sortOption;
 }
 
+SharedPtr<IconButton2DView> DisplaySettingsBottomSheetView::CreateDrawOptionIconButton()
+{
+    auto drawOption = IconButton2DView::CreateShared(
+        IconButtonView::Type::Tonal,
+        IconButtonView::State::ToggleUnselected,
+        md::sys::color::surfaceContainerLow,
+        _materialColorScheme
+    );
+    drawOption->SetAction([] (IconButtonView* sender, void* arg)
+    {
+        auto self = reinterpret_cast<DisplaySettingsBottomSheetView*>(arg);
+        self->_viewModel->SetList2D(sender == self->_drawOptions[1].GetPointer());
+    }, this);
+    return drawOption;
+}
+
+int DisplaySettingsBottomSheetView::GetSortRowX(int index)
+{
+    return index < 2 ? SORT_OPTIONS_X + index * 32 : DRAW_OPTIONS_X + (index - 2) * 32;
+}
+
+int DisplaySettingsBottomSheetView::NearestSortRowButton(int x)
+{
+    int best = 0;
+    for (int i = 1; i < kSortRowCount; i++)
+    {
+        if (std::abs(GetSortRowX(i) - x) < std::abs(GetSortRowX(best) - x))
+            best = i;
+    }
+    return best;
+}
+
 SharedPtr<IconButton2DView> DisplaySettingsBottomSheetView::CreateBrightnessOptionIconButton()
 {
     auto brightnessOption = IconButton2DView::CreateShared(
@@ -229,6 +280,10 @@ void DisplaySettingsBottomSheetView::InitVram(const VramContext& vramContext)
         _sortOptions[0]->SetIconVramOffset(LoadIcon(*objVramManager, sortNameAscendingIconTiles, sortNameAscendingIconTilesLen));
         _sortOptions[1]->SetIconVramOffset(LoadIcon(*objVramManager, sortNameDescendingIconTiles, sortNameDescendingIconTilesLen));
 
+        // draw options
+        _drawOptions[0]->SetIconVramOffset(LoadIcon(*objVramManager, render3DIconTiles, render3DIconTilesLen));
+        _drawOptions[1]->SetIconVramOffset(LoadIcon(*objVramManager, render2DIconTiles, render2DIconTilesLen));
+
         // brightness options (DS Lite PMIC or DSi MCU backlight levels)
         _brightnessOptions[0]->SetIconVramOffset(LoadIcon(*objVramManager, brightness1IconTiles, brightness1IconTilesLen));
         _brightnessOptions[1]->SetIconVramOffset(LoadIcon(*objVramManager, brightness2IconTiles, brightness2IconTilesLen));
@@ -243,6 +298,7 @@ void DisplaySettingsBottomSheetView::UpdateLabels()
     _layoutLabel->SetPosition(LAYOUT_LABEL_X, _position.y + LAYOUT_LABEL_Y);
     _sortingLabel->SetPosition(SORTING_LABEL_X, _position.y + SORTING_LABEL_Y);
     _brightnessLabel->SetPosition(BRIGHTNESS_LABEL_X, _position.y + BRIGHTNESS_LABEL_Y);
+    _drawLabel->SetPosition(DRAW_LABEL_X, _position.y + DRAW_LABEL_Y);
 }
 
 void DisplaySettingsBottomSheetView::Update()
@@ -279,6 +335,16 @@ void DisplaySettingsBottomSheetView::Update()
         x += 32;
         idx++;
     }
+    const bool list2D = _viewModel->GetList2D();
+    idx = 0;
+    for (auto& drawOption : _drawOptions)
+    {
+        drawOption->SetPosition(GetSortRowX(2 + idx), _position.y + 70);
+        drawOption->SetState((idx == 1) == list2D
+            ? IconButtonView::State::ToggleSelected
+            : IconButtonView::State::ToggleUnselected);
+        idx++;
+    }
     // no option lights up while the level is -1 (firmware level untouched)
     int backlightLevel = _viewModel->GetBacklightLevel();
     x = 70;
@@ -307,6 +373,8 @@ void DisplaySettingsBottomSheetView::Draw(GraphicsContext& graphicsContext)
         _sortingLabel->SetForegroundColor(_materialColorScheme->onSurfaceVariant);
         _brightnessLabel->SetBackgroundColor(_materialColorScheme->GetColor(md::sys::color::surfaceContainerLow));
         _brightnessLabel->SetForegroundColor(_materialColorScheme->onSurfaceVariant);
+        _drawLabel->SetBackgroundColor(_materialColorScheme->GetColor(md::sys::color::surfaceContainerLow));
+        _drawLabel->SetForegroundColor(_materialColorScheme->onSurfaceVariant);
         BottomSheetView::Draw(graphicsContext);
     }
     graphicsContext.SetPriority(oldPrio);
@@ -382,47 +450,30 @@ SharedPtr<View> DisplaySettingsBottomSheetView::MoveFocus(const SharedPtr<View>&
             }
             else //if (direction == FocusMoveDirection::Down)
             {
-                if (idx >= (int)_sortOptions.size())
-                    idx = _sortOptions.size() - 1;
-                return _sortOptions[idx];
+                return GetSortRowButton(NearestSortRowButton(58 + idx * 32));
             }
         }
         idx++;
     }
-    idx = 0;
-    for (auto& sortOption : _sortOptions)
+    for (idx = 0; idx < kSortRowCount; idx++)
     {
-        if (currentFocus.GetPointer() == sortOption.GetPointer())
+        if (currentFocus.GetPointer() != GetSortRowButton(idx).GetPointer())
+            continue;
+        if (direction == FocusMoveDirection::Left)
+            return GetSortRowButton(idx == 0 ? kSortRowCount - 1 : idx - 1);
+        if (direction == FocusMoveDirection::Right)
+            return GetSortRowButton(idx == kSortRowCount - 1 ? 0 : idx + 1);
+        if (direction == FocusMoveDirection::Up)
         {
-            if (direction == FocusMoveDirection::Left)
-            {
-                if (--idx < 0)
-                    idx += _sortOptions.size();
-                return _sortOptions[idx];
-            }
-            else if (direction == FocusMoveDirection::Right)
-            {
-                if (++idx >= (int)_sortOptions.size())
-                    idx = 0;
-                return _sortOptions[idx];
-            }
-            else if (direction == FocusMoveDirection::Up)
-            {
-                if (idx >= (int)_layoutOptions.size())
-                    idx = _layoutOptions.size() - 1;
-                return _layoutOptions[idx];
-            }
-            else //if (direction == FocusMoveDirection::Down)
-            {
-                // nothing below the sorting row on a console without levels
-                if (!_hasBacklightLevels)
-                    return nullptr;
-                if (idx >= (int)_brightnessOptions.size())
-                    idx = _brightnessOptions.size() - 1;
-                return _brightnessOptions[idx];
-            }
+            // the layout button straight above
+            int layout = std::clamp((GetSortRowX(idx) - 58 + 16) / 32, 0, (int)_layoutOptions.size() - 1);
+            return _layoutOptions[layout];
         }
-        idx++;
+        // nothing below the sorting row on a console without levels
+        if (!_hasBacklightLevels)
+            return nullptr;
+        int level = std::clamp((GetSortRowX(idx) - 70 + 16) / 32, 0, (int)_brightnessOptions.size() - 1);
+        return _brightnessOptions[level];
     }
     idx = 0;
     for (auto& brightnessOption : _brightnessOptions)
@@ -443,9 +494,7 @@ SharedPtr<View> DisplaySettingsBottomSheetView::MoveFocus(const SharedPtr<View>&
             }
             else if (direction == FocusMoveDirection::Up)
             {
-                if (idx >= (int)_sortOptions.size())
-                    idx = _sortOptions.size() - 1;
-                return _sortOptions[idx];
+                return GetSortRowButton(NearestSortRowButton(70 + idx * 32));
             }
         }
         idx++;
@@ -465,6 +514,10 @@ void DisplaySettingsBottomSheetView::SetGraphics(
     for (auto& sortOption : _sortOptions)
     {
         sortOption->SetGraphics(iconButtonVramToken);
+    }
+    for (auto& drawOption : _drawOptions)
+    {
+        drawOption->SetGraphics(iconButtonVramToken);
     }
     for (auto& brightnessOption : _brightnessOptions)
     {

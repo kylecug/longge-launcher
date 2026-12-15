@@ -65,7 +65,7 @@ static const char* const kNotes[] =
 {
     "Colours, layout and the background of the launcher.",
     "Brightness and how games are listed.",
-    "Screen rate, a test. Hold SELECT while starting for 60 Hz.",
+    "Over 62 Hz needs Draw 2D in Display. SELECT at boot: 60 Hz.",
     "Starts the last game at power on. Hold B to skip it.",
     "Soft clicks when you move and press buttons.",
     "Shows the games you hid, so you can unhide them.",

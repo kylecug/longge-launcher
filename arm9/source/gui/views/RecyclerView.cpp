@@ -104,6 +104,8 @@ void RecyclerView::SetAdapter(SharedPtr<const RecyclerAdapter> adapter, int init
 
 void RecyclerView::InitVram(const VramContext& vramContext)
 {
+    if (_selectionHighlight)
+        _selectionHighlight->InitVram(vramContext);
     for (u32 i = 0; i < _viewPoolTotalCount; i++)
     {
         _viewPool[i].view->InitVram(vramContext);
@@ -265,6 +267,8 @@ void RecyclerView::Draw(GraphicsContext& graphicsContext)
 
 void RecyclerView::VBlank()
 {
+    if (_selectionHighlight)
+        _selectionHighlight->VBlank();
     for (u32 i = _viewPoolFreeCount; i < _viewPoolTotalCount; i++)
     {
         _viewPool[i].view->VBlank();

@@ -363,6 +363,7 @@ void SettingsProcess::Draw()
 
     _mainObjPltt.EndOfFrame();
 
+    FrameRate::SetFrameUses3D(Gx::TakeBeginCount() != 0);
     Gx::SwapBuffers(GX_XLU_SORT_MANUAL, GX_DEPTH_MODE_Z);
 }
 

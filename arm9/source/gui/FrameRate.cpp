@@ -1,6 +1,7 @@
 #include "common.h"
 #include <libtwl/gfx/gfxStatus.h>
 #include <nds/input.h>
+#include <libtwl/gfx/gfx.h>
 #include "FrameRate.h"
 
 #define FIRST_JUMP_LINE         202
@@ -19,7 +20,30 @@ enum
 
 bool FrameRate::VBlankIrq()
 {
-    sActive = sRequested;
+    int level = sRequested;
+    bool hide3D = false;
+    if (level > kLevelLimit3D)
+    {
+        if (sFrameUses3D)
+            level = kLevelLimit3D;
+        else
+            hide3D = true;
+    }
+    // bit 8 of the main display control shows the 3D layer (BG0)
+    if (hide3D)
+    {
+        if (REG_DISPCNT & (1 << 8))
+        {
+            REG_DISPCNT &= ~(1 << 8);
+            sBg0Hidden = true;
+        }
+    }
+    else if (sBg0Hidden)
+    {
+        REG_DISPCNT |= 1 << 8;
+        sBg0Hidden = false;
+    }
+    sActive = level;
     if (!sActive)
     {
         sPhase = PHASE_IDLE;

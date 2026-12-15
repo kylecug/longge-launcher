@@ -4,6 +4,8 @@
 #include "gui/RoundedQuad.h"
 #include "gui/OamScaler.h"
 #include "gui/views/Label3DView.h"
+#include "gui/views/Label2DView.h"
+#include "gui/Render2D.h"
 #include "themes/material/MaterialColorScheme.h"
 #include "themes/IFontRepository.h"
 #include "DenseListItemView.h"
@@ -18,6 +20,17 @@
 #define SMALL_TEXT_X    (SMALL_ICON_X + SMALL_ICON_SIZE + 6)
 #define BANNER_ICON_X   6
 #define BANNER_TEXT_X   (BANNER_ICON_X + 32 + 8)
+
+/// @brief A line of the row: sprites in 2D, a texture otherwise.
+static SharedPtr<LabelView> createLine(bool use2D, int width, int maxChars, const IFontRepository* fontRepository,
+    VBlankTextureLoader* vblankTextureLoader)
+{
+    const auto font = fontRepository->GetFont(FontType::Regular10);
+    const int height = width > 8 ? TEXT_HEIGHT : 8;
+    if (use2D)
+        return Label2DView::CreateShared(width, height, maxChars, font);
+    return Label3DView::CreateShared(width, height, maxChars, font, vblankTextureLoader);
+}
 
 static int getTextX(DenseListItemView::Variant variant)
 {
@@ -35,21 +48,20 @@ static int getTextX(DenseListItemView::Variant variant)
 DenseListItemView::DenseListItemView(std::unique_ptr<IRomBrowserItemViewModel> viewModel,
     const MaterialColorScheme* materialColorScheme, const IFontRepository* fontRepository,
     VBlankTextureLoader* vblankTextureLoader, Variant variant, int width, FocusStyle focusStyle,
-    const Rgb<8, 8, 8>* textColor)
+    const Rgb<8, 8, 8>* textColor, bool use2D)
     : BannerListItemView(std::move(viewModel),
-        Label3DView::CreateShared(width - getTextX(variant) - 4, TEXT_HEIGHT,
-            TEXT_MAX_CHARS, fontRepository->GetFont(FontType::Regular10), vblankTextureLoader),
+        createLine(use2D, width - getTextX(variant) - 4, TEXT_MAX_CHARS, fontRepository, vblankTextureLoader),
         // the banner row shows a second line; the third only has to exist
         variant == Variant::Banner
-            ? Label3DView::CreateShared(width - getTextX(variant) - 4, TEXT_HEIGHT, 64,
-                fontRepository->GetFont(FontType::Regular10), vblankTextureLoader)
-            : Label3DView::CreateShared(8, 8, 1, fontRepository->GetFont(FontType::Regular10), vblankTextureLoader),
-        Label3DView::CreateShared(8, 8, 1, fontRepository->GetFont(FontType::Regular10), vblankTextureLoader))
+            ? createLine(use2D, width - getTextX(variant) - 4, 64, fontRepository, vblankTextureLoader)
+            : createLine(use2D, 8, 1, fontRepository, vblankTextureLoader),
+        createLine(use2D, 8, 1, fontRepository, vblankTextureLoader))
     , _materialColorScheme(materialColorScheme)
     , _focusStyle(focusStyle)
     , _variant(variant)
     , _width(width)
     , _hasTextColor(textColor != nullptr)
+    , _use2D(use2D)
     , _textColor(textColor ? *textColor : Rgb<8, 8, 8>())
 { }
 
@@ -76,7 +88,12 @@ void DenseListItemView::Draw(GraphicsContext& graphicsContext)
     const auto focusText = block ? scheme.onPrimary : scheme.onSecondaryContainer;
     if (_focusStyle != FocusStyle::Translucent)
     {
-        const auto ground = mix(scheme.inverseOnSurface, focusGround);
+        // in 2D the edges of the text are colors of their own, so they take
+        // the background's color where the row is
+        const auto base = _use2D
+            ? Render2D::GroundAt(_position.y + height / 2, scheme.inverseOnSurface)
+            : scheme.inverseOnSurface;
+        const auto ground = mix(base, focusGround);
         _firstLine->SetBackgroundColor(ground);
         _secondLine->SetBackgroundColor(ground);
     }

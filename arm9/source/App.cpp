@@ -1,4 +1,6 @@
 #include "common.h"
+#include "gui/Render2D.h"
+#include "gui/Background2D.h"
 #ifndef DIAG_3D_LINES
 #define DIAG_3D_LINES 0
 #endif
@@ -165,7 +167,7 @@ void App::ShowSplashVersion()
 void App::EndSplashBottom()
 {
     _splashBottom = false;
-    GFX_PLTT_BG_MAIN[0] = ColorConverter::ToGBGR565(_theme->GetMaterialColorScheme().inverseOnSurface);
+    GFX_PLTT_BG_MAIN[0] = Render2D::ToPalette(_theme->GetMaterialColorScheme().inverseOnSurface);
     REG_DISPCNT = BROWSER_DISPCNT;
     REG_MASTER_BRIGHT = 0x4010;
 }
@@ -207,6 +209,8 @@ void App::VCountIrq()
 
 void App::VBlankIrq()
 {
+    // the 2D background's line colors, before anything else of the vblank
+    Background2D::VBlankIrq();
     // left alone only while the main engine holds the top screen's palettes for a screenshot
     if (_screenshot.IsMirrorInPlace())
     {
@@ -250,6 +254,7 @@ void App::Run()
     _dialogPresenter.InitVram();
 
     FrameRate::ApplySavedSetting(_appSettingsService.GetAppSettings().refreshLevel);
+    Render2D::sEnabled = _appSettingsService.GetAppSettings().romBrowserDisplaySettings.list2D;
     KeySounds::Init();
     KeySounds::SetEnabled(_appSettingsService.GetAppSettings().keySounds);
     LoadTheme();
@@ -1065,12 +1070,14 @@ void App::Draw()
 
     _mainObjPltt.EndOfFrame();
 
+    FrameRate::SetFrameUses3D(Gx::TakeBeginCount() != 0);
     Gx::SwapBuffers(GX_XLU_SORT_MANUAL, GX_DEPTH_MODE_Z);
 }
 
 void App::VBlank()
 {
-    dma_ntrStopDirect(0); // stop hblank dma
+    // the hblank dma of channel 0 belongs to the 2D background: the vblank irq
+    // stops and starts it (see Background2D)
     // Arms a pending bottom screen capture for the frame whose sprites go up a
     // few lines down, so the saved image is the one the player asked for.
     _screenshot.VBlankBegin();

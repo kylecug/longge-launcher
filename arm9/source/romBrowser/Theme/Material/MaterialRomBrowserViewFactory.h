@@ -1,4 +1,5 @@
 #pragma once
+#include "gui/Render2D.h"
 #include "MaterialIconGridItemView.h"
 #include "MaterialBannerListItemView.h"
 #include "MaterialFileInfoCardView.h"
@@ -9,6 +10,7 @@
 #include "MaterialAppBarView.h"
 #include "romBrowser/views/DenseListItemView.h"
 #include "romBrowser/views/SelectionHighlights.h"
+#include "romBrowser/views/SpriteHighlights.h"
 
 class MaterialColorScheme;
 class IFontRepository;
@@ -47,7 +49,7 @@ public:
         VBlankTextureLoader* vblankTextureLoader, bool smallIcon) const override
     {
         return DenseListItemView::CreateShared(std::move(viewModel), _materialColorScheme, _fontRepository,
-            vblankTextureLoader, smallIcon ? DenseListItemView::Variant::SmallIcon : DenseListItemView::Variant::Compact, DenseListItemView::kWidth, GetDenseFocusStyle(), nullptr);
+            vblankTextureLoader, smallIcon ? DenseListItemView::Variant::SmallIcon : DenseListItemView::Variant::Compact, DenseListItemView::kWidth, GetDenseFocusStyle(), nullptr, Render2D::sEnabled);
     }
 
     SharedPtr<AppBarView> CreateAppBarView(int x, int y, AppBarView::Orientation orientation,
@@ -94,6 +96,14 @@ public:
     {
         if (!dense && !HasDenseBannerList())
             return nullptr;
+        if (Render2D::sEnabled)
+        {
+            if (!_listSpriteHighlight)
+                _listSpriteHighlight = std::make_unique<DenseListSpriteHighlight>(_materialColorScheme);
+            _listSpriteHighlight->SetStyle(GetDenseFocusStyle());
+            _listSpriteHighlight->SetCornerPercent(GetCornerPercent());
+            return _listSpriteHighlight.get();
+        }
         if (!_listHighlight)
             _listHighlight = std::make_unique<DenseListHighlight>(_materialColorScheme);
         _listHighlight->SetStyle(GetDenseFocusStyle());
@@ -103,6 +113,13 @@ public:
 
     ISelectionHighlight* GetIconGridSelectionHighlight() const override
     {
+        if (Render2D::sEnabled)
+        {
+            if (!_gridSpriteHighlight)
+                _gridSpriteHighlight = std::make_unique<IconGridSpriteHighlight>(_materialColorScheme);
+            _gridSpriteHighlight->SetCornerPercent(GetCornerPercent());
+            return _gridSpriteHighlight.get();
+        }
         if (!_gridHighlight)
             _gridHighlight = std::make_unique<IconGridHighlight>(_materialColorScheme);
         _gridHighlight->SetCornerPercent(GetCornerPercent());
@@ -114,6 +131,8 @@ protected:
     const IFontRepository* _fontRepository;
     mutable std::unique_ptr<DenseListHighlight> _listHighlight;
     mutable std::unique_ptr<IconGridHighlight> _gridHighlight;
+    mutable std::unique_ptr<DenseListSpriteHighlight> _listSpriteHighlight;
+    mutable std::unique_ptr<IconGridSpriteHighlight> _gridSpriteHighlight;
 
     /// @brief True when the banner list's rows are dense rows too.
     virtual bool HasDenseBannerList() const { return false; }

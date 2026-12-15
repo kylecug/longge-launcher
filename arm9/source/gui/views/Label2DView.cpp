@@ -1,4 +1,5 @@
 #include "common.h"
+#include <algorithm>
 #include "gui/OamManager.h"
 #include "gui/OamBuilder.h"
 #include "gui/IVramManager.h"
@@ -34,7 +35,13 @@ void Label2DView::Draw(GraphicsContext& graphicsContext)
 
     u32 hCellCount = _actualWidth >> 5;
     u32 vCellCount = _actualHeight >> 4;
-    u32 cellCount = hCellCount * vCellCount;
+    // only the cells the text reaches into; both widths, since the tiles of a
+    // new text go up in the next vblank, after this frame's sprites are built
+    u32 textWidth = std::max(_stringWidth, _newStringWidth);
+    u32 hCellsUsed = std::min(hCellCount, (textWidth + 31) >> 5);
+    if (hCellsUsed == 0)
+        return;
+    u32 cellCount = hCellsUsed * vCellCount;
     auto oams = graphicsContext.GetOamManager().AllocOams(cellCount);
     int xOffset = _position.x;
     if (_hAlign == Alignment::Center)
@@ -46,12 +53,12 @@ void Label2DView::Draw(GraphicsContext& graphicsContext)
     u32 i = 0;
     for (u32 y = 0; y < vCellCount; y++)
     {
-        for (u32 x = 0; x < hCellCount; x++)
+        for (u32 x = 0; x < hCellsUsed; x++)
         {
             OamBuilder::OamWithSize<32, 16>(
                     xOffset + x * 32,
                     _position.y + y * 16,
-                    (_vramOffset + i * 256) >> 7)
+                    (_vramOffset + (y * hCellCount + x) * 256) >> 7)
                 .WithPalette16(paletteRow)
                 .WithPriority(graphicsContext.GetPriority())
                 .Build(oams[i]);

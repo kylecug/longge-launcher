@@ -10,6 +10,7 @@ public:
         : _materialColorScheme(materialColorScheme) { }
 
     void Draw(GraphicsContext& graphicsContext) override;
+    void VBlank() override;
     void LoadResources(const ITheme& theme, const VramContext& vramContext) override;
 
 private:

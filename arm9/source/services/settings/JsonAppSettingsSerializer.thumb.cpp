@@ -13,6 +13,7 @@
 #define KEY_ROM_BROWSER_LAYOUT       "romBrowserLayout"
 #define KEY_ROM_BROWSER_SORT_MODE    "romBrowserSortMode"
 #define KEY_ROM_BROWSER_HIDE_EMPTY_FOLDERS  "romBrowserHideEmptyFolders"
+#define KEY_ROM_BROWSER_LIST_2D      "romBrowserList2D"
 #define KEY_THEME                    "theme"
 #define KEY_LAST_USED_FILE_PATH      "lastUsedFilePath"
 #define KEY_BACKLIGHT_LEVEL          "backlightLevel"
@@ -172,6 +173,7 @@ static std::unique_ptr<u8[]> writeJson(const AppSettings* appSettings, u32& leng
     json[KEY_ROM_BROWSER_LAYOUT] = serializeRomBrowserLayout(appSettings->romBrowserDisplaySettings.layout);
     json[KEY_ROM_BROWSER_SORT_MODE] = serializeRomBrowserSortMode(appSettings->romBrowserDisplaySettings.sortMode);
     json[KEY_ROM_BROWSER_HIDE_EMPTY_FOLDERS] = appSettings->romBrowserDisplaySettings.hideEmptyFolders;
+    json[KEY_ROM_BROWSER_LIST_2D] = appSettings->romBrowserDisplaySettings.list2D;
     json[KEY_THEME] = appSettings->theme.GetString();
     json[KEY_LAST_USED_FILE_PATH] = appSettings->lastUsedFilePath.GetString();
     // only written once the user picked a level; -1 keeps the firmware's
@@ -255,6 +257,8 @@ static void readJson(AppSettings* appSettings, const JsonDocument& json)
     }
     appSettings->romBrowserDisplaySettings.hideEmptyFolders =
         json[KEY_ROM_BROWSER_HIDE_EMPTY_FOLDERS] | appSettings->romBrowserDisplaySettings.hideEmptyFolders;
+    appSettings->romBrowserDisplaySettings.list2D =
+        json[KEY_ROM_BROWSER_LIST_2D] | appSettings->romBrowserDisplaySettings.list2D;
 
     SaveLocation saveLocation;
     if (tryParseSaveLocation(json[KEY_SAVE_LOCATION].as<const char*>(), saveLocation))

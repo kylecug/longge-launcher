@@ -68,11 +68,13 @@ private:
     Variant _variant;
     int _width;
     bool _hasTextColor;
+    /// @brief Text drawn with sprites over the 2D background (see Render2D).
+    bool _use2D;
     int _focusAmount = 0;
     Rgb<8, 8, 8> _textColor;
 
     DenseListItemView(std::unique_ptr<IRomBrowserItemViewModel> viewModel,
         const MaterialColorScheme* materialColorScheme, const IFontRepository* fontRepository,
         VBlankTextureLoader* vblankTextureLoader, Variant variant, int width, FocusStyle focusStyle,
-        const Rgb<8, 8, 8>* textColor);
+        const Rgb<8, 8, 8>* textColor, bool use2D = false);
 };

@@ -5,6 +5,8 @@
 
 namespace Gx
 {
+    inline u32 sBeginCount = 0;
+
     static inline void MtxMode(GxMtxMode mode)
     {
         gx_mtxMode(mode);
@@ -148,7 +150,17 @@ namespace Gx
 
     static inline void Begin(GxPrimitiveType type)
     {
+        sBeginCount++;
         gx_beginVtxs(type);
+    }
+
+    /// @brief How many primitive lists were begun since the last call, which tells
+    ///        whether a frame drew anything in 3D at all (see FrameRate).
+    static inline u32 TakeBeginCount()
+    {
+        u32 count = sBeginCount;
+        sBeginCount = 0;
+        return count;
     }
 
     static inline void End()

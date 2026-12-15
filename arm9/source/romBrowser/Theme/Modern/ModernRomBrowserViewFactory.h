@@ -1,4 +1,5 @@
 #pragma once
+#include "gui/Render2D.h"
 #include "../Material/MaterialRomBrowserViewFactory.h"
 #include "themes/modern/ModernPalette.h"
 #include "romBrowser/views/TopClockView.h"
@@ -17,7 +18,7 @@ public:
     {
         return DenseListItemView::CreateShared(std::move(viewModel), _materialColorScheme, _fontRepository,
             vblankTextureLoader, DenseListItemView::Variant::Banner, DenseListItemView::kWidth,
-            GetDenseFocusStyle(), nullptr);
+            GetDenseFocusStyle(), nullptr, Render2D::sEnabled);
     }
 
     void GetBannerListItemSize(int& width, int& height, int& spacing) const override

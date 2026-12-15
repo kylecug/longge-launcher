@@ -85,6 +85,17 @@ public:
     ///        SkipDone, so whatever would set it now (the palette walk) waits until then.
     static bool VBlankIrq();
 
+    /// @brief Call once a frame, before the 3D swap, with whether that frame drew any
+    ///        polygons. A jump made after the 3D engine has begun its picture throws the
+    ///        3D layer out of line with the sprites (seen on a DS Lite from 66 Hz up), so
+    ///        a frame with 3D on screen runs at 62 Hz at most, and only frames drawn all
+    ///        in 2D (sprites and backgrounds) go faster. Such a frame also hides the 3D
+    ///        layer, so nothing the 3D engine left behind shows.
+    static void SetFrameUses3D(bool uses3D) { sFrameUses3D = uses3D; }
+
+    /// @brief The rate the player chose (0 to 4), whether or not frames run at it.
+    static int GetRequestedLevel() { return sRequested; }
+
     /// @brief Call in the vblank irq instead of VBlankIrq() for a frame that must keep
     ///        its full 263 lines, such as while a screenshot holds the vcount irq.
     static void SkipFrame() { sPhase = 0; }
@@ -105,4 +116,9 @@ private:
     /// The level the current frame runs at, taken from sRequested at vblank.
     static inline volatile u8 sActive = 0;
     static inline volatile u8 sPhase = 0;
+    static inline volatile bool sFrameUses3D = true;
+    static inline bool sBg0Hidden = false;
+
+    /// The fastest level whose jumps all come before the 3D engine starts.
+    static constexpr int kLevelLimit3D = 1;
 };

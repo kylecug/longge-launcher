@@ -1,4 +1,5 @@
 #include "common.h"
+#include "gui/Render2D.h"
 #include <array>
 #include "picoLoaderBootstrap.h"
 #include "PicoLoaderProcess.h"
@@ -715,6 +716,7 @@ void RomBrowserController::SetRomBrowserDisplaySettings(
     const RomBrowserDisplaySettings& romBrowserDisplaySettings)
 {
     _appSettingsService->GetAppSettings().romBrowserDisplaySettings = romBrowserDisplaySettings;
+    Render2D::sEnabled = romBrowserDisplaySettings.list2D;
     _saveSettingsPending = true;
     _stateMachine.Fire(RomBrowserStateTrigger::ChangeDisplayMode);
 }
