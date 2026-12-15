@@ -61,6 +61,9 @@ public:
 
     virtual Point GetTopCoverPosition() const = 0;
 
+    /// @brief The clock and week for the top screen, or nothing for a theme without one.
+    virtual SharedPtr<View> CreateTopClockView() const { return nullptr; }
+
     virtual TopStripElementLayout GetTopLaunchInfoLayout() const = 0;
 
     /// @brief Row geometry of the banner list: the size of one row and the

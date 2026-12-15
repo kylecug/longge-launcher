@@ -10,6 +10,13 @@
 #define NFT2_HEADER_SIZE    20
 #define MAX_FONT_SIZE       (2 * 1024 * 1024)
 
+static bool sLoaded = false;
+
+bool fallbackFont_isLoaded()
+{
+    return sLoaded;
+}
+
 bool fallbackFont_load(const char* path)
 {
     File file;
@@ -58,6 +65,7 @@ bool fallbackFont_load(const char* path)
     }
 
     nft2_setFallbackFont(font);
+    sLoaded = true;
     LOG_DEBUG("Loaded the fallback font (%u glyphs)\n", font->glyphCount);
     return true;
 }

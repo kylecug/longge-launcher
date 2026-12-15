@@ -7,3 +7,6 @@
 /// @param path The path of the .nft2 font file.
 /// @return True if the font was loaded, or false otherwise.
 bool fallbackFont_load(const char* path);
+
+/// @brief True once fallbackFont_load has loaded the font, so Chinese text can be drawn.
+bool fallbackFont_isLoaded();

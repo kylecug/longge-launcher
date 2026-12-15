@@ -16,12 +16,10 @@ public:
         _idxOffset = idxOffset;
     }
 
-    u32 AllocRow(const IPalette& palette, int yStart, int yEnd) override
-    {
-        u32 rowIdx = _curRow++;
-        palette.GetColors(_palette[rowIdx]);
-        return rowIdx;
-    }
+    /// @brief Rows with the same colors are shared, since there are only 16 for the whole
+    ///        screen. Past 16 the last row is handed out again rather than writing past the
+    ///        table (which would wreck the copy to palette memory).
+    u32 AllocRow(const IPalette& palette, int yStart, int yEnd) override;
 
     u16* GetRow(u32 rowIdx)
     {

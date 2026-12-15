@@ -41,6 +41,9 @@ RomBrowserTopScreenView::RomBrowserTopScreenView(
     , _coverPosition(romBrowserViewFactory->GetTopCoverPosition())
 {
     AddChildTail(_fileInfoView.GetPointer());
+    _clockView = romBrowserViewFactory->CreateTopClockView();
+    if (_clockView)
+        AddChildTail(_clockView.GetPointer());
 
     // the markers' row is placed by the theme (see TopStripElementLayout), so a
     // custom theme can move or hide it away from its own top art; clamp to the

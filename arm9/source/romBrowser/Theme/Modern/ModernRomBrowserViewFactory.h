@@ -1,6 +1,7 @@
 #pragma once
 #include "../Material/MaterialRomBrowserViewFactory.h"
 #include "themes/modern/ModernPalette.h"
+#include "romBrowser/views/TopClockView.h"
 
 /// @brief The modern themes' views: the material views on the modern colors,
 ///        with slim banner rows and the accent following the focused icon.
@@ -31,6 +32,19 @@ public:
         auto view = MaterialFileInfoCardView::CreateShared(_materialColorScheme, _fontRepository);
         view->SetAccentPalette(_palette);
         return view;
+    }
+
+    SharedPtr<View> CreateTopClockView() const override
+    {
+        auto view = TopClockView::CreateShared(_materialColorScheme, _fontRepository);
+        view->SetPosition(14, 10);
+        return view;
+    }
+
+    // the clock has the left half above the card, so a cover goes to the right
+    Point GetTopCoverPosition() const override
+    {
+        return Point(142, 12);
     }
 
 protected:
