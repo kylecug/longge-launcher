@@ -1,0 +1,31 @@
+{
+    "type": "modern",
+    "style": "night",
+    "name": "终端 Terminal",
+    "description": "黑底绿字的老式终端，带扫描线，选中行整块反色。",
+    "author": "kylecug",
+    "primaryColor": {
+        "r": 57,
+        "g": 255,
+        "b": 106
+    },
+    "accentFollowsIcon": false,
+    "colors": {
+        "background": "#040904",
+        "backgroundBottom": "#071207",
+        "surface": "#0B170B",
+        "surfaceHigh": "#123012",
+        "text": "#7CFF7C",
+        "textDim": "#3FAF3F",
+        "outline": "#1F5F1F",
+        "topFrom": "#020602",
+        "topTo": "#0A2A0A"
+    },
+    "focus": "block",
+    "pattern": {
+        "kind": "scanlines",
+        "color": "#39FF6A",
+        "alpha": 2
+    },
+    "cornerPercent": 0
+}

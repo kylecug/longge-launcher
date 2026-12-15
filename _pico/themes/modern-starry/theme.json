@@ -1,0 +1,33 @@
+{
+    "type": "modern",
+    "style": "night",
+    "name": "星空 Starry",
+    "description": "深夜蓝底，星星缓缓漂移，选中行带一圈光晕。",
+    "author": "kylecug",
+    "primaryColor": {
+        "r": 159,
+        "g": 180,
+        "b": 255
+    },
+    "accentFollowsIcon": true,
+    "colors": {
+        "background": "#050816",
+        "backgroundBottom": "#0D1636",
+        "surface": "#111A3A",
+        "surfaceHigh": "#18244A",
+        "text": "#EEF1FF",
+        "textDim": "#9AA4D0",
+        "outline": "#3E4A80",
+        "topFrom": "#050816",
+        "topTo": "#1C2660"
+    },
+    "focus": "glow",
+    "pattern": {
+        "kind": "stars",
+        "color": "#FFFFFF",
+        "alpha": 12,
+        "scrollX": -2,
+        "scrollY": 1
+    },
+    "cornerPercent": 100
+}

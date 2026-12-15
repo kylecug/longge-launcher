@@ -1,0 +1,32 @@
+{
+    "type": "modern",
+    "style": "night",
+    "name": "霓虹 Neon",
+    "description": "暗紫底色，粉色霓虹描边，网格缓缓向你流过来。",
+    "author": "kylecug",
+    "primaryColor": {
+        "r": 255,
+        "g": 60,
+        "b": 172
+    },
+    "accentFollowsIcon": false,
+    "colors": {
+        "background": "#0B0614",
+        "backgroundBottom": "#1C0B33",
+        "surface": "#1C1030",
+        "surfaceHigh": "#2A1845",
+        "text": "#F4ECFF",
+        "textDim": "#A894C8",
+        "outline": "#5A3F86",
+        "topFrom": "#0B0614",
+        "topTo": "#3A0E5A"
+    },
+    "focus": "glow",
+    "pattern": {
+        "kind": "grid",
+        "color": "#FF3CAC",
+        "alpha": 5,
+        "scrollY": 6
+    },
+    "cornerPercent": 120
+}

@@ -68,11 +68,24 @@ void DenseListItemView::Draw(GraphicsContext& graphicsContext)
         return RoundedQuad::Mix(a, b, amount);
     };
 
+    // what the text sits on, for its antialiasing: the screen, and under the
+    // highlight the highlight's own body
+    const bool block = _focusStyle == FocusStyle::Block;
+    const bool hollow = _focusStyle == FocusStyle::Outline || _focusStyle == FocusStyle::Glow;
+    const auto focusGround = block ? scheme.primary : (hollow ? scheme.inverseOnSurface : scheme.mainIconBg);
+    const auto focusText = block ? scheme.onPrimary : scheme.onSecondaryContainer;
+    if (_focusStyle != FocusStyle::Translucent)
+    {
+        const auto ground = mix(scheme.inverseOnSurface, focusGround);
+        _firstLine->SetBackgroundColor(ground);
+        _secondLine->SetBackgroundColor(ground);
+    }
+
     Rgb<8, 8, 8> textColor;
     if (_hasTextColor)
         textColor = _textColor;
     else
-        textColor = mix(scheme.onSurface, scheme.onSecondaryContainer);
+        textColor = mix(scheme.onSurface, focusText);
     _firstLine->SetForegroundColor(textColor);
 
     const int textX = _position.x + getTextX(_variant);
@@ -82,7 +95,7 @@ void DenseListItemView::Draw(GraphicsContext& graphicsContext)
         _firstLine->SetPosition(textX, _position.y + 4);
         _firstLine->Draw(graphicsContext);
         Rgb<8, 8, 8> secondColor = _hasTextColor ? _textColor
-            : mix(scheme.onSurfaceVariant, scheme.onSecondaryContainer);
+            : mix(scheme.onSurfaceVariant, focusText);
         _secondLine->SetForegroundColor(secondColor);
         _secondLine->SetPosition(textX, _position.y + 19);
         _secondLine->Draw(graphicsContext);

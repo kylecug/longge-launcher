@@ -15,6 +15,7 @@ public:
         : _scheme(scheme) { }
 
     void SetStyle(DenseListItemView::FocusStyle style) { _style = style; }
+    void SetCornerPercent(int percent) { _cornerPercent = percent; }
 
     void Draw(GraphicsContext& graphicsContext, const Rectangle& bounds, int visibility) override
     {
@@ -23,7 +24,7 @@ public:
         const int y = bounds.GetY();
         const int w = bounds.GetWidth();
         const int h = bounds.GetHeight();
-        const int radius = h >= 30 ? 7 : (h >= 18 ? 5 : 4);
+        const int radius = (h >= 30 ? 7 : (h >= 18 ? 5 : 4)) * _cornerPercent / 100;
         // fully shown it is opaque; while it fades it turns see-through, with
         // ids of its own so its parts still stack over each other
         const bool fading = visibility < 256;
@@ -44,6 +45,32 @@ public:
                     scheme.primary, RoundedQuad::Mix(scheme.primary, scheme.mainIconBg, 96), alpha, pillId);
                 RoundedQuad::Draw(x + 2, y + 2, w - 4, h - 4, radius - 2, HIGHLIGHT_DEPTH,
                     bodyLeft, bodyRight, alpha, bodyId);
+                break;
+            }
+            case DenseListItemView::FocusStyle::Glow:
+            {
+                // halo, then a bright rim, then the dark body inside it
+                RoundedQuad::Draw(x - 2, y - 2, w + 4, h + 4, radius + 2, HIGHLIGHT_DEPTH + 2,
+                    scheme.primary, scheme.primary, std::max<u32>(1, 9 * visibility / 256), 6);
+                RoundedQuad::Draw(x, y, w, h, radius, HIGHLIGHT_DEPTH + 1,
+                    scheme.primary, RoundedQuad::Mix(scheme.primary, scheme.inverseOnSurface, 140), alpha, pillId);
+                RoundedQuad::Draw(x + 1, y + 1, w - 2, h - 2, std::max(0, radius - 1), HIGHLIGHT_DEPTH,
+                    RoundedQuad::Mix(scheme.inverseOnSurface, scheme.primary, 40), scheme.inverseOnSurface,
+                    alpha, bodyId);
+                break;
+            }
+            case DenseListItemView::FocusStyle::Outline:
+            {
+                RoundedQuad::Draw(x, y, w, h, radius, HIGHLIGHT_DEPTH + 1,
+                    scheme.primary, scheme.primary, alpha, pillId);
+                RoundedQuad::Draw(x + 1, y + 1, w - 2, h - 2, std::max(0, radius - 1), HIGHLIGHT_DEPTH,
+                    scheme.inverseOnSurface, scheme.inverseOnSurface, alpha, bodyId);
+                break;
+            }
+            case DenseListItemView::FocusStyle::Block:
+            {
+                RoundedQuad::Draw(x, y, w, h, radius, HIGHLIGHT_DEPTH,
+                    scheme.primary, RoundedQuad::Mix(scheme.primary, scheme.mainIconBg, 60), alpha, bodyId);
                 break;
             }
             case DenseListItemView::FocusStyle::Translucent:
@@ -70,6 +97,7 @@ public:
 private:
     const MaterialColorScheme* _scheme;
     DenseListItemView::FocusStyle _style = DenseListItemView::FocusStyle::Stripe;
+    int _cornerPercent = 100;
 };
 
 /// @brief The sliding selection of the icon grids: an accent frame and a soft
@@ -80,6 +108,8 @@ public:
     explicit IconGridHighlight(const MaterialColorScheme* scheme)
         : _scheme(scheme) { }
 
+    void SetCornerPercent(int percent) { _cornerPercent = percent; }
+
     void Draw(GraphicsContext& graphicsContext, const Rectangle& bounds, int visibility) override
     {
         const auto& scheme = *_scheme;
@@ -88,13 +118,14 @@ public:
         const bool fading = visibility < 256;
         const u32 alpha = fading ? std::max(1, visibility * 31 / 256) : 31;
         // the cell art covers about x - 1 to x + 45; a frame 3 px past it
-        RoundedQuad::Draw(x - 4, y - 4, 52, 52, 11, HIGHLIGHT_DEPTH,
+        RoundedQuad::Draw(x - 4, y - 4, 52, 52, 11 * _cornerPercent / 100, HIGHLIGHT_DEPTH,
             scheme.primary, RoundedQuad::Mix(scheme.primary, scheme.mainIconBg, 110),
             alpha, fading ? 4 : 0);
-        RoundedQuad::Draw(x - 7, y - 7, 58, 58, 14, HIGHLIGHT_DEPTH + 1,
+        RoundedQuad::Draw(x - 7, y - 7, 58, 58, 3 + 11 * _cornerPercent / 100, HIGHLIGHT_DEPTH + 1,
             scheme.primary, scheme.primary, std::max<u32>(1, 7 * visibility / 256), 6);
     }
 
 private:
     const MaterialColorScheme* _scheme;
+    int _cornerPercent = 100;
 };

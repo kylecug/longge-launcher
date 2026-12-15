@@ -1,0 +1,26 @@
+{
+    "type": "modern",
+    "style": "night",
+    "name": "高对比 Contrast",
+    "description": "纯黑底、白字、黄色选中块，最容易看清。",
+    "author": "kylecug",
+    "primaryColor": {
+        "r": 255,
+        "g": 212,
+        "b": 0
+    },
+    "accentFollowsIcon": false,
+    "colors": {
+        "background": "#000000",
+        "backgroundBottom": "#000000",
+        "surface": "#000000",
+        "surfaceHigh": "#1A1A1A",
+        "text": "#FFFFFF",
+        "textDim": "#D8D8D8",
+        "outline": "#FFFFFF",
+        "topFrom": "#000000",
+        "topTo": "#141414"
+    },
+    "focus": "block",
+    "cornerPercent": 40
+}

@@ -1,0 +1,31 @@
+{
+    "type": "modern",
+    "style": "night",
+    "name": "咖啡 Coffee",
+    "description": "深咖啡色，千鸟格暗纹，焦糖色点缀。",
+    "author": "kylecug",
+    "primaryColor": {
+        "r": 224,
+        "g": 164,
+        "b": 106
+    },
+    "accentFollowsIcon": false,
+    "colors": {
+        "background": "#2A1D16",
+        "backgroundBottom": "#1E140E",
+        "surface": "#3A2A20",
+        "surfaceHigh": "#4A372A",
+        "text": "#F5E8D8",
+        "textDim": "#C2A68A",
+        "outline": "#7A5E48",
+        "topFrom": "#1E140E",
+        "topTo": "#5A3E2A"
+    },
+    "focus": "ring",
+    "pattern": {
+        "kind": "houndstooth",
+        "color": "#E0C0A0",
+        "alpha": 2
+    },
+    "cornerPercent": 70
+}

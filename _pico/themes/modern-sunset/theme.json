@@ -1,0 +1,26 @@
+{
+    "type": "modern",
+    "style": "night",
+    "name": "日落 Sunset",
+    "description": "上屏从夜空渐变到橙色晚霞，下屏从紫色渐变到酒红。",
+    "author": "kylecug",
+    "primaryColor": {
+        "r": 255,
+        "g": 159,
+        "b": 90
+    },
+    "accentFollowsIcon": true,
+    "colors": {
+        "background": "#2B1338",
+        "backgroundBottom": "#5A1E3A",
+        "surface": "#3A1A44",
+        "surfaceHigh": "#4A2350",
+        "text": "#FFF1E6",
+        "textDim": "#E0B5A8",
+        "outline": "#8A5068",
+        "topFrom": "#2B1338",
+        "topTo": "#8E3A2C"
+    },
+    "focus": "ring",
+    "cornerPercent": 120
+}

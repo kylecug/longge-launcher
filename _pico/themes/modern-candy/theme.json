@@ -1,0 +1,31 @@
+{
+    "type": "modern",
+    "style": "mist",
+    "name": "糖果 Candy",
+    "description": "粉到蓝的马卡龙渐变，白色波点，圆角更圆。",
+    "author": "kylecug",
+    "primaryColor": {
+        "r": 192,
+        "g": 108,
+        "b": 224
+    },
+    "accentFollowsIcon": true,
+    "colors": {
+        "background": "#FFE6F2",
+        "backgroundBottom": "#DDEBFF",
+        "surface": "#FFFFFF",
+        "surfaceHigh": "#F1E6FA",
+        "text": "#3B2A4A",
+        "textDim": "#8A78A0",
+        "outline": "#D2C2E6",
+        "topFrom": "#FFD6EA",
+        "topTo": "#CFE3FF"
+    },
+    "focus": "stripe",
+    "pattern": {
+        "kind": "polka",
+        "color": "#FFFFFF",
+        "alpha": 16
+    },
+    "cornerPercent": 180
+}

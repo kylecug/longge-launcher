@@ -1,7 +1,7 @@
 #pragma once
 #include "common.h"
 #include "ThemeType.h"
-#include "modern/ModernStyle.h"
+#include "modern/ModernLook.h"
 #include "core/String.h"
 #include "core/math/Rgb.h"
 
@@ -14,7 +14,7 @@ class ThemeInfo
     String<char16_t, 64> _author;
     Rgb<8, 8, 8> _primaryColor;
     bool _darkTheme;
-    ModernStyle _modernStyle = ModernStyle::Night;
+    ModernLook _modernLook;
 public:
     ThemeInfo(const TCHAR* folderName, ThemeType type, const char* name,
         const char* description, const char* author, const Rgb<8, 8, 8>& primaryColor,
@@ -39,6 +39,7 @@ public:
     constexpr bool GetIsDarkTheme() const { return _darkTheme; }
 
     /// @brief The look of a modern theme; meaningless for the other types.
-    constexpr ModernStyle GetModernStyle() const { return _modernStyle; }
-    void SetModernStyle(ModernStyle style) { _modernStyle = style; }
+    constexpr ModernStyle GetModernStyle() const { return _modernLook.style; }
+    constexpr const ModernLook& GetModernLook() const { return _modernLook; }
+    void SetModernLook(const ModernLook& look) { _modernLook = look; }
 };

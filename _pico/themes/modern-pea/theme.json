@@ -1,0 +1,31 @@
+{
+    "type": "modern",
+    "style": "mist",
+    "name": "豆绿 Pea",
+    "description": "老式液晶屏的豆绿色，带像素点阵。",
+    "author": "kylecug",
+    "primaryColor": {
+        "r": 51,
+        "g": 70,
+        "b": 31
+    },
+    "accentFollowsIcon": false,
+    "colors": {
+        "background": "#C4CFA1",
+        "backgroundBottom": "#B2BE8B",
+        "surface": "#D2DCB0",
+        "surfaceHigh": "#A9B784",
+        "text": "#1E2A12",
+        "textDim": "#4A5A30",
+        "outline": "#7A8A55",
+        "topFrom": "#C4CFA1",
+        "topTo": "#9AAA70"
+    },
+    "focus": "block",
+    "pattern": {
+        "kind": "lcd",
+        "color": "#2E3B1C",
+        "alpha": 3
+    },
+    "cornerPercent": 0
+}

@@ -23,16 +23,18 @@ static Rgb8 deepen(const Rgb8& color)
     return Rgb8(color.r * 120 / luma, color.g * 120 / luma, color.b * 120 / luma);
 }
 
-ModernPalette::ModernPalette(ModernStyle style, const Rgb8& defaultAccent, MaterialColorScheme* scheme)
-    : _style(style), _defaultAccent(defaultAccent), _from(defaultAccent), _to(defaultAccent)
+ModernPalette::ModernPalette(const ModernLook& look, const Rgb8& defaultAccent, MaterialColorScheme* scheme)
+    : _look(look), _defaultAccent(defaultAccent), _from(defaultAccent), _to(defaultAccent)
     , _current(defaultAccent), _step(BLEND_FRAMES), _subScreenDirty(true), _scheme(scheme)
 {
     ApplyFixedColors();
     ApplyAccent(_current);
 }
 
-void ModernPalette::SetTarget(const Rgb8& accent)
+void ModernPalette::SetTarget(const Rgb8& requested)
 {
+    // a theme with its own fixed accent keeps it whatever the icon
+    const Rgb8 accent = _look.followIcon ? requested : _defaultAccent;
     if (accent.r == _to.r && accent.g == _to.g && accent.b == _to.b)
         return;
     _from = _current;
@@ -55,7 +57,18 @@ void ModernPalette::Tick()
 void ModernPalette::ApplyFixedColors()
 {
     auto& s = *_scheme;
-    switch (_style)
+    if (_look.hasColors)
+    {
+        s.inverseOnSurface = _look.background;
+        s.surfaceBright = _look.surface;
+        s.surfaceContainerHighest = _look.surfaceHigh;
+        s.onSurface = _look.text;
+        s.onSurfaceVariant = _look.textDim;
+        s.outline = _look.outline;
+        s.scrim = Rgb8(0, 0, 0);
+        return;
+    }
+    switch (_look.style)
     {
         case ModernStyle::Night:
         {
@@ -96,19 +109,19 @@ void ModernPalette::ApplyFixedColors()
 void ModernPalette::ApplyAccent(const Rgb8& accent)
 {
     auto& s = *_scheme;
-    if (_style == ModernStyle::Mist)
+    if (_look.IsLight())
     {
         const Rgb8 white(255, 255, 255);
         const Rgb8 deep = deepen(accent);
         s.primary = deep;
         s.onPrimary = white;
-        s.secondaryContainer = mix(white, accent, 24);
-        s.onSecondaryContainer = Rgb8(20, 22, 28);
-        s.mainIconBg = mix(s.inverseOnSurface, accent, 22);
+        s.secondaryContainer = mix(s.surfaceBright, accent, 24);
+        s.onSecondaryContainer = s.onSurface;
+        s.mainIconBg = mix(s.inverseOnSurface, accent, _look.accentTint ? _look.accentTint : 22);
         s.tertiary = deep;
         s.onTertiary = white;
-        s.tertiaryContainer = mix(white, accent, 30);
-        s.onTertiaryContainer = Rgb8(20, 22, 28);
+        s.tertiaryContainer = mix(s.surfaceBright, accent, 30);
+        s.onTertiaryContainer = s.onSurface;
     }
     else
     {
@@ -117,12 +130,13 @@ void ModernPalette::ApplyAccent(const Rgb8& accent)
         s.primary = accent;
         s.onPrimary = dark;
         s.secondaryContainer = mix(s.surfaceBright, accent, 26);
-        s.onSecondaryContainer = light;
-        s.mainIconBg = mix(s.inverseOnSurface, accent, _style == ModernStyle::Night ? 30 : 24);
+        s.onSecondaryContainer = _look.hasColors ? _look.text : light;
+        s.mainIconBg = mix(s.inverseOnSurface, accent,
+            _look.accentTint ? _look.accentTint : (_look.style == ModernStyle::Night ? 30 : 24));
         s.tertiary = accent;
         s.onTertiary = dark;
         s.tertiaryContainer = mix(s.surfaceBright, accent, 34);
-        s.onTertiaryContainer = light;
+        s.onTertiaryContainer = _look.hasColors ? _look.text : light;
     }
     _subScreenDirty = true;
 }

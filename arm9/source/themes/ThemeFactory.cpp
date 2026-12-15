@@ -27,7 +27,7 @@ std::unique_ptr<ITheme> ThemeFactory::CreateFromThemeInfo(const ThemeInfo* theme
             return std::make_unique<ModernTheme>(
                 themeInfo->GetFolderName(),
                 themeInfo->GetPrimaryColor(),
-                themeInfo->GetModernStyle());
+                themeInfo->GetModernLook());
         }
         default:
         {

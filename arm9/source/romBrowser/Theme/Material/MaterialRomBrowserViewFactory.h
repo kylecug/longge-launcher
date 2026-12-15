@@ -97,6 +97,7 @@ public:
         if (!_listHighlight)
             _listHighlight = std::make_unique<DenseListHighlight>(_materialColorScheme);
         _listHighlight->SetStyle(GetDenseFocusStyle());
+        _listHighlight->SetCornerPercent(GetCornerPercent());
         return _listHighlight.get();
     }
 
@@ -104,6 +105,7 @@ public:
     {
         if (!_gridHighlight)
             _gridHighlight = std::make_unique<IconGridHighlight>(_materialColorScheme);
+        _gridHighlight->SetCornerPercent(GetCornerPercent());
         return _gridHighlight.get();
     }
 
@@ -115,6 +117,9 @@ protected:
 
     /// @brief True when the banner list's rows are dense rows too.
     virtual bool HasDenseBannerList() const { return false; }
+
+    /// @brief How round the selection's corners are, 100 = the usual.
+    virtual int GetCornerPercent() const { return 100; }
 
     virtual DenseListItemView::FocusStyle GetDenseFocusStyle() const
     {

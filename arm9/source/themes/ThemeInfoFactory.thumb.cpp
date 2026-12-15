@@ -9,7 +9,7 @@
 
 #pragma GCC optimize("Os")
 
-#define JSON_RESERVED_SIZE  2048
+#define JSON_RESERVED_SIZE  3072
 
 #define KEY_TYPE            "type"
 #define KEY_NAME            "name"
@@ -53,6 +53,107 @@ static Rgb<8, 8, 8> parseColor(const JsonObjectConst& json, const Rgb<8, 8, 8>& 
     );
 }
 
+
+/// @brief A color as {"r","g","b"} or as a "#rrggbb" string.
+static bool tryParseAnyColor(const JsonVariantConst& json, Rgb<8, 8, 8>& color)
+{
+    if (json.isNull())
+        return false;
+    if (json.is<const char*>())
+    {
+        const char* text = json.as<const char*>();
+        if (!text)
+            return false;
+        if (*text == '#')
+            text++;
+        u32 value = 0;
+        int digits = 0;
+        for (; *text && digits < 6; text++, digits++)
+        {
+            char c = *text;
+            u32 d;
+            if (c >= '0' && c <= '9') d = c - '0';
+            else if (c >= 'a' && c <= 'f') d = c - 'a' + 10;
+            else if (c >= 'A' && c <= 'F') d = c - 'A' + 10;
+            else return false;
+            value = (value << 4) | d;
+        }
+        if (digits != 6)
+            return false;
+        color = Rgb<8, 8, 8>((value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF);
+        return true;
+    }
+    color = Rgb<8, 8, 8>(json[KEY_COLOR_R] | 0, json[KEY_COLOR_G] | 0, json[KEY_COLOR_B] | 0);
+    return true;
+}
+
+static int lookupName(const char* text, const char* const* names, int count, int fallback)
+{
+    if (!text)
+        return fallback;
+    for (int i = 0; i < count; i++)
+        if (!strcasecmp(text, names[i]))
+            return i;
+    return fallback;
+}
+
+static void parseModernLook(const JsonDocument& json, ModernLook& look)
+{
+    static const char* const kStyles[] = { "night", "mist", "handheld" };
+    look.style = (ModernStyle)lookupName(json[KEY_STYLE] | "night", kStyles, 3, 0);
+
+    look.followIcon = json["accentFollowsIcon"] | true;
+
+    JsonObjectConst colors = json["colors"];
+    if (!colors.isNull())
+    {
+        look.hasColors = true;
+        tryParseAnyColor(colors["background"], look.background);
+        look.backgroundBottom = look.background;
+        tryParseAnyColor(colors["backgroundBottom"], look.backgroundBottom);
+        look.surface = look.background;
+        tryParseAnyColor(colors["surface"], look.surface);
+        look.surfaceHigh = look.surface;
+        tryParseAnyColor(colors["surfaceHigh"], look.surfaceHigh);
+        tryParseAnyColor(colors["text"], look.text);
+        look.textDim = look.text;
+        tryParseAnyColor(colors["textDim"], look.textDim);
+        look.outline = look.textDim;
+        tryParseAnyColor(colors["outline"], look.outline);
+        if (tryParseAnyColor(colors["topFrom"], look.topFrom))
+        {
+            look.hasTopColors = true;
+            look.topTo = look.topFrom;
+            tryParseAnyColor(colors["topTo"], look.topTo);
+        }
+    }
+
+    static const char* const kFocus[] = { "default", "stripe", "ring", "glow", "outline", "block" };
+    look.focus = (ModernLook::Focus)lookupName(json["focus"] | "default", kFocus, 6, 0);
+
+    static const char* const kPatterns[] = { "none", "grid", "scanlines", "paper", "blueprint",
+        "petals", "waves", "diagonal", "stars", "houndstooth", "polka", "carbon", "lcd" };
+    JsonObjectConst pattern = json["pattern"];
+    if (!pattern.isNull())
+    {
+        look.pattern = (ModernLook::Pattern)lookupName(pattern["kind"] | "none", kPatterns,
+            (int)ModernLook::Pattern::Count, 0);
+        look.patternColor = look.text;
+        tryParseAnyColor(pattern["color"], look.patternColor);
+        int alpha = pattern["alpha"] | 6;
+        look.patternAlpha = alpha < 1 ? 1 : (alpha > 31 ? 31 : alpha);
+        int sx = pattern["scrollX"] | 0;
+        int sy = pattern["scrollY"] | 0;
+        look.patternScrollX = sx < -64 ? -64 : (sx > 64 ? 64 : sx);
+        look.patternScrollY = sy < -64 ? -64 : (sy > 64 ? 64 : sy);
+    }
+
+    int corner = json["cornerPercent"] | 100;
+    look.cornerPercent = corner < 0 ? 0 : (corner > 200 ? 200 : corner);
+    int tint = json["accentTint"] | 0;
+    look.accentTint = tint < 0 ? 0 : (tint > 80 ? 80 : tint);
+}
+
 static std::unique_ptr<ThemeInfo> fromJson(const TCHAR* folderName, const JsonDocument& json)
 {
     ThemeType themeType;
@@ -60,15 +161,9 @@ static std::unique_ptr<ThemeInfo> fromJson(const TCHAR* folderName, const JsonDo
     {
         themeType = ThemeType::Custom;
     }
-    ModernStyle modernStyle = ModernStyle::Night;
+    ModernLook look;
     if (themeType == ThemeType::Modern)
-    {
-        const char* style = json[KEY_STYLE] | "night";
-        if (!strcasecmp(style, "mist"))
-            modernStyle = ModernStyle::Mist;
-        else if (!strcasecmp(style, "handheld"))
-            modernStyle = ModernStyle::Handheld;
-    }
+        parseModernLook(json, look);
     auto themeInfo = std::make_unique<ThemeInfo>(
         folderName,
         themeType,
@@ -78,10 +173,10 @@ static std::unique_ptr<ThemeInfo> fromJson(const TCHAR* folderName, const JsonDo
         parseColor(json[KEY_PRIMARY_COLOR], Rgb<8, 8, 8>(0xFF, 0xFF, 0xFF)),
         // the settings screen goes by this; a modern theme's own look decides it
         themeType == ThemeType::Modern
-            ? modernStyle != ModernStyle::Mist
+            ? !look.IsLight()
             : (json[KEY_DARK_THEME] | false)
     );
-    themeInfo->SetModernStyle(modernStyle);
+    themeInfo->SetModernLook(look);
     return themeInfo;
 }
 

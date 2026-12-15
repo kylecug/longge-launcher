@@ -1,0 +1,31 @@
+{
+    "type": "modern",
+    "style": "night",
+    "name": "蓝图 Blueprint",
+    "description": "工程蓝图：蓝底白线的坐标格，选中行只描一圈线。",
+    "author": "kylecug",
+    "primaryColor": {
+        "r": 191,
+        "g": 230,
+        "b": 255
+    },
+    "accentFollowsIcon": false,
+    "colors": {
+        "background": "#0E3A6E",
+        "backgroundBottom": "#0A2E59",
+        "surface": "#124580",
+        "surfaceHigh": "#1A5596",
+        "text": "#EAF4FF",
+        "textDim": "#9EC3EA",
+        "outline": "#5E8FC4",
+        "topFrom": "#0A2E59",
+        "topTo": "#14508F"
+    },
+    "focus": "outline",
+    "pattern": {
+        "kind": "blueprint",
+        "color": "#CFE6FF",
+        "alpha": 4
+    },
+    "cornerPercent": 30
+}

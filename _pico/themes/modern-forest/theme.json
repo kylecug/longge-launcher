@@ -1,0 +1,31 @@
+{
+    "type": "modern",
+    "style": "night",
+    "name": "森林 Forest",
+    "description": "深绿色调，细斜纹，嫩绿色点缀。",
+    "author": "kylecug",
+    "primaryColor": {
+        "r": 143,
+        "g": 211,
+        "b": 107
+    },
+    "accentFollowsIcon": false,
+    "colors": {
+        "background": "#102018",
+        "backgroundBottom": "#0A1610",
+        "surface": "#1A3024",
+        "surfaceHigh": "#23402F",
+        "text": "#E8F3EA",
+        "textDim": "#9DB8A3",
+        "outline": "#4A6B55",
+        "topFrom": "#0A1610",
+        "topTo": "#2A4A34"
+    },
+    "focus": "stripe",
+    "pattern": {
+        "kind": "diagonal",
+        "color": "#9FD08A",
+        "alpha": 2
+    },
+    "cornerPercent": 90
+}

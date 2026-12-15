@@ -1,6 +1,6 @@
 #pragma once
 #include "core/math/Rgb.h"
-#include "ModernStyle.h"
+#include "ModernLook.h"
 
 struct MaterialColorScheme;
 
@@ -11,7 +11,7 @@ struct MaterialColorScheme;
 class ModernPalette
 {
 public:
-    ModernPalette(ModernStyle style, const Rgb<8, 8, 8>& defaultAccent, MaterialColorScheme* scheme);
+    ModernPalette(const ModernLook& look, const Rgb<8, 8, 8>& defaultAccent, MaterialColorScheme* scheme);
 
     /// @brief Starts blending toward the given accent.
     void SetTarget(const Rgb<8, 8, 8>& accent);
@@ -31,10 +31,11 @@ public:
         return changed;
     }
 
-    constexpr ModernStyle GetStyle() const { return _style; }
+    constexpr ModernStyle GetStyle() const { return _look.style; }
+    constexpr const ModernLook& GetLook() const { return _look; }
 
 private:
-    ModernStyle _style;
+    ModernLook _look;
     Rgb<8, 8, 8> _defaultAccent;
     Rgb<8, 8, 8> _from;
     Rgb<8, 8, 8> _to;

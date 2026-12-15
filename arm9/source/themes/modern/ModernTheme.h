@@ -16,9 +16,9 @@ class ModernTheme : public Theme
     ModernRomBrowserViewFactory _romBrowserViewFactory;
     DefaultFontRepository _fontRepository;
 public:
-    ModernTheme(const TCHAR* folderName, const Rgb<8, 8, 8>& accent, ModernStyle style)
-        : Theme(folderName, accent, style != ModernStyle::Mist)
-        , _palette(style, accent, &_materialColorScheme)
+    ModernTheme(const TCHAR* folderName, const Rgb<8, 8, 8>& accent, const ModernLook& look)
+        : Theme(folderName, accent, !look.IsLight())
+        , _palette(look, accent, &_materialColorScheme)
         , _themeFileIconFactory(&_materialColorScheme, &_fontRepository)
         , _romBrowserViewFactory(&_materialColorScheme, &_fontRepository, &_palette) { }
 

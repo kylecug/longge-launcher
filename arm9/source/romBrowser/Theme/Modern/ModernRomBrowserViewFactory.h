@@ -52,10 +52,21 @@ protected:
 
     DenseListItemView::FocusStyle GetDenseFocusStyle() const override
     {
+        switch (_palette->GetLook().focus)
+        {
+            case ModernLook::Focus::Stripe:  return DenseListItemView::FocusStyle::Stripe;
+            case ModernLook::Focus::Ring:    return DenseListItemView::FocusStyle::Ring;
+            case ModernLook::Focus::Glow:    return DenseListItemView::FocusStyle::Glow;
+            case ModernLook::Focus::Outline: return DenseListItemView::FocusStyle::Outline;
+            case ModernLook::Focus::Block:   return DenseListItemView::FocusStyle::Block;
+            default: break;
+        }
         return _palette->GetStyle() == ModernStyle::Handheld
             ? DenseListItemView::FocusStyle::Ring
             : DenseListItemView::FocusStyle::Stripe;
     }
+
+    int GetCornerPercent() const override { return _palette->GetLook().cornerPercent; }
 
 private:
     ModernPalette* _palette;

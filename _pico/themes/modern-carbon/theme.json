@@ -1,0 +1,31 @@
+{
+    "type": "modern",
+    "style": "handheld",
+    "name": "碳纤 Carbon",
+    "description": "碳纤维编织纹理，赛车红点缀。",
+    "author": "kylecug",
+    "primaryColor": {
+        "r": 255,
+        "g": 59,
+        "b": 48
+    },
+    "accentFollowsIcon": false,
+    "colors": {
+        "background": "#151618",
+        "backgroundBottom": "#0D0E10",
+        "surface": "#1E2023",
+        "surfaceHigh": "#2A2D31",
+        "text": "#EDEFF2",
+        "textDim": "#9AA0A8",
+        "outline": "#4A4F56",
+        "topFrom": "#0E0F10",
+        "topTo": "#2A2D31"
+    },
+    "focus": "ring",
+    "pattern": {
+        "kind": "carbon",
+        "color": "#FFFFFF",
+        "alpha": 3
+    },
+    "cornerPercent": 40
+}

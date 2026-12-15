@@ -24,7 +24,13 @@ public:
         /// @brief A filled bar with an accent outline, the handheld look.
         Ring,
         /// @brief A see-through bar in the accent color, for a picture background.
-        Translucent
+        Translucent,
+        /// @brief A bright accent ring with a soft halo, the neon look.
+        Glow,
+        /// @brief Only a thin accent outline, nothing filled.
+        Outline,
+        /// @brief A solid accent block with the text over it.
+        Block
     };
 
     enum class Variant

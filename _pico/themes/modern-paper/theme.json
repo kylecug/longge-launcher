@@ -1,0 +1,31 @@
+{
+    "type": "modern",
+    "style": "mist",
+    "name": "宣纸 Paper",
+    "description": "米色纸面和纤维纹理，墨色文字，朱砂红点缀。",
+    "author": "kylecug",
+    "primaryColor": {
+        "r": 194,
+        "g": 59,
+        "b": 34
+    },
+    "accentFollowsIcon": false,
+    "colors": {
+        "background": "#F4EEDF",
+        "backgroundBottom": "#ECE2CB",
+        "surface": "#FBF7EC",
+        "surfaceHigh": "#E6DCC4",
+        "text": "#2B2118",
+        "textDim": "#7A6A55",
+        "outline": "#B8A888",
+        "topFrom": "#F4EEDF",
+        "topTo": "#E3D5B5"
+    },
+    "focus": "stripe",
+    "pattern": {
+        "kind": "paper",
+        "color": "#8A7350",
+        "alpha": 6
+    },
+    "cornerPercent": 60
+}

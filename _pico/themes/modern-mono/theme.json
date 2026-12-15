@@ -1,0 +1,26 @@
+{
+    "type": "modern",
+    "style": "mist",
+    "name": "墨白 Mono",
+    "description": "纯黑白，直角，选中行整块变黑，干净利落。",
+    "author": "kylecug",
+    "primaryColor": {
+        "r": 17,
+        "g": 17,
+        "b": 17
+    },
+    "accentFollowsIcon": false,
+    "colors": {
+        "background": "#FFFFFF",
+        "backgroundBottom": "#F0F0F0",
+        "surface": "#FFFFFF",
+        "surfaceHigh": "#E6E6E6",
+        "text": "#111111",
+        "textDim": "#666666",
+        "outline": "#BBBBBB",
+        "topFrom": "#FFFFFF",
+        "topTo": "#D8D8D8"
+    },
+    "focus": "block",
+    "cornerPercent": 0
+}
