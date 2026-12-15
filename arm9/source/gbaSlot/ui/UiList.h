@@ -18,8 +18,11 @@ public:
 
     /// @brief Up/down a row, left/right a page; the pen. Call once a frame.
     Action HandleInput(bool pageKeys = true);
-    /// @brief Moves the glide and the scroll on; true while anything moves.
-    bool Animate();
+    enum { ANIM_CURSOR = 1, ANIM_SCROLL = 2 };
+    /// @brief Moves the glide and the scroll on: what moved (ANIM_ bits).
+    ///        Only a scroll needs the rows drawn again; the cursor is the
+    ///        hardware's.
+    int Animate();
 
     int Count() const { return _count; }
     int Cursor() const { return _cursor; }
@@ -46,6 +49,7 @@ private:
     int _cursor = 0;
     int _scroll16 = 0, _scrollTarget16 = 0;
     int _cursor16 = 0; // the highlight's y in the list, 1/16 px
+    int _scrollDrawn = -1; // the scroll the rows were last given at
     bool _dragging = false;
     int _dragStartY = 0, _dragStartScroll = 0;
     bool _penInside = false;

@@ -118,10 +118,9 @@ void UiCanvas::GradientV(int x, int y, int w, int h, u16 top, u16 bottom)
 
 // The coverage of the corner cells of a rounded rectangle, 4x4 samples a cell:
 // sCorner[r][j][i] for the cell i, j counted from the corner (0..r-1).
-#define UI_MAX_RADIUS 16
 static u8* sCorner[UI_MAX_RADIUS + 1];
 
-static const u8* cornerTable(int r)
+const u8* uiCornerTable(int r)
 {
     if (r > UI_MAX_RADIUS)
         r = UI_MAX_RADIUS;
@@ -176,7 +175,7 @@ void UiCanvas::RoundRect(int x, int y, int w, int h, int r, u16 color, int alpha
     Fill(x, y + r, w, h - 2 * r, color, alpha);
     Fill(x + r, y, w - 2 * r, r, color, alpha);
     Fill(x + r, y + h - r, w - 2 * r, r, color, alpha);
-    const u8* table = cornerTable(r);
+    const u8* table = uiCornerTable(r);
     for (int j = 0; j < r; j++)
     {
         for (int i = 0; i < r; i++)
@@ -217,8 +216,8 @@ void UiCanvas::RoundRectStroke(int x, int y, int w, int h, int r, u16 color, int
     Fill(x, y + r, 1, h - 2 * r, color, alpha);
     Fill(x + w - 1, y + r, 1, h - 2 * r, color, alpha);
     // the corners: the ring between the outer arc and the arc one pixel in
-    const u8* outer = cornerTable(r);
-    const u8* inner = cornerTable(r - 1);
+    const u8* outer = uiCornerTable(r);
+    const u8* inner = uiCornerTable(r - 1);
     for (int j = 0; j < r; j++)
     {
         for (int i = 0; i < r; i++)

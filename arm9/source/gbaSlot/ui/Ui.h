@@ -160,7 +160,8 @@ namespace ui
     int KeyGlyphWidth(const char* key);
 
     void Card(UiCanvas& c, int x, int y, int w, int h, int r = 6, u16 color = 0, bool shadow = false);
-    /// @brief The cursor highlight: an accent tint with an accent edge.
+    /// @brief The cursor highlight drawn into a picture (dialogs); pages use
+    ///        the hardware cursor below.
     void Highlight(UiCanvas& c, int x, int y, int w, int h, int r = 6, int strength = 32);
     /// @brief A switch, t 0 (off) .. 16 (on).
     void Toggle(UiCanvas& c, int x, int y, int t, bool enabled = true);
@@ -178,6 +179,22 @@ namespace ui
     void Spinner(UiCanvas& c, int cx, int cy, u16 color);
     /// @brief A small rounded label ("GBA", "已选 3").
     int Badge(UiCanvas& c, int x, int y, const char* text, u16 back, u16 fore, Align align = Align::Left);
+
+    // ---- the cursor: the highlight of the bottom page, drawn by the 2D
+    //      hardware over the picture (sprites), so moving it redraws nothing
+    /// @brief Puts the cursor there from the next frame on; only the rows
+    ///        clipY .. clipY + clipH show it (a list's view). Cheap: call it
+    ///        every frame with where the cursor is now.
+    void SetCursor(int x, int y, int w, int h, int r, int clipY = 0, int clipH = 192);
+    /// @brief Takes the cursor away at once (an empty list).
+    void HideCursor();
+    /// @brief A dialog covers the page: no cursor, and the status bar's
+    ///        clock isn't kept up to date until the page draws one again.
+    void CoverPage();
+
+    /// @brief Whether the toast moved or went away since it was last drawn
+    ///        (it slides only at the start and at the end).
+    bool ToastDirty();
 
     /// @brief A short message on the bottom screen for a few seconds.
     void Toast(const char* text, bool warning = false);

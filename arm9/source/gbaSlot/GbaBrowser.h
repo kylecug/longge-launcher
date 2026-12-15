@@ -71,9 +71,13 @@ private:
     bool GoUp(Pane& pane, const char* const* extensions);
     void ResetList(int count, int cursor);
 
-    void DrawManage();
+    /// @brief The page, or one band of it (a scroll, the tabs' glide, the hints).
+    enum { PART_ALL, PART_LIST, PART_TABS, PART_HINTS };
+    void DrawManage(int part = PART_ALL);
     void DrawManageTop();
-    void DrawPick();
+    void DrawPick(int part = PART_ALL);
+    void DrawPart(int part, int listY, int listH);
+    int _hintsDrawn = -1; // the picker's hints as drawn (they follow the row)
     void DrawPickTop();
     void TopChanged(int wait = 8);
     bool AnimateTabs(int tabCount, int tab);

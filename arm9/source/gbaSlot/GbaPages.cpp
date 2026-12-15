@@ -92,15 +92,21 @@ void DrawHome(UiCanvas& c, const HomeModel& m)
         Icon(c, icons[i], 24, x + (w - 24) / 2, y + 7, disabled ? t.text3 : t.accent);
         Text(c, Font::Body, x + w / 2, y + 32, labels[i], disabled ? t.text3 : t.text, w - 4, Align::Center);
     }
-    Highlight(c, Px(m.hx16), Px(m.hy16), Px(m.hw16), Px(m.hh16), m.focus == HOME_PLAY ? 10 : 9);
-
     if (m.quick)
         Text(c, Font::Body, 128, 152, m.quick, t.text3, 240, Align::Center);
+    DrawHomeHints(c, m);
+}
 
+void DrawHomeHints(UiCanvas& c, const HomeModel& m)
+{
     Hint hints[4];
     int n = HomeHints(m, hints);
     HintBar(c, hints, n);
-    DrawToast(c);
+}
+
+int HomeCursorRadius(int focus)
+{
+    return focus == HOME_PLAY ? 10 : 9;
 }
 
 static void infoRow(UiCanvas& c, int x, int y, int labelW, const char* label, const char* value, u16 color, int valueW)
@@ -109,10 +115,34 @@ static void infoRow(UiCanvas& c, int x, int y, int labelW, const char* label, co
     Text(c, Font::Body, x + labelW, y, value, color, valueW);
 }
 
-void DrawHomeTop(UiCanvas& c, const HomeTopModel& m)
+static void drawHomeTopClock(UiCanvas& c, const HomeTopModel& m);
+static void drawHomeTopInfo(UiCanvas& c, const HomeTopModel& m);
+static void drawHomeTopFocus(UiCanvas& c, const HomeTopModel& m);
+
+void HomeTopBand(int parts, int& y, int& h)
+{
+    int y0 = parts & TOP_CLOCK ? 0 : parts & TOP_INFO ? 82 : 134;
+    int y1 = parts & TOP_FOCUS ? 192 : parts & TOP_INFO ? 134 : 82;
+    y = y0;
+    h = y1 - y0;
+}
+
+void DrawHomeTop(UiCanvas& c, const HomeTopModel& m, int parts)
+{
+    int by, bh;
+    HomeTopBand(parts, by, bh);
+    Background(c, by, bh);
+    if (parts & TOP_CLOCK)
+        drawHomeTopClock(c, m);
+    if (parts & TOP_INFO)
+        drawHomeTopInfo(c, m);
+    if (parts & TOP_FOCUS)
+        drawHomeTopFocus(c, m);
+}
+
+static void drawHomeTopClock(UiCanvas& c, const HomeTopModel& m)
 {
     const Theme& t = gTheme;
-    Background(c);
     char clock[8];
     ClockText(clock, sizeof(clock));
     Digits(c, clock, 128, 10, t.text, false, Align::Center);
@@ -126,14 +156,22 @@ void DrawHomeTop(UiCanvas& c, const HomeTopModel& m)
             mini_snprintf(wish, sizeof(wish), "%s", T("Happy birthday!", "生日快乐！"));
         Text(c, Font::Body, 128, 66, wish, t.accent, 240, Align::Center);
     }
+}
 
+static void drawHomeTopInfo(UiCanvas& c, const HomeTopModel& m)
+{
+    const Theme& t = gTheme;
     // the console and the cart
     Card(c, 8, 84, 240, 46, 8);
     int lw = Chinese() ? 34 : 48;
     infoRow(c, 18, 89, lw, T("Name", "名字"), m.name && *m.name ? m.name : "-", t.text, 76);
     infoRow(c, 132, 89, lw, T("Console", "主机"), m.model, t.text, 112 - lw);
     infoRow(c, 18, 108, lw, T("Cart", "卡带"), m.cart, m.cartWarn ? t.warn : t.text, 220 - lw);
+}
 
+static void drawHomeTopFocus(UiCanvas& c, const HomeTopModel& m)
+{
+    const Theme& t = gTheme;
     // what the focused item does
     const char* title = "";
     const char* help = "";
@@ -250,55 +288,76 @@ static const char* settingLabel(int row)
     return "";
 }
 
-void DrawSettings(UiCanvas& c, const SettingsModel& m)
+void SettingBand(int row, int& y, int& h)
+{
+    int x, w;
+    SettingRect(row, x, y, w, h);
+    y -= 1;
+    h += 2;
+}
+
+static void drawSettingRow(UiCanvas& c, const SettingsModel& m, int row)
 {
     const Theme& t = gTheme;
+    int x, y, w, h;
+    SettingRect(row, x, y, w, h);
+    bool disabled = (row == SET_BORDER_INFO && !m.border);
+    Card(c, x, y, w, h, 6);
+    Text(c, Font::Body, x + 10, y + 3, settingLabel(row), disabled ? t.text3 : t.text, 120);
+    switch (row)
+    {
+        case SET_SCREEN:
+        {
+            const char* labels[2] = { T("Top", "上屏"), T("Bottom", "下屏") };
+            int sx, sw, count;
+            segGeometry(row, sx, sw, count);
+            Segmented(c, sx, y + 2, sw, h - 4, labels, 2, m.bottom ? 1 : 0, m.seg16[0]);
+            break;
+        }
+        case SET_BRIGHTNESS:
+        {
+            if (!m.hasLevels)
+            {
+                Text(c, Font::Body, x + w - 10, y + 3, T("on/off only", "只能开关"), t.text3, 110, Align::Right);
+                break;
+            }
+            const char* labels[4] = { "1", "2", "3", "4" };
+            int sx, sw, count;
+            segGeometry(row, sx, sw, count);
+            Segmented(c, sx, y + 2, sw, h - 4, labels, 4, m.level, m.seg16[1]);
+            break;
+        }
+        default:
+            Toggle(c, x + w - 8 - TOGGLE_W, y + (h - TOGGLE_H) / 2, m.toggle16[row], !disabled);
+            break;
+    }
+}
+
+void DrawSettings(UiCanvas& c, const SettingsModel& m, int only)
+{
+    if (only >= 0)
+    {
+        int y, h;
+        SettingBand(only, y, h);
+        Background(c, y, h);
+        drawSettingRow(c, m, only);
+        return;
+    }
     Background(c);
     StatusBar(c, UiIcon::Sliders, T("Settings", "设置"));
     for (int row = 0; row < SET_COUNT; row++)
-    {
-        int x, y, w, h;
-        SettingRect(row, x, y, w, h);
-        bool disabled = (row == SET_BORDER_INFO && !m.border);
-        Card(c, x, y, w, h, 6);
-        Text(c, Font::Body, x + 10, y + 3, settingLabel(row), disabled ? t.text3 : t.text, 120);
-        switch (row)
-        {
-            case SET_SCREEN:
-            {
-                const char* labels[2] = { T("Top", "上屏"), T("Bottom", "下屏") };
-                int sx, sw, count;
-                segGeometry(row, sx, sw, count);
-                Segmented(c, sx, y + 2, sw, h - 4, labels, 2, m.bottom ? 1 : 0, m.seg16[0]);
-                break;
-            }
-            case SET_BRIGHTNESS:
-            {
-                if (!m.hasLevels)
-                {
-                    Text(c, Font::Body, x + w - 10, y + 3, T("on/off only", "只能开关"), t.text3, 110, Align::Right);
-                    break;
-                }
-                const char* labels[4] = { "1", "2", "3", "4" };
-                int sx, sw, count;
-                segGeometry(row, sx, sw, count);
-                Segmented(c, sx, y + 2, sw, h - 4, labels, 4, m.level, m.seg16[1]);
-                break;
-            }
-            default:
-                Toggle(c, x + w - 8 - TOGGLE_W, y + (h - TOGGLE_H) / 2, m.toggle16[row], !disabled);
-                break;
-        }
-    }
-    int hx, hy, hw, hh;
-    SettingRect(m.focus, hx, hy, hw, hh);
-    Highlight(c, hx, Px(m.hy16), hw, hh, 6);
-
+        drawSettingRow(c, m, row);
     Hint hints[] = {
         { "B", T("Back", "返回"), 1, false, false },
         { "A", T("Change", "切换"), 2, false, true } };
     HintBar(c, hints, 2);
-    DrawToast(c);
+}
+
+void SettingsCursor(const SettingsModel& m)
+{
+    int x, y, w, h;
+    SettingRect(m.focus, x, y, w, h);
+    SetCursor(x, Px(m.hy16), w, h, 6);
 }
 
 static void drawScreens(UiCanvas& c, const SettingsModel& m, int x, int y)
@@ -358,7 +417,8 @@ void DrawSettingsTop(UiCanvas& c, const SettingsModel& m)
                 "GBA 画面比屏幕小一圈，四周画上边框。");
             break;
         case SET_BORDER_INFO:
-            help = T("The date, time, name and battery on the border.", "在边框上显示日期、时间、名字和电量。");
+            help = T("The date, weekday, name and battery on the border. No time: nothing can update it in GBA mode.",
+                "在边框上显示日期、星期、名字和电量。不显示时间：GBA 模式下边框不会刷新，时间会停住。");
             break;
         case SET_SAVE_BACKUP:
             help = T("Before a game starts, its save is copied to /_pico/longge/saves on the DS card.",
@@ -384,15 +444,22 @@ void ToolsList(UiList& list)
     list.SetView(8, 24, 240, 144, 36);
 }
 
-void DrawTools(UiCanvas& c, const UiList& list, const ToolItem* items, int count, const char* firmware)
+void DrawTools(UiCanvas& c, const UiList& list, const ToolItem* items, int count, bool listOnly)
 {
     const Theme& t = gTheme;
-    Background(c);
-    StatusBar(c, UiIcon::Gear, T("Tools", "工具"));
-    (void)firmware;
+    if (listOnly)
+        Background(c, list.Y(), list.H());
+    else
+    {
+        Background(c);
+        StatusBar(c, UiIcon::Gear, T("Tools", "工具"));
+    }
+    c.SetClip(0, list.Y(), 256, list.H());
     for (int i = 0; i < count; i++)
     {
         int y = list.RowY(i);
+        if (y + 33 <= list.Y() || y >= list.Y() + list.H())
+            continue;
         const ToolItem& item = items[i];
         Card(c, 8, y, 240, 33, 8);
         c.RoundRect(16, y + 5, 24, 24, 6, uiBlend(t.surface, item.danger ? t.warn : t.accent, 6));
@@ -401,12 +468,18 @@ void DrawTools(UiCanvas& c, const UiList& list, const ToolItem* items, int count
         Text(c, Font::Body, 50, y + 17, item.detail, t.text3, 186);
         Icon(c, UiIcon::Next, 12, 230, y + 11, t.text3);
     }
-    Highlight(c, 8, list.CursorY(), 240, 33, 8);
+    c.ResetClip();
+    if (listOnly)
+        return;
     Hint hints[] = {
         { "B", T("Back", "返回"), 1, false, false },
         { "A", T("Open", "打开"), 2, false, true } };
     HintBar(c, hints, 2);
-    DrawToast(c);
+}
+
+void ToolsCursor(const UiList& list)
+{
+    SetCursor(8, list.CursorY(), 240, 33, 8, list.Y(), list.H());
 }
 
 void DrawToolsTop(UiCanvas& c, const ToolItem& item, const char* firmware, const char* flash)
@@ -439,6 +512,7 @@ void DrawRows(UiCanvas& c, const ListModel& m)
 {
     const Theme& t = gTheme;
     UiList& list = *m.list;
+    Background(c, list.Y(), list.H());
     if (list.Count() == 0)
     {
         Icon(c, UiIcon::Folder, 24, 116, 70, t.text3);
@@ -453,7 +527,6 @@ void DrawRows(UiCanvas& c, const ListModel& m)
         return;
     }
     c.SetClip(list.X(), list.Y(), list.W(), list.H());
-    Highlight(c, list.X() + 2, list.CursorY(), list.W() - 8, list.RowH() - 1, 5);
     int rows = list.VisibleRows() + 2;
     for (int i = list.FirstRow(); i < list.Count() && i < list.FirstRow() + rows; i++)
     {
@@ -461,7 +534,6 @@ void DrawRows(UiCanvas& c, const ListModel& m)
         Row row = {};
         m.rows(m.ctx, i, row);
         int x = list.X() + 8;
-        bool cursor = i == list.Cursor();
         if (m.checkboxes)
         {
             if (row.marked)
@@ -478,16 +550,26 @@ void DrawRows(UiCanvas& c, const ListModel& m)
         x += 17;
         int right = list.X() + list.W() - 10;
         if (row.badge)
-            right -= Badge(c, right, y + 4, row.badge, cursor ? t.surfaceHi : t.surface, t.text2, Align::Right) + 4;
+            right -= Badge(c, right, y + 4, row.badge, t.surface, t.text2, Align::Right) + 4;
         if (row.star)
         {
             Icon(c, UiIcon::Star, 12, right - 12, y + 3, t.warn);
             right -= 16;
         }
-        Text(c, Font::Body, x, y + 2, row.name, row.dim ? t.text3 : (cursor || row.marked ? t.text : t.text2), right - x);
+        Text(c, Font::Body, x, y + 2, row.name, row.dim ? t.text3 : t.text, right - x);
     }
     c.ResetClip();
     list.DrawScrollBar(c);
+}
+
+void ListCursor(const UiList& list)
+{
+    if (list.Count() == 0)
+    {
+        HideCursor();
+        return;
+    }
+    SetCursor(list.X() + 2, list.CursorY(), list.W() - 8, list.RowH() - 1, 5, list.Y(), list.H());
 }
 
 int TabX(int count, int index)

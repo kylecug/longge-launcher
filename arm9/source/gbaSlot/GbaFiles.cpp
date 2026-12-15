@@ -544,16 +544,32 @@ GbaFileResult gbaFiles_copy(const char* source, const char* targetDir, IGbaFileP
     return copyInto(source, targetDir, progress, item, items);
 }
 
+GbaDeleteError gGbaDeleteError;
+
+static GbaFileResult deleteFailed(int step, FRESULT res, GbaFileResult result)
+{
+    gGbaDeleteError.step = step;
+    gGbaDeleteError.fresult = res;
+    return result;
+}
+
 GbaFileResult gbaFiles_delete(const char* path, IGbaFileProgress& progress, int item, int items)
 {
-    StatResult info = statPath(path);
-    if (!info.found)
-        return GbaFileResult::NotFound;
+    static FILINFO sInfo;
+    FRESULT res = f_stat(path, &sInfo);
+    if (res != FR_OK)
+        return deleteFailed(GBA_DEL_STAT, res, GbaFileResult::NotFound);
+    BYTE attrib = sInfo.fattrib;
+    gGbaDeleteError.attrib = attrib;
     if (!progress.Progress(gbaPath_name(path), 0, 1, item, items))
         return GbaFileResult::Cancelled;
-    if (info.attrib & AM_RDO)
-        f_chmod(path, 0, AM_RDO);
-    if (info.attrib & AM_DIR)
+    if (attrib & AM_RDO)
+    {
+        res = f_chmod(path, 0, AM_RDO);
+        if (res != FR_OK)
+            return deleteFailed(GBA_DEL_CHMOD, res, GbaFileResult::WriteError);
+    }
+    if (attrib & AM_DIR)
     {
         // the first entry, again and again, until the folder is empty: a
         // folder isn't read on while things in it are deleted
@@ -563,16 +579,17 @@ GbaFileResult gbaFiles_delete(const char* path, IGbaFileProgress& progress, int 
         while (result == GbaFileResult::Ok)
         {
             DIR dir;
-            if (f_opendir(&dir, path) != FR_OK)
+            res = f_opendir(&dir, path);
+            if (res != FR_OK)
             {
-                result = GbaFileResult::ReadError;
+                result = deleteFailed(GBA_DEL_OPENDIR, res, GbaFileResult::ReadError);
                 break;
             }
-            FRESULT res = f_readdir(&dir, child);
+            res = f_readdir(&dir, child);
             f_closedir(&dir);
             if (res != FR_OK)
             {
-                result = GbaFileResult::ReadError;
+                result = deleteFailed(GBA_DEL_READDIR, res, GbaFileResult::ReadError);
                 break;
             }
             if (!child->fname[0])
@@ -585,7 +602,15 @@ GbaFileResult gbaFiles_delete(const char* path, IGbaFileProgress& progress, int 
         if (result != GbaFileResult::Ok)
             return result;
     }
-    return f_unlink(path) == FR_OK ? GbaFileResult::Ok : GbaFileResult::WriteError;
+    res = f_unlink(path);
+    if (res != FR_OK)
+        return deleteFailed(GBA_DEL_UNLINK, res, GbaFileResult::WriteError);
+    // and it must really be gone (read from the card again)
+    res = f_stat(path, &sInfo);
+    if (res != FR_NO_FILE)
+        return deleteFailed(GBA_DEL_STILL_THERE, res, GbaFileResult::VerifyError);
+    gGbaDeleteError = {};
+    return GbaFileResult::Ok;
 }
 
 void gbaFiles_mkdirs(const char* path)

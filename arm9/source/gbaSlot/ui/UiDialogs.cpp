@@ -16,6 +16,7 @@ static int sDepth = 0;
 
 static UiCanvas& pushBackdrop()
 {
+    CoverPage();
     int level = sDepth < BACKDROP_LEVELS ? sDepth : BACKDROP_LEVELS - 1;
     if (level == 0)
         sBackdrop[0] = &Scratch();
@@ -127,9 +128,20 @@ static void drawConfirm(UiCanvas& c, const ConfirmLayout& l, const char* title, 
     int by = l.buttonY + (y - l.y);
     bool pressNo = in.touching && HitTest(in.x, in.y, l.noX, by, l.buttonW, 26);
     bool pressYes = in.touching && HitTest(in.x, in.y, l.yesX, by, l.buttonW, 26);
-    button(c, l.noX, by, l.buttonW, 26, no, "B", t.line, t.text, focus == 0, pressNo);
-    button(c, l.yesX, by, l.buttonW, 26, yes, nullptr, danger ? t.danger : t.accent,
-        danger ? UiRgb(31, 31, 31) : t.onAccent, focus == 1, pressYes);
+    // only the focused button is filled, so that it is clear which one A
+    // presses (a red "delete" that only looked chosen was pressed as "no")
+    u16 yesColor = danger ? t.danger : t.accent;
+    if (focus == 0)
+    {
+        button(c, l.noX, by, l.buttonW, 26, no, "A", uiBlend(t.surfaceHi, t.text, 12), t.text, true, pressNo);
+        button(c, l.yesX, by, l.buttonW, 26, yes, nullptr, t.surface, yesColor, false, pressYes);
+    }
+    else
+    {
+        button(c, l.noX, by, l.buttonW, 26, no, "B", t.surface, t.text2, false, pressNo);
+        button(c, l.yesX, by, l.buttonW, 26, yes, "A", yesColor,
+            danger ? UiRgb(31, 31, 31) : t.onAccent, true, pressYes);
+    }
 }
 
 void DrawConfirmFrame(const char* title, const char* detail, const char* yes, const char* no, bool danger, int focus)

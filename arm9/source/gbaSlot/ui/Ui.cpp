@@ -17,6 +17,7 @@
 #include "gui/input/TouchInputSource.h"
 #include "VBlank.h"
 #include "rtcIpc.h"
+#include "core/TickCounter.h"
 #define REG_MASTER_BRIGHT_A (*(vu16*)0x0400006C)
 #define REG_MASTER_BRIGHT_B (*(vu16*)0x0400106C)
 #else
@@ -59,9 +60,13 @@ static int (*sBattery)() = nullptr;
 static char sClock[8] = "--:--";
 static u32 sClockFrame = 0xFFFFFFFF;
 
+static void initCursor();
+static void refreshStatus();
+
 static char sToast[96];
 static bool sToastWarn;
 static int sToastFrames;
+static int sToastDrawn; // how far up the toast was drawn, 0: not drawn
 
 // ---------------------------------------------------------------------------
 // Setup
@@ -105,6 +110,7 @@ void Init(const nft2_header_t* body, const nft2_header_t* title, const nft2_head
     sBottom->CopyFrom(*sBackground);
     Invalidate(true);
     Invalidate(false);
+    initCursor();
     SyncInput();
 }
 
@@ -135,6 +141,352 @@ void Invalidate(bool top, int y, int h)
     if (y + h > d[1]) d[1] = y + h;
 }
 
+// ---------------------------------------------------------------------------
+// The cursor: sprites of the 2D engine over the page picture. Moving it only
+// writes the sprite table at the vertical blank; the page isn't redrawn. Its
+// shape (two sets of 4 bit sprites: a see-through fill and an edge) is drawn
+// into the sprite memory only when its size changes, into the half that
+// isn't shown.
+
+#define CUR_MAX_W   256
+#define CUR_MAX_H   64
+#define CUR_CHUNKS  4                       // 64 pixels wide each
+#define CUR_CHUNK_BYTES 2048                // 64 x 64 at 4 bits
+#define CUR_SET_BYTES (CUR_CHUNKS * CUR_CHUNK_BYTES)
+#define CUR_BUF_BYTES (2 * CUR_SET_BYTES)   // fill, edge
+#define METER_OFFSET  (2 * CUR_BUF_BYTES)   // after the two halves
+#define OAM_METER   0
+#define OAM_EDGE    1
+#define OAM_FILL    (1 + CUR_CHUNKS)
+#define OAM_USED    (1 + 2 * CUR_CHUNKS)
+#define METER_X     112
+#define METER_Y     184
+
+struct CursorShape { int w, h, r; };
+struct CursorState { int x, y, w, h, r, clipY, clipH; bool visible; };
+
+static CursorState sCur;           // where the pages want it
+static CursorShape sShape[2];      // what each half of the sprite memory holds
+static int sShapeShown = -1;       // the half the sprite table shows
+static int sShapeWanted = -1;      // the half the next frame shows
+static int sBgOffset;              // the transition's slide of the page
+static bool sCursorChanged = true;
+static u32 sStage[2][CUR_CHUNKS][CUR_CHUNK_BYTES / 4]; // [fill, edge][chunk]
+
+#ifndef UI_HOST
+#define OBJ_VRAM   ((vu32*)0x06400000)
+#define OAM        ((vu16*)0x07000000)
+#define REG_WIN0H  (*(vu16*)0x04000040)
+#define REG_WIN1H  (*(vu16*)0x04000042)
+#define REG_WIN0V  (*(vu16*)0x04000044)
+#define REG_WIN1V  (*(vu16*)0x04000046)
+#define REG_WININ  (*(vu16*)0x04000048)
+#define REG_WINOUT (*(vu16*)0x0400004A)
+#define REG_BLDCNT (*(vu16*)0x04000050)
+#define REG_BLDALPHA (*(vu16*)0x04000052)
+#define OBJ_PALETTE ((vu16*)0x05000200)
+#endif
+
+static inline void stagePixel(int set, int x, int y, u32 v)
+{
+    u32* row = sStage[set][x >> 6] + (((y >> 3) * 8 + ((x & 63) >> 3)) * 8 + (y & 7));
+    *row |= v << ((x & 7) * 4);
+}
+
+static void stageSpan(int set, int y, int a, int b, u32 v)
+{
+    if (a < 0) a = 0;
+    if (b > CUR_MAX_W) b = CUR_MAX_W;
+    while (a < b && (a & 7))
+        stagePixel(set, a++, y, v);
+    while (a + 8 <= b)
+    {
+        sStage[set][a >> 6][((y >> 3) * 8 + ((a & 63) >> 3)) * 8 + (y & 7)] = v * 0x11111111;
+        a += 8;
+    }
+    while (a < b)
+        stagePixel(set, a++, y, v);
+}
+
+static int clampRadius(int w, int h, int r)
+{
+    if (r > w / 2) r = w / 2;
+    if (r > h / 2) r = h / 2;
+    if (r > UI_MAX_RADIUS) r = UI_MAX_RADIUS;
+    return r <= 1 ? 0 : r;
+}
+
+/// @brief Draws a shape into one half of the sprite memory.
+static void buildShape(int half, int w, int h, int r)
+{
+    memset(sStage, 0, sizeof(sStage));
+    r = clampRadius(w, h, r);
+    const u8* outer = r ? uiCornerTable(r) : nullptr;
+    const u8* inner = r > 1 ? uiCornerTable(r - 1) : nullptr;
+    for (int y = 0; y < h; y++)
+    {
+        // the row of a corner, counted from the nearer edge, or -1
+        int j = y < r ? y : y >= h - r ? h - 1 - y : -1;
+        if (j < 0)
+        {
+            stageSpan(0, y, 0, w, 1);
+            stagePixel(1, 0, y, 15);
+            stagePixel(1, w - 1, y, 15);
+            if (r == 0 && (y == 0 || y == h - 1))
+                stageSpan(1, y, 0, w, 15);
+            continue;
+        }
+        // the fill: the pixels more than half covered
+        int inset = r;
+        for (int i = 0; i < r; i++)
+            if (outer[j * r + i] >= 16)
+            {
+                inset = i;
+                break;
+            }
+        stageSpan(0, y, inset, w - inset, 1);
+        // the edge: the ring between the outer arc and the arc a pixel in,
+        // its coverage as the colour (the palette fades it into the card)
+        for (int i = 0; i < r; i++)
+        {
+            int o = outer[j * r + i];
+            int in = (i >= 1 && j >= 1 && inner) ? inner[(j - 1) * (r - 1) + (i - 1)] : 0;
+            int v = ((o - in) * 15 + 16) >> 5;
+            if (v <= 0)
+                continue;
+            if (v > 15) v = 15;
+            stagePixel(1, i, y, v);
+            stagePixel(1, w - 1 - i, y, v);
+        }
+        if (j == 0)
+            stageSpan(1, y, r, w - r, 15);
+    }
+#ifndef UI_HOST
+    int chunks = (w + 63) >> 6;
+    int bytes = (h <= 32 ? 1024 : 2048);
+    for (int set = 0; set < 2; set++)
+        for (int k = 0; k < chunks; k++)
+        {
+            vu32* dst = OBJ_VRAM + (half * CUR_BUF_BYTES + set * CUR_SET_BYTES + k * CUR_CHUNK_BYTES) / 4;
+            const u32* src = sStage[set][k];
+            for (int i = 0; i < bytes / 4; i++)
+                dst[i] = src[i];
+        }
+#endif
+    sShape[half] = { w, h, r };
+}
+
+static bool sameShape(const CursorShape& s, int w, int h, int r)
+{
+    return s.w == w && s.h == h && s.r == clampRadius(w, h, r);
+}
+
+void SetCursor(int x, int y, int w, int h, int r, int clipY, int clipH)
+{
+    if (w < 2) w = 2;
+    if (w > CUR_MAX_W) w = CUR_MAX_W;
+    if (h < 2) h = 2;
+    if (h > CUR_MAX_H) h = CUR_MAX_H;
+    CursorState next = { x, y, w, h, r, clipY, clipH, true };
+    if (memcmp(&next, &sCur, sizeof(next)) != 0)
+        sCursorChanged = true;
+    sCur = next;
+    if (sShapeShown >= 0 && sameShape(sShape[sShapeShown], w, h, r))
+    {
+        sShapeWanted = sShapeShown;
+        return;
+    }
+    int other = sShapeShown >= 0 ? sShapeShown ^ 1 : 0;
+    if (!sameShape(sShape[other], w, h, r))
+        buildShape(other, w, h, r);
+    sShapeWanted = other;
+}
+
+#ifndef UI_HOST
+static void hideCursorSprites()
+{
+    for (int i = OAM_EDGE; i < OAM_USED; i++)
+        OAM[i * 4] = 0x0200; // not shown
+}
+#endif
+
+void HideCursor()
+{
+    if (sCur.visible)
+        sCursorChanged = true;
+    sCur.visible = false;
+#ifndef UI_HOST
+    hideCursorSprites();
+#endif
+}
+
+static void initCursor()
+{
+    sShape[0] = sShape[1] = { 0, 0, 0 };
+    sShapeShown = sShapeWanted = -1;
+    sCur.visible = false;
+    sCursorChanged = true;
+#ifndef UI_HOST
+    for (int i = 0; i < 128; i++)
+    {
+        OAM[i * 4] = 0x0200;
+        OAM[i * 4 + 1] = 0;
+        OAM[i * 4 + 2] = 0;
+    }
+    const Theme& t = gTheme;
+    // bank 0: the fill; bank 1: the edge, faded into the card by coverage;
+    // bank 2: the frame meter
+    OBJ_PALETTE[1] = t.accent & 0x7FFF;
+    u16 edge = uiBlend(uiBlend(t.surface, t.accent, 9), t.accent, 26);
+    for (int v = 1; v < 16; v++)
+        OBJ_PALETTE[16 + v] = uiBlend(t.surface, edge, (v * 32 + 7) / 15) & 0x7FFF;
+    OBJ_PALETTE[32 + 1] = UiRgb(31, 31, 31) & 0x7FFF;
+    OBJ_PALETTE[32 + 2] = UiRgb(1, 1, 2) & 0x7FFF;
+    OBJ_PALETTE[32 + 3] = UiRgb(31, 20, 6) & 0x7FFF;
+    // the fill is see-through over the page (BG3 and the backdrop)
+    REG_BLDCNT = (1 << 11) | (1 << 13);
+    REG_BLDALPHA = 5 | (11 << 8);
+    // window 0: where the cursor may show; window 1: the meter
+    REG_WININ = 0x3F | (0x3F << 8);
+    REG_WINOUT = 0x08 | 0x20;
+    REG_WIN0H = 255;
+    REG_WIN0V = 192;
+    REG_WIN1H = (METER_X << 8) | (METER_X + 32);
+    REG_WIN1V = (METER_Y << 8) | (METER_Y + 8);
+    // bitmap BG3, sprites with 1D tiles in steps of 64 bytes, both windows
+    *(vu32*)0x04000000 = 0x10000 | 5 | (1 << 11) | (1 << 12) | (1 << 4) | (1 << 20) | (1 << 13) | (1 << 14);
+#endif
+}
+
+/// @brief Writes the sprite table: called in the vertical blank.
+static void commitCursor()
+{
+#ifndef UI_HOST
+    if (!sCur.visible || sShapeWanted < 0)
+    {
+        hideCursorSprites();
+        return;
+    }
+    int y0 = sCur.clipY < 0 ? 0 : sCur.clipY;
+    int y1 = sCur.clipY + sCur.clipH > 192 ? 192 : sCur.clipY + sCur.clipH;
+    if (y1 < y0) y1 = y0;
+    REG_WIN0V = (y0 << 8) | y1;
+    const CursorShape& s = sShape[sShapeWanted];
+    int chunks = (s.w + 63) >> 6;
+    bool tall = s.h > 32;
+    // shape: square 64x64 or wide 64x32; size 3
+    u16 shape = tall ? 0 : (1 << 14);
+    for (int k = 0; k < CUR_CHUNKS; k++)
+    {
+        for (int set = 0; set < 2; set++)
+        {
+            int index = (set == 1 ? OAM_EDGE : OAM_FILL) + k;
+            if (k >= chunks)
+            {
+                OAM[index * 4] = 0x0200;
+                continue;
+            }
+            int x = sCur.x + k * 64 - sBgOffset;
+            u32 offset = sShapeWanted * CUR_BUF_BYTES + set * CUR_SET_BYTES + k * CUR_CHUNK_BYTES;
+            // the fill blends (mode 1), the edge is solid
+            OAM[index * 4] = (sCur.y & 255) | (set == 0 ? (1 << 10) : 0) | shape;
+            OAM[index * 4 + 1] = (x & 511) | (3 << 14);
+            OAM[index * 4 + 2] = (offset / 64) | ((set == 0 ? 0 : 1) << 12);
+        }
+    }
+    sShapeShown = sShapeWanted;
+#endif
+}
+
+// ---- the frame meter: the longest a frame's work took in the last second,
+//      and how many frames missed their blank (for photos of a slow page)
+
+static const u8 sMeterFont[13][5] = {
+    { 7, 5, 5, 5, 7 }, { 2, 6, 2, 2, 7 }, { 7, 1, 7, 4, 7 }, { 7, 1, 3, 1, 7 }, { 5, 5, 7, 1, 1 },
+    { 7, 4, 7, 1, 7 }, { 7, 4, 7, 5, 7 }, { 7, 1, 1, 2, 2 }, { 7, 5, 7, 5, 7 }, { 7, 5, 7, 1, 7 },
+    { 0, 0, 0, 0, 2 }, { 0, 0, 0, 0, 0 }, { 0, 0, 7, 0, 0 } }; // 0-9 . space -
+
+#ifndef UI_HOST
+static u64 sWorkStart;
+static u32 sWorkMax, sShownMax = 0xFFFFFFFF;
+static int sMissed, sShownMissed = -1, sMeterFrames;
+
+static void drawMeter(u32 ticks, int missed)
+{
+    // ticks of 523.66 kHz -> tenths of a millisecond
+    u32 tenths = (ticks * 10 + 261) / 524;
+    if (tenths > 999) tenths = 999;
+    char text[8];
+    int n = 0;
+    if (tenths >= 100)
+        text[n++] = '0' + tenths / 100;
+    text[n++] = '0' + (tenths / 10) % 10;
+    text[n++] = '.';
+    text[n++] = '0' + tenths % 10;
+    text[n++] = ' ';
+    if (missed > 9) missed = 9;
+    text[n++] = '0' + missed;
+    u32 tiles[4][8];
+    for (int t = 0; t < 4; t++)
+        for (int r = 0; r < 8; r++)
+            tiles[t][r] = 0x22222222; // the dark box
+    // red when a frame took too long
+    u32 color = (tenths > 167 || missed) ? 3 : 1;
+    for (int i = 0; i < n; i++)
+    {
+        int glyph = text[i] == '.' ? 10 : text[i] == ' ' ? 11 : text[i] - '0';
+        int x0 = 2 + i * 4;
+        for (int r = 0; r < 5; r++)
+            for (int b = 0; b < 3; b++)
+                if (sMeterFont[glyph][r] & (4 >> b))
+                {
+                    int x = x0 + b;
+                    u32& row = tiles[x >> 3][r + 1];
+                    row = (row & ~(15u << ((x & 7) * 4))) | (color << ((x & 7) * 4));
+                }
+    }
+    vu32* dst = OBJ_VRAM + METER_OFFSET / 4;
+    for (int t = 0; t < 4; t++)
+        for (int r = 0; r < 8; r++)
+            dst[t * 8 + r] = tiles[t][r];
+    // wide 32x8: shape 1, size 1
+    OAM[OAM_METER * 4] = METER_Y | (1 << 14);
+    OAM[OAM_METER * 4 + 1] = METER_X | (1 << 14);
+    OAM[OAM_METER * 4 + 2] = (METER_OFFSET / 64) | (2 << 12);
+}
+
+static void meterFrameStart()
+{
+    // the work of the frame that ends now
+    u64 now = gTickCounter.GetValue();
+    if (sWorkStart)
+    {
+        u32 work = (u32)(now - sWorkStart);
+        if (work > sWorkMax)
+            sWorkMax = work;
+        if (work > 8700) // longer than a frame: the next blank is missed
+            sMissed += work / 8731;
+    }
+}
+
+static void meterFrameEnd()
+{
+    if (++sMeterFrames >= 60)
+    {
+        if (sWorkMax != sShownMax || sMissed != sShownMissed)
+        {
+            drawMeter(sWorkMax, sMissed);
+            sShownMax = sWorkMax;
+            sShownMissed = sMissed;
+        }
+        sMeterFrames = 0;
+        sWorkMax = 0;
+        sMissed = 0;
+    }
+    sWorkStart = gTickCounter.GetValue();
+}
+#endif
+
 static void presentScreen(bool top)
 {
     int* d = sDirty[top ? 1 : 0];
@@ -148,7 +500,20 @@ static void presentScreen(bool top)
     DC_FlushRange(src, bytes);
     dma_ntrCopy32(3, src, dst, bytes);
 #else
-    uiHost_present(top, c.Pixels());
+    if (!top && sCur.visible)
+    {
+        // the host has no sprites: the cursor is drawn over a copy
+        static UiCanvas* sHostFrame;
+        if (!sHostFrame)
+            sHostFrame = new UiCanvas();
+        sHostFrame->CopyFrom(c);
+        sHostFrame->SetClip(0, sCur.clipY, 256, sCur.clipH);
+        Highlight(*sHostFrame, sCur.x - sBgOffset, sCur.y, sCur.w, sCur.h, sCur.r);
+        sHostFrame->ResetClip();
+        uiHost_present(top, sHostFrame->Pixels());
+    }
+    else
+        uiHost_present(top, c.Pixels());
 #endif
     d[0] = d[1] = 0;
 }
@@ -173,6 +538,9 @@ static int sTransitionDir;
 
 static void setBottomOffset(int x)
 {
+    if (x != sBgOffset)
+        sCursorChanged = true;
+    sBgOffset = x;
 #ifndef UI_HOST
     *(volatile s32*)0x04000038 = x << 8; // BG3 reference point X of engine A
 #else
@@ -217,10 +585,15 @@ static void stepTransition()
 void Frame()
 {
 #ifndef UI_HOST
+    meterFrameStart();
     VBlank::Wait();
+    commitCursor();
 #else
+    if (sCursorChanged)
+        Invalidate(false);
     uiHost_waitFrame();
 #endif
+    sCursorChanged = false;
     sFrame++;
     // the bottom first; the top too when it fits in the blank (else next frame)
     int bottomRows = sDirty[0][1] - sDirty[0][0];
@@ -231,6 +604,11 @@ void Frame()
     readInput();
     if (sToastFrames > 0)
         sToastFrames--;
+    if ((sFrame & 31) == 0)
+        refreshStatus();
+#ifndef UI_HOST
+    meterFrameEnd();
+#endif
 }
 
 void SetBrightness(int level)
@@ -939,6 +1317,49 @@ static void drawBattery(UiCanvas& c, int x, int y, bool low)
     c.Fill(x + 2, y + 2, low ? 4 : 14, 6, color);
 }
 
+// the status bar's clock and battery, kept up to date while the page shows
+static bool sStatusLive;
+static char sStatusClock[8];
+static int sStatusBattery;
+
+static void drawStatusRight(UiCanvas& c, int& x)
+{
+    const Theme& t = gTheme;
+    char clock[8];
+    ClockText(clock, sizeof(clock));
+    int battery = BatteryLow();
+    x = 250;
+    drawBattery(c, x - 20, 5, battery > 0);
+    x -= 26;
+    Text(c, Font::Body, x, 3, clock, t.text, 60, Align::Right);
+    x -= TextWidth(Font::Body, clock) + 8;
+    memcpy(sStatusClock, clock, sizeof(sStatusClock));
+    sStatusBattery = battery;
+    if (&c == sBottom)
+        sStatusLive = true;
+}
+
+static void refreshStatus()
+{
+    if (!sStatusLive)
+        return;
+    char clock[8];
+    ClockText(clock, sizeof(clock));
+    if (!strcmp(clock, sStatusClock) && BatteryLow() == sStatusBattery)
+        return;
+    // the right end only: a title or tabs may be on the left
+    sBottom->CopyRect(*sBackground, 186, 0, 70, STATUS_H - 1);
+    int x;
+    drawStatusRight(*sBottom, x);
+    Invalidate(false, 0, STATUS_H);
+}
+
+void CoverPage()
+{
+    HideCursor();
+    sStatusLive = false;
+}
+
 void StatusBar(UiCanvas& c, UiIcon icon, const char* title, const char* right)
 {
     const Theme& t = gTheme;
@@ -947,14 +1368,8 @@ void StatusBar(UiCanvas& c, UiIcon icon, const char* title, const char* right)
     Icon(c, icon, 12, 6, 4, t.accent);
     Text(c, Font::Body, 22, 3, title, t.text, 130);
 
-    char clock[8];
-    ClockText(clock, sizeof(clock));
-    int battery = BatteryLow();
-    int x = 250;
-    drawBattery(c, x - 20, 5, battery > 0);
-    x -= 26;
-    Text(c, Font::Body, x, 3, clock, t.text, 60, Align::Right);
-    x -= TextWidth(Font::Body, clock) + 8;
+    int x;
+    drawStatusRight(c, x);
     if (right && *right)
         Text(c, Font::Body, x, 3, right, t.text3, x - 150, Align::Right);
 }
@@ -1170,17 +1585,31 @@ void Toast(const char* text, bool warning)
     mini_snprintf(sToast, sizeof(sToast), "%s", text);
     sToastWarn = warning;
     sToastFrames = 150;
+    sToastDrawn = -1; // a new text: drawn again even where the old one was
 }
 
 bool ToastShowing() { return sToastFrames > 0; }
 
+static int toastShown()
+{
+    if (sToastFrames <= 0)
+        return 0;
+    return sToastFrames > 140 ? 150 - sToastFrames : sToastFrames < 10 ? sToastFrames : 10;
+}
+
+bool ToastDirty()
+{
+    return toastShown() != sToastDrawn;
+}
+
 bool DrawToast(UiCanvas& c)
 {
+    sToastDrawn = toastShown();
     if (sToastFrames <= 0)
         return false;
     const Theme& t = gTheme;
     // slides up from the hint bar, then down again
-    int shown = sToastFrames > 140 ? 150 - sToastFrames : sToastFrames < 10 ? sToastFrames : 10;
+    int shown = sToastDrawn;
     int w = TextWidth(Font::Body, sToast) + 34;
     if (w > 244)
         w = 244;

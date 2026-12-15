@@ -128,6 +128,7 @@ UiList::Action UiList::HandleInput(bool pageKeys)
             _scrollTarget16 = _dragStartScroll - (moved << 4);
             ClampScroll();
             _scroll16 = _scrollTarget16;
+            // (Animate sees the new scroll against _scrollDrawn)
         }
     }
     if (_penInside && in.penUp)
@@ -156,12 +157,19 @@ UiList::Action UiList::HandleInput(bool pageKeys)
     return NONE;
 }
 
-bool UiList::Animate()
+int UiList::Animate()
 {
-    int scroll = _scroll16, cursor = _cursor16;
-    _scroll16 = Ease(_scroll16, _scrollTarget16, 3);
+    int scroll = ScrollPx(), cursor = _cursor16;
+    _scroll16 = Ease(_scroll16, _scrollTarget16, 4);
     _cursor16 = Ease(_cursor16, (_cursor * _rowH) << 4, 4);
-    return scroll != _scroll16 || cursor != _cursor16 || _dragging;
+    int moved = 0;
+    // the rows move only when the scroll moves a whole pixel
+    if (scroll != ScrollPx() || _scrollDrawn != ScrollPx())
+        moved |= ANIM_SCROLL;
+    _scrollDrawn = ScrollPx();
+    if (cursor != _cursor16)
+        moved |= ANIM_CURSOR;
+    return moved;
 }
 
 int UiList::FirstRow() const

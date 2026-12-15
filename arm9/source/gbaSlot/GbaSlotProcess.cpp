@@ -55,7 +55,7 @@ extern u8 gDldiStub[];
 #endif
 
 /// @brief This app's own version, on the border and in the handoff.
-#define LONGGE_DS_VERSION   "0.13"
+#define LONGGE_DS_VERSION   "0.14"
 #define CUSTOM_BORDER_PATH  "/_pico/longge/gbaborder.bmp"
 
 // the first Longge SC that opens the game picked here
@@ -228,7 +228,8 @@ void GbaSlotProcess::InitVideo()
     mem_setVramBMapping(MEM_VRAM_AB_MAIN_BG_20000);
     mem_setVramCMapping(MEM_VRAM_C_SUB_BG_00000);
     mem_setVramDMapping(MEM_VRAM_D_LCDC);
-    mem_setVramEMapping(MEM_VRAM_E_LCDC);
+    // E: the sprites of the cursor (ui)
+    mem_setVramEMapping(MEM_VRAM_E_MAIN_OBJ_00000);
     mem_setVramFMapping(MEM_VRAM_FG_LCDC);
     mem_setVramGMapping(MEM_VRAM_FG_LCDC);
     mem_setVramHMapping(MEM_VRAM_H_LCDC);
@@ -348,7 +349,30 @@ void GbaSlotProcess::CartText(char* dst, int size, bool& warn) const
         mini_snprintf(dst, size, "%s %s", _cart.title, _cart.gameCode);
 }
 
-void GbaSlotProcess::DrawHome()
+// the home page as last drawn, without the toast: what a toast's band
+// copies back while it slides (the page's shadows are slow to draw)
+static UiCanvas* sHomePage;
+
+static void composeHome(int y, int h)
+{
+    using namespace ui;
+    if (ToastShowing() || ToastDirty())
+    {
+        // the toast's band too
+        int y1 = y + h > 192 ? 192 : y + h;
+        if (h <= 0 || y > 126)
+            y = 126;
+        y1 = 192;
+        h = y1 - y;
+    }
+    if (h <= 0)
+        return;
+    Bottom().CopyRect(*sHomePage, 0, y, 256, h);
+    DrawToast(Bottom());
+    Invalidate(false, y, h);
+}
+
+void GbaSlotProcess::DrawHome(bool hintsOnly)
 {
     pages::HomeModel m = {};
     char cart[64], quick[96], level[16];
@@ -381,15 +405,37 @@ void GbaSlotProcess::DrawHome()
         _border ? T("border on", "有边框") : T("no border", "无边框"));
     m.quick = quick;
     m.focus = _focus;
-    m.hx16 = _h16[0];
-    m.hy16 = _h16[1];
-    m.hw16 = _h16[2];
-    m.hh16 = _h16[3];
-    pages::DrawHome(ui::Bottom(), m);
-    ui::Invalidate(false);
+    if (!sHomePage)
+        sHomePage = new UiCanvas();
+    // drawn into the bottom picture (its status bar clock is kept up to
+    // date there), then kept
+    if (hintsOnly)
+    {
+        pages::DrawHomeHints(ui::Bottom(), m);
+        sHomePage->CopyRect(ui::Bottom(), 0, ui::HINT_Y, 256, ui::HINT_H);
+        composeHome(ui::HINT_Y, ui::HINT_H);
+    }
+    else
+    {
+        pages::DrawHome(ui::Bottom(), m);
+        sHomePage->CopyFrom(ui::Bottom());
+        composeHome(0, 192);
+    }
 }
 
-void GbaSlotProcess::DrawHomeTop()
+void GbaSlotProcess::PlaceHomeCursor(bool jump)
+{
+    // the cursor glides to the focused card: only the sprites move
+    int x, y, w, h;
+    pages::HomeFocusRect(_focus, x, y, w, h);
+    int target[4] = { x << 4, y << 4, w << 4, h << 4 };
+    for (int i = 0; i < 4; i++)
+        _h16[i] = jump || _h16[i] < 0 ? target[i] : ui::Ease(_h16[i], target[i], 4);
+    ui::SetCursor(ui::Px(_h16[0]), ui::Px(_h16[1]), ui::Px(_h16[2]), ui::Px(_h16[3]),
+        pages::HomeCursorRadius(_focus));
+}
+
+void GbaSlotProcess::DrawHomeTop(int parts)
 {
     pages::HomeTopModel m = {};
     Clock clock = ReadClock();
@@ -418,8 +464,10 @@ void GbaSlotProcess::DrawHomeTop()
     m.focus = _focus;
     m.gbaCard = GbaCard();
     m.version = "Longge DS " LONGGE_DS_VERSION;
-    pages::DrawHomeTop(ui::Top(), m);
-    ui::Invalidate(true);
+    pages::DrawHomeTop(ui::Top(), m, parts);
+    int y, h;
+    pages::HomeTopBand(parts, y, h);
+    ui::Invalidate(true, y, h);
 }
 
 void GbaSlotProcess::Leave()
@@ -439,6 +487,11 @@ void GbaSlotProcess::Leave()
         VBlank::Wait();
 #else
     ui::FadeTo(0, 10);
+    // give the launcher its video back: no cursor sprites, blending or VRAM E
+    ui::HideCursor();
+    REG_DISPCNT_A = DISPCNT_BITMAP_BG3;
+    REG_BLDCNT_A = 0;
+    mem_setVramEMapping(MEM_VRAM_E_LCDC);
     RestoreLauncherBacklight();
     gProcessManager.Goto<App>();
     _exit = true;
@@ -475,38 +528,41 @@ void GbaSlotProcess::MainLoop()
     _focus = pages::HOME_PLAY;
     DrawHome();
     DrawHomeTop();
+    PlaceHomeCursor(true);
     Frame();
     FadeTo(16, 10);
-    int lastMinute = -1;
+    int lastMinute = ReadClock().minute;
     while (!_exit)
     {
-        // the highlight glides to the focused card
-        int x, y, w, h;
-        pages::HomeFocusRect(_focus, x, y, w, h);
-        int target[4] = { x << 4, y << 4, w << 4, h << 4 };
-        bool moving = false;
-        for (int i = 0; i < 4; i++)
-        {
-            int next = _h16[i] < 0 ? target[i] : Ease(_h16[i], target[i], 3);
-            moving |= next != _h16[i];
-            _h16[i] = next;
-        }
-        bool toast = ToastShowing();
-        if (moving || _redraw || toast)
-        {
+        PlaceHomeCursor(false);
+        // the bottom: the whole page only when what it shows changed; a new
+        // focus changes the hints; the toast's band while it slides
+        if (_redraw)
             DrawHome();
-            _redraw = toast; // one more frame after the toast is gone
-        }
-        if (_redrawTop || (FrameCount() % 30) == 0)
+        else if (_redrawHints)
+            DrawHome(true);
+        else if (ToastDirty())
+            composeHome(HINT_Y, 0);
+        _redraw = _redrawHints = false;
+        // the top: its help a few frames after a focus change, the clock when
+        // the minute turns
+        if (_redrawTop)
         {
-            // the top screen: on a focus change, and when the minute turns
+            DrawHomeTop();
+            lastMinute = ReadClock().minute;
+            _redrawTop = false;
+            _topFocusWait = 0;
+        }
+        else if (_topFocusWait > 0 && --_topFocusWait == 0)
+            DrawHomeTop(pages::TOP_FOCUS);
+        else if ((FrameCount() % 30) == 0)
+        {
             Clock clock = ReadClock();
-            if (_redrawTop || clock.minute != lastMinute)
+            if (clock.minute != lastMinute)
             {
                 lastMinute = clock.minute;
-                DrawHomeTop();
+                DrawHomeTop(pages::TOP_CLOCK);
             }
-            _redrawTop = false;
         }
         Frame();
 
@@ -602,7 +658,10 @@ void GbaSlotProcess::MainLoop()
             if (focus != pages::HOME_PLAY)
                 _lastTile = focus;
             Play(Sfx::Move);
-            _redraw = _redrawTop = true;
+            // the cursor starts moving in the next frame; the top screen's
+            // help follows when the cursor is nearly there
+            _redrawHints = true;
+            _topFocusWait = 3;
         }
     }
 }
@@ -698,45 +757,76 @@ void GbaSlotProcess::OpenSettings()
         Play(row <= pages::SET_BRIGHTNESS ? Sfx::Move : Sfx::Toggle);
     };
 
-    bool redraw = true, redrawTop = true;
+    // the rows a change of a row shows on: the border's switch greys out
+    // the row of its info
+    auto changedRows = [] (int row)
+    {
+        int rows = 1 << row;
+        if (row == pages::SET_BORDER)
+            rows |= 1 << pages::SET_BORDER_INFO;
+        return rows;
+    };
+    bool redraw = true;
+    int rowsDirty = 0; // rows whose value changed
+    int topWait = 1;
     Transition(1);
     while (true)
     {
         values();
-        bool moving = false;
-        int target;
+        // the cursor: sprites, nothing redrawn
         pages::SettingRect(m.focus, x, y, w, h);
-        target = y << 4;
-        int next = Ease(m.hy16, target, 3);
-        moving |= next != m.hy16;
-        m.hy16 = next;
+        m.hy16 = Ease(m.hy16, y << 4, 4);
+        pages::SettingsCursor(m);
+        // a switch or a pill that moves redraws its own row only
+        int rowsMoving = rowsDirty;
+        rowsDirty = 0;
         for (int row = 0; row < pages::SET_COUNT; row++)
         {
-            target = toggleOn(row) ? 16 : 0;
-            next = Ease(m.toggle16[row], target, 3);
-            moving |= next != m.toggle16[row];
+            int next = Ease(m.toggle16[row], toggleOn(row) ? 16 : 0, 4);
+            if (next != m.toggle16[row])
+                rowsMoving |= 1 << row;
             m.toggle16[row] = next;
         }
         int segTarget[2] = { pages::SettingSegX(pages::SET_SCREEN, m.bottom ? 1 : 0) << 4,
             pages::SettingSegX(pages::SET_BRIGHTNESS, m.level) << 4 };
         for (int i = 0; i < 2; i++)
         {
-            next = Ease(m.seg16[i], segTarget[i], 3);
-            moving |= next != m.seg16[i];
+            int next = Ease(m.seg16[i], segTarget[i], 4);
+            if (next != m.seg16[i])
+                rowsMoving |= 1 << (i == 0 ? pages::SET_SCREEN : pages::SET_BRIGHTNESS);
             m.seg16[i] = next;
         }
-        bool toast = ToastShowing();
-        if (moving || redraw || toast)
+        if (redraw || ToastDirty())
         {
             pages::DrawSettings(Bottom(), m);
+            DrawToast(Bottom());
             Invalidate(false);
-            redraw = toast;
+            redraw = false;
         }
-        if (redrawTop)
+        else if (rowsMoving)
+        {
+            for (int row = 0; row < pages::SET_COUNT; row++)
+            {
+                if (!(rowsMoving & (1 << row)))
+                    continue;
+                int by, bh;
+                pages::SettingBand(row, by, bh);
+                pages::DrawSettings(Bottom(), m, row);
+                Invalidate(false, by, bh);
+            }
+            if (ToastShowing())
+            {
+                // the toast stays on top of the rows
+                pages::DrawSettings(Bottom(), m);
+                DrawToast(Bottom());
+                Invalidate(false);
+            }
+        }
+        // the top: after the cursor has nearly arrived
+        if (topWait > 0 && --topWait == 0)
         {
             pages::DrawSettingsTop(Top(), m);
             Invalidate(true);
-            redrawTop = false;
         }
         Frame();
 
@@ -745,7 +835,7 @@ void GbaSlotProcess::OpenSettings()
         Hint hints[] = { { "B", T("Back", "返回"), 1, false, false }, { "A", T("Change", "切换"), 2, false, true } };
         int hint = HintTapped(hints, 2);
         if (in.penDown || in.penUp)
-            redraw = true;
+            redraw = true; // the pressed look of the hints
         if (Pressed(key::B) || hint == 1)
         {
             Play(Sfx::Back);
@@ -759,12 +849,14 @@ void GbaSlotProcess::OpenSettings()
         else if (Repeat(key::Left) || Repeat(key::Right))
         {
             change(m.focus, Repeat(key::Left) ? -1 : 1);
-            redrawTop = true;
+            rowsDirty |= changedRows(m.focus);
+            topWait = 1;
         }
         else if (Pressed(key::A) || hint == 2)
         {
             change(m.focus, 2);
-            redrawTop = true;
+            rowsDirty |= changedRows(m.focus);
+            topWait = 1;
         }
         else if (in.penDown)
         {
@@ -778,14 +870,15 @@ void GbaSlotProcess::OpenSettings()
                 else if (row > pages::SET_BRIGHTNESS)
                     change(row, 2);
                 m.focus = row;
-                redrawTop = true;
+                rowsDirty |= changedRows(row);
+                topWait = 1;
             }
         }
         if (focus != m.focus)
         {
             m.focus = focus;
             Play(Sfx::Move);
-            redrawTop = true;
+            topWait = 3;
         }
     }
     SaveSettings();
@@ -837,13 +930,22 @@ void GbaSlotProcess::OpenTools()
     Transition(1);
     while (true)
     {
-        bool moving = list.Animate();
-        bool toast = ToastShowing();
-        if (moving || redraw || toast)
+        int moved = list.Animate();
+        pages::ToolsCursor(list);
+        if (redraw || ToastDirty())
         {
-            pages::DrawTools(Bottom(), list, items, count, nullptr);
+            pages::DrawTools(Bottom(), list, items, count);
+            DrawToast(Bottom());
             Invalidate(false);
-            redraw = toast;
+            redraw = false;
+        }
+        else if (moved & UiList::ANIM_SCROLL)
+        {
+            // a scroll redraws the list's band only
+            pages::DrawTools(Bottom(), list, items, count, true);
+            if (ToastShowing())
+                DrawToast(Bottom());
+            Invalidate(false, list.Y(), ToastShowing() ? 192 - list.Y() : list.H());
         }
         if (topWait > 0 && --topWait == 0)
         {
@@ -1506,9 +1608,13 @@ void GbaSlotProcess::Launch()
     if (_cart.superFw)
         rechecked = GbaCart::RecheckHandoff(*handoff, seed);
 
-    // the page's slide and backdrop go: the border fills the screen
+    // the page's slide, cursor and backdrop go: the border fills the screen
     *(vu32*)0x04000038 = 0;
     *(vu16*)0x05000000 = 0;
+    ui::HideCursor();
+    REG_DISPCNT_A = DISPCNT_BITMAP_BG3;
+    REG_BLDCNT_A = 0;
+    mem_setVramEMapping(MEM_VRAM_E_LCDC);
 
     // The border: in GBA mode the console shows VRAM A and B in turn, with the
     // GBA picture written into the middle; what is around it stays.
@@ -1518,7 +1624,9 @@ void GbaSlotProcess::Launch()
         char topLeft[48], topRight[40], bottomLeft[64], bottomRight[40], wish[80];
         char date[32];
         FormatDate(date, sizeof(date), clock, true);
-        mini_snprintf(topLeft, sizeof(topLeft), "%s %02d:%02d", date, clock.hour, clock.minute);
+        // the date and the weekday only: in GBA mode nothing redraws the
+        // border, so a time would stand still
+        copyUtf8(topLeft, sizeof(topLeft), date);
         copyUtf8(topRight, sizeof(topRight), _name);
         // Bottom left: this launcher's version and, while the NDS reads the
         // cart's SDRAM back wrong, what it read: "W" right after writing, "C"

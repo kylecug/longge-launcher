@@ -24,13 +24,17 @@ namespace pages
         bool powerOff;          // B powers off (the stand-alone app) or goes back
         const char* quick;      // "下屏 · 亮度 3 · 边框" under the tiles
         int focus;
-        int hx16, hy16, hw16, hh16; // the highlight, gliding (1/16 px)
     };
 
     void HomeFocusRect(int focus, int& x, int& y, int& w, int& h);
     /// @brief The focus the pen went down on, -1 none.
     int HomeHit(int x, int y);
+    /// @brief The whole page but the cursor (hardware) and the toast.
     void DrawHome(UiCanvas& c, const HomeModel& m);
+    /// @brief Only the hint bar (it changes with the focus).
+    void DrawHomeHints(UiCanvas& c, const HomeModel& m);
+    /// @brief The corner radius of the cursor on a focus.
+    int HomeCursorRadius(int focus);
     int HomeHints(const HomeModel& m, ui::Hint* hints);
     enum HomeHint { HINT_BACK = 1, HINT_MENU, HINT_LAUNCH, HINT_OPEN };
 
@@ -50,7 +54,12 @@ namespace pages
         bool gbaCard;
         const char* version;    // "Longge DS 0.13"
     };
-    void DrawHomeTop(UiCanvas& c, const HomeTopModel& m);
+    /// @brief Parts of the top screen, so that a focus change or a new
+    ///        minute redraws only its band.
+    enum { TOP_CLOCK = 1, TOP_INFO = 2, TOP_FOCUS = 4, TOP_ALL = 7 };
+    void DrawHomeTop(UiCanvas& c, const HomeTopModel& m, int parts = TOP_ALL);
+    /// @brief The rows of the top screen a part takes.
+    void HomeTopBand(int parts, int& y, int& h);
 
     // ------------------------------------------------------------ settings
 
@@ -64,7 +73,7 @@ namespace pages
         bool border, borderInfo, saveBackup, sounds;
         bool gbaCard;           // the save backup needs a Supercard
         int focus;
-        int hy16;               // the highlight's y, gliding
+        int hy16;               // the cursor's y, gliding
         int toggle16[SET_COUNT];// the toggles' knobs, 0..16
         int seg16[2];           // the segmented controls' pills (x, 1/16 px)
     };
@@ -75,7 +84,12 @@ namespace pages
     int SettingSegX(int row, int value);
     /// @brief The value tapped in a segmented row, -1 none.
     int SettingSegHit(int row, int x, int y);
-    void DrawSettings(UiCanvas& c, const SettingsModel& m);
+    /// @brief The page, or only one row of it (row >= 0: its band).
+    void DrawSettings(UiCanvas& c, const SettingsModel& m, int row = -1);
+    /// @brief The band of a row: what DrawSettings(row) redraws.
+    void SettingBand(int row, int& y, int& h);
+    /// @brief Puts the hardware cursor on the gliding row.
+    void SettingsCursor(const SettingsModel& m);
     void DrawSettingsTop(UiCanvas& c, const SettingsModel& m);
 
     // --------------------------------------------------------------- tools
@@ -91,7 +105,9 @@ namespace pages
     };
 
     void ToolsList(UiList& list);
-    void DrawTools(UiCanvas& c, const UiList& list, const ToolItem* items, int count, const char* firmware);
+    /// @brief The page, or only the list's band (listOnly: after a scroll).
+    void DrawTools(UiCanvas& c, const UiList& list, const ToolItem* items, int count, bool listOnly = false);
+    void ToolsCursor(const UiList& list);
     void DrawToolsTop(UiCanvas& c, const ToolItem& item, const char* firmware, const char* flash);
 
     // ----------------------------------------------- the picker and files
@@ -120,7 +136,12 @@ namespace pages
     };
 
     void ListView(UiList& list);
+    /// @brief The rows of the list's view (and its background): all a list
+    ///        redraws when it scrolls. The cursor isn't drawn: see ListCursor.
     void DrawRows(UiCanvas& c, const ListModel& m);
+    /// @brief Puts the hardware cursor on the list's cursor row (or hides it
+    ///        when the list is empty).
+    void ListCursor(const UiList& list);
 
     /// @brief The status bar with tabs in place of the title.
     void TabBar(UiCanvas& c, const char* const* tabs, int count, int selected, int pos16, const bool* disabled = nullptr);

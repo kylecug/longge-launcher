@@ -16,6 +16,12 @@ static inline u16 uiBlend(u16 a, u16 b, int alpha)
     return (u16)(0x8000 | ((r | (r >> 16)) & 0x7FFF));
 }
 
+#define UI_MAX_RADIUS 16
+
+/// @brief The coverage (0..32) of the pixels of a rounded corner of radius r,
+///        r x r, the corner pixel first.
+const u8* uiCornerTable(int r);
+
 /// @brief A clock digit of the generated assets.
 struct UiDigit
 {

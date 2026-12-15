@@ -5,8 +5,17 @@
 ### [Unreleased]
 
 #### Changed
-- Longge DS 0.14 (not out yet): lists stop on whole rows; a row cut in half at the top of the
-  game list or the file manager is gone. tools/ui-preview runs the page's UI code on a PC with
+- Longge DS 0.14: the cursor is drawn by the DS's sprite hardware (a soft see-through fill and an
+  antialiased edge, double-buffered in VRAM E), so moving it redraws nothing. Pages are drawn once
+  and kept; a focus change only redraws the hint bar, the top screen waits 3 frames and then
+  redraws only its description band, settings redraw only the row that changed, lists redraw only
+  the list band when they scroll. A frame meter sits at the bottom centre: the longest work time
+  of the last 60 frames in ms (16.7 = a whole frame) and the number of missed frames, red when
+  either is too much. The GBA border shows the date and weekday only (its clock stood still in GBA
+  mode). Delete checks with f_stat that each item is really gone and shows the failing step, the
+  FatFs code and the attributes if not. The delete confirmation fills only the focused button
+  (it used to fill the red Delete button while No was focused, so A quietly cancelled); a
+  cancel says so. Lists stop on whole rows. tools/ui-preview runs the page's UI code on a PC with
   scripted keys and records a video with the key sounds.
 - Longge DS 0.13: the GBA slot page is rebuilt to look and move like a DS game. Every screen is
   drawn in RAM and only the rows that changed are copied to the screen in the vertical blank, so

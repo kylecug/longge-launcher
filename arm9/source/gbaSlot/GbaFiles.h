@@ -98,8 +98,23 @@ enum class GbaFileResult
 GbaFileResult gbaFiles_copy(const char* source, const char* targetDir, IGbaFileProgress& progress,
     int item, int items);
 
-/// @brief Deletes a file or a whole folder.
+/// @brief Deletes a file or a whole folder, and checks it is gone.
 GbaFileResult gbaFiles_delete(const char* path, IGbaFileProgress& progress, int item, int items);
+
+/// @brief Where the last delete stopped: its step and what FatFs said, for
+///        the message (and a photo of it).
+enum GbaDeleteStep
+{
+    GBA_DEL_OK, GBA_DEL_STAT, GBA_DEL_CHMOD, GBA_DEL_OPENDIR, GBA_DEL_READDIR, GBA_DEL_UNLINK,
+    GBA_DEL_STILL_THERE
+};
+struct GbaDeleteError
+{
+    int step;       // GbaDeleteStep
+    int fresult;    // FRESULT of that step
+    int attrib;     // the entry's attributes when it was found
+};
+extern GbaDeleteError gGbaDeleteError;
 
 /// @brief Copies one file to an exact target path (made or overwritten),
 ///        with the read back. For the save backups.

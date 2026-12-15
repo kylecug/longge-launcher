@@ -148,7 +148,8 @@ static void picker()
     Transition(1);
     while (true)
     {
-        bool moving = list.Animate();
+        bool moving = list.Animate() != 0;
+        pages::ListCursor(list);
         int target = pages::TabX(3, sTab) << 4;
         if (tab16 < 0) tab16 = target;
         int next = Ease(tab16, target, 4); moving |= next != tab16; tab16 = next;
@@ -238,6 +239,7 @@ static void settings()
         int seg[2] = { pages::SettingSegX(pages::SET_SCREEN, m.bottom ? 1 : 0) << 4, pages::SettingSegX(pages::SET_BRIGHTNESS, m.level) << 4 };
         for (int i = 0; i < 2; i++) { n = Ease(m.seg16[i], seg[i], 3); moving |= n != m.seg16[i]; m.seg16[i] = n; }
         bool toast = ToastShowing();
+        pages::SettingsCursor(m);
         if (moving || redraw || toast) { pages::DrawSettings(Bottom(), m); Invalidate(false); redraw = toast; }
         if (redrawTop) { pages::DrawSettingsTop(Top(), m); Invalidate(true); redrawTop = false; }
         Frame();
@@ -308,14 +310,14 @@ int main(int argc, char** argv)
         pages::HomeModel m = {};
         m.game = "口袋妖怪 叶绿 Long V0.032.gba"; m.cart = "Longge SC v0.66"; m.canLaunch = true; m.gbaCard = true; m.powerOff = true;
         char quick[96]; snprintf(quick, sizeof quick, "%s · 亮度 %d · %s", S.bottom ? "下屏" : "上屏", S.level + 1, S.border ? "有边框" : "无边框");
-        m.quick = quick; m.focus = focus; m.hx16 = h16[0]; m.hy16 = h16[1]; m.hw16 = h16[2]; m.hh16 = h16[3];
+        m.quick = quick; m.focus = focus;
         pages::DrawHome(Bottom(), m); Invalidate(false);
     };
     auto drawTop = [&] {
         pages::HomeTopModel t = {};
         char lv[16]; snprintf(lv, sizeof lv, "%d / 4", S.level + 1);
         t.date = "2026年12月14日 周一"; t.name = "龙哥"; t.model = "DS Lite"; t.cart = "Longge SC v0.66 · SD 卡正常";
-        t.screen = S.bottom ? "下屏" : "上屏"; t.brightness = lv; t.border = S.border; t.focus = focus; t.gbaCard = true; t.version = "Longge DS 0.13";
+        t.screen = S.bottom ? "下屏" : "上屏"; t.brightness = lv; t.border = S.border; t.focus = focus; t.gbaCard = true; t.version = "Longge DS 0.14";
         pages::DrawHomeTop(Top(), t); Invalidate(true);
     };
     { int x, y, w, hh; pages::HomeFocusRect(focus, x, y, w, hh); h16[0] = x << 4; h16[1] = y << 4; h16[2] = w << 4; h16[3] = hh << 4; }
@@ -328,8 +330,9 @@ int main(int argc, char** argv)
         pages::HomeFocusRect(focus, x, y, w, hh);
         int target[4] = { x << 4, y << 4, w << 4, hh << 4 };
         bool moving = false;
-        for (int i = 0; i < 4; i++) { int n = Ease(h16[i], target[i], 3); moving |= n != h16[i]; h16[i] = n; }
-        if (moving || redraw || ToastShowing()) { drawHome(); redraw = ToastShowing(); }
+        for (int i = 0; i < 4; i++) { int n = Ease(h16[i], target[i], 4); moving |= n != h16[i]; h16[i] = n; }
+        SetCursor(Px(h16[0]), Px(h16[1]), Px(h16[2]), Px(h16[3]), pages::HomeCursorRadius(focus));
+        if (redraw || ToastShowing() || ToastDirty()) { drawHome(); redraw = ToastShowing(); }
         if (redrawTop) { drawTop(); redrawTop = false; }
         Frame();
         int f = focus;

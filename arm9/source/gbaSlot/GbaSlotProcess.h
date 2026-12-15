@@ -66,6 +66,8 @@ private:
     int _h16[4] = { -1, -1, -1, -1 };
     bool _redraw = true;
     bool _redrawTop = true;
+    bool _redrawHints = false;
+    int _topFocusWait = 0;
 
     u16 _accent = 0;
     u8 _accentRgb[3] = {};
@@ -75,8 +77,9 @@ private:
 
     void InitVideo();
     void MainLoop();
-    void DrawHome();
-    void DrawHomeTop();
+    void DrawHome(bool hintsOnly = false);
+    void DrawHomeTop(int parts = 7 /* pages::TOP_ALL */);
+    void PlaceHomeCursor(bool jump);
     void OpenHomeItem(int focus);
     void Leave();
     void OpenSettings();

@@ -245,41 +245,65 @@ static void managerHints(Hint* hints, int& n, bool root)
     hints[n++] = { "A", T("Open", "打开"), 4, false, true };
 }
 
-void GbaBrowser::DrawManage()
+void GbaBrowser::DrawPart(int part, int listY, int listH)
+{
+    // what a part redraws reaches the screen; the toast stays on top
+    UiCanvas& c = Bottom();
+    int y = 0, h = 192;
+    if (part == PART_LIST) { y = listY; h = listH; }
+    else if (part == PART_TABS) { y = 0; h = STATUS_H; }
+    else if (part == PART_HINTS) { y = HINT_Y; h = HINT_H; }
+    if (DrawToast(c) && y + h < 192)
+        h = 192 - y;
+    Invalidate(false, y, h);
+}
+
+void GbaBrowser::DrawManage(int part)
 {
     UiCanvas& c = Bottom();
-    Background(c);
+    if (part == PART_ALL)
+        Background(c);
     const char* tabs[2] = { T("DS card", "DS 卡"), T("GBA card", "GBA 卡") };
     bool disabled[2] = { false, !_panes[1].available };
-    pages::TabBar(c, tabs, 2, _active, _tab16, disabled);
+    if (part == PART_ALL || part == PART_TABS)
+        pages::TabBar(c, tabs, 2, _active, _tab16, disabled);
     Pane& pane = _panes[_active];
     Hint hints[4];
     int n;
     managerHints(hints, n, !pane.available || !strcmp(pane.path + 4, "/"));
     if (!pane.available)
     {
-        Icon(c, UiIcon::Cart, 24, 116, 64, gTheme.text3);
-        Text(c, Font::Body, 128, 96, T("No Supercard SD card here", "没插 Supercard，或者读不了它的 SD 卡"),
-            gTheme.warn, 240, Align::Center);
-        Text(c, Font::Body, 128, 114, T("L / R: back to the DS card", "按 L / R 换回 DS 卡"),
-            gTheme.text3, 240, Align::Center);
-        Hint back[1] = { { "B", T("Back", "返回"), 1, false, false } };
-        HintBar(c, back, 1);
+        if (part == PART_ALL)
+        {
+            Icon(c, UiIcon::Cart, 24, 116, 64, gTheme.text3);
+            Text(c, Font::Body, 128, 96, T("No Supercard SD card here", "没插 Supercard，或者读不了它的 SD 卡"),
+                gTheme.warn, 240, Align::Center);
+            Text(c, Font::Body, 128, 114, T("L / R: back to the DS card", "按 L / R 换回 DS 卡"),
+                gTheme.text3, 240, Align::Center);
+            Hint back[1] = { { "B", T("Back", "返回"), 1, false, false } };
+            HintBar(c, back, 1);
+        }
     }
     else
     {
-        char shown[GBA_PATH_MAX + 32], marked[32] = "";
-        pages::DisplayPath(shown, sizeof(shown), pane.path);
-        int count = pane.list->MarkedCount();
-        if (count)
-            mini_snprintf(marked, sizeof(marked), T("%d marked", "已选 %d"), count);
-        pages::PathLine(c, shown, marked, true);
-        pages::ListModel m = { &_list, paneRow, &pane, T("Empty folder", "空文件夹"), nullptr, true };
-        pages::DrawRows(c, m);
-        HintBar(c, hints, n);
+        if (part == PART_ALL)
+        {
+            char shown[GBA_PATH_MAX + 32], marked[32] = "";
+            pages::DisplayPath(shown, sizeof(shown), pane.path);
+            int count = pane.list->MarkedCount();
+            if (count)
+                mini_snprintf(marked, sizeof(marked), T("%d marked", "已选 %d"), count);
+            pages::PathLine(c, shown, marked, true);
+        }
+        if (part == PART_ALL || part == PART_LIST)
+        {
+            pages::ListModel m = { &_list, paneRow, &pane, T("Empty folder", "空文件夹"), nullptr, true };
+            pages::DrawRows(c, m);
+        }
+        if (part == PART_ALL)
+            HintBar(c, hints, n);
     }
-    DrawToast(c);
-    Invalidate(false);
+    DrawPart(part, _list.Y(), _list.H());
 }
 
 void GbaBrowser::DrawManageTop()
@@ -321,12 +345,23 @@ void GbaBrowser::Manage()
     while (true)
     {
         Pane& pane = _panes[_active];
-        bool moving = _list.Animate();
-        moving |= AnimateTabs(2, _active);
-        if (moving || _redraw)
+        int moved = _list.Animate();
+        bool tabs = AnimateTabs(2, _active);
+        if (pane.available)
+            pages::ListCursor(_list);
+        else
+            HideCursor();
+        if (_redraw || ToastDirty())
         {
             DrawManage();
             _redraw = false;
+        }
+        else
+        {
+            if (tabs)
+                DrawManage(PART_TABS);
+            if (moved & UiList::ANIM_SCROLL)
+                DrawManage(PART_LIST);
         }
         if (_topWait > 0 && --_topWait == 0)
             DrawManageTop();
@@ -549,12 +584,19 @@ void GbaBrowser::DeleteMarked()
         mini_snprintf(question, sizeof(question), "%s", T("Delete this?", "删除这一项？"));
     const char* detail = marked ? T("Folders go with everything in them", "文件夹连同里面的东西一起删")
         : pane.list->Name(pane.cursor);
+    // (the safe button is focused first: a "no" says so, nothing happens silently)
     if (!Confirm(question, detail, T("Delete", "删除"), T("Cancel", "取消"), true))
+    {
+        Toast(T("Nothing was deleted", "没有删除"));
         return;
+    }
     // the second question: this can't be undone
     if (!Confirm(T("Really delete?", "真的删除吗？"), T("This can't be undone", "删了就不能恢复"),
         T("Delete", "删除"), T("Keep", "不删了"), true))
+    {
+        Toast(T("Nothing was deleted", "没有删除"));
         return;
+    }
 
     SetOperation(T("Deleting", "正在删除"), true);
     GbaFileResult result = GbaFileResult::Ok;
@@ -570,9 +612,30 @@ void GbaBrowser::DeleteMarked()
     EndPanel();
     LoadPane(pane, nullptr);
     if (result == GbaFileResult::Ok)
-        Toast(T("Deleted", "删掉了"));
+    {
+        char done[48];
+        mini_snprintf(done, sizeof(done), T("Deleted %d, checked: gone", "删掉了 %d 项，查过已经没了"), item);
+        Toast(done);
+    }
+    else if (result == GbaFileResult::Cancelled)
+        Toast(T("Stopped; what was deleted stays deleted", "停了，已经删掉的不恢复"));
     else
-        Alert(T("Delete stopped", "删除没做完"), ResultText(result), AlertKind::Warning);
+    {
+        // which step and what the file system said: a photo of this tells why
+        static const char* const kStepsZh[] = { "", "查找", "去只读", "打开文件夹", "读文件夹", "删除", "删后检查" };
+        static const char* const kStepsEn[] = { "", "find", "clear read-only", "open folder", "read folder", "delete", "check after" };
+        const GbaDeleteError& e = gGbaDeleteError;
+        int step = e.step >= 0 && e.step <= GBA_DEL_STILL_THERE ? e.step : 0;
+        char detail[160];
+        if (e.step == GBA_DEL_STILL_THERE)
+            mini_snprintf(detail, sizeof(detail), T("Deleted, but still there (code %d, attr %02X)",
+                "删除说成功了，但文件还在（代码 %d，属性 %02X）"), e.fresult, e.attrib);
+        else
+            mini_snprintf(detail, sizeof(detail), T("%s at step \"%s\" (FatFs code %d, attr %02X)",
+                "%s：卡在“%s”这步（FatFs 代码 %d，属性 %02X）"), ResultText(result),
+                Chinese() ? kStepsZh[step] : kStepsEn[step], e.fresult, e.attrib);
+        Alert(T("Delete stopped", "删除没做完"), detail, AlertKind::Warning);
+    }
 }
 
 static bool badName(const char* name)
@@ -798,37 +861,49 @@ static void pickHints(Hint* hints, int& n, bool root, bool canChoose)
         hints[n++] = { "START", T("Start", "启动"), 4, true, true };
 }
 
-void GbaBrowser::DrawPick()
+void GbaBrowser::DrawPick(int part)
 {
     UiCanvas& c = Bottom();
-    Background(c);
+    if (part == PART_ALL)
+        Background(c);
     const char* tabs[3] = { T("All", "全部"), T("Recent", "最近"), T("Favourites", "收藏") };
-    pages::TabBar(c, tabs, 3, _tab, _tab16);
+    if (part == PART_ALL || part == PART_TABS)
+        pages::TabBar(c, tabs, 3, _tab, _tab16);
     Pane& pane = _panes[1];
-    char shown[GBA_PATH_MAX + 32];
-    if (_tab == 0)
-        pages::DisplayPath(shown, sizeof(shown), pane.path);
-    else
-        mini_snprintf(shown, sizeof(shown), "%s", _tab == 1 ? T("Played last on the GBA card", "在 GBA 卡上最近玩过的")
-            : T("The GBA card's favourites", "GBA 卡上的收藏"));
-    char count[16] = "";
     int items = _tab == 0 ? pane.list->Count() : _lines->Count();
-    if (items)
-        mini_snprintf(count, sizeof(count), "%d", items);
-    pages::PathLine(c, shown, count, false);
-    PickRowContext ctx = { this, &pane, _lines, _favorites, _tab };
-    pages::ListModel m = { &_list, pickRow, &ctx,
-        _tab == 0 ? T("No games here", "这里没有游戏") : _tab == 1 ? T("Nothing played yet", "还没有玩过的")
-            : T("No favourites yet", "还没有收藏"),
-        _tab == 2 ? T("X on a game adds it", "在游戏上按 X 就加进来") : nullptr, false };
-    pages::DrawRows(c, m);
-    Hint hints[4];
-    int n;
-    bool root = _tab != 0 || !strcmp(pane.path + 4, "/");
-    pickHints(hints, n, root, items > 0 && !PickSelectedIsDir());
-    HintBar(c, hints, n);
-    DrawToast(c);
-    Invalidate(false);
+    if (part == PART_ALL)
+    {
+        char shown[GBA_PATH_MAX + 32];
+        if (_tab == 0)
+            pages::DisplayPath(shown, sizeof(shown), pane.path);
+        else
+            mini_snprintf(shown, sizeof(shown), "%s", _tab == 1 ? T("Played last on the GBA card", "在 GBA 卡上最近玩过的")
+                : T("The GBA card's favourites", "GBA 卡上的收藏"));
+        char count[16] = "";
+        if (items)
+            mini_snprintf(count, sizeof(count), "%d", items);
+        pages::PathLine(c, shown, count, false);
+    }
+    if (part == PART_ALL || part == PART_LIST)
+    {
+        PickRowContext ctx = { this, &pane, _lines, _favorites, _tab };
+        pages::ListModel m = { &_list, pickRow, &ctx,
+            _tab == 0 ? T("No games here", "这里没有游戏") : _tab == 1 ? T("Nothing played yet", "还没有玩过的")
+                : T("No favourites yet", "还没有收藏"),
+            _tab == 2 ? T("X on a game adds it", "在游戏上按 X 就加进来") : nullptr, false };
+        pages::DrawRows(c, m);
+    }
+    if (part == PART_ALL || part == PART_HINTS)
+    {
+        Hint hints[4];
+        int n;
+        bool root = _tab != 0 || !strcmp(pane.path + 4, "/");
+        bool canChoose = items > 0 && !PickSelectedIsDir();
+        pickHints(hints, n, root, canChoose);
+        HintBar(c, hints, n);
+        _hintsDrawn = (root ? 2 : 0) | (canChoose ? 1 : 0);
+    }
+    DrawPart(part, _list.Y(), _list.H());
 }
 
 /// @brief The screenshots the firmware took of this game, newest first:
@@ -1061,12 +1136,26 @@ GbaBrowser::PickResult GbaBrowser::Pick(char* path, int pathSize)
     char selected[GBA_PATH_MAX];
     while (true)
     {
-        bool moving = _list.Animate();
-        moving |= AnimateTabs(3, _tab);
-        if (moving || _redraw)
+        int moved = _list.Animate();
+        bool tabs = AnimateTabs(3, _tab);
+        pages::ListCursor(_list);
+        if (_redraw || ToastDirty())
         {
             DrawPick();
             _redraw = false;
+        }
+        else
+        {
+            if (tabs)
+                DrawPick(PART_TABS);
+            if (moved & UiList::ANIM_SCROLL)
+                DrawPick(PART_LIST);
+            // the hints follow the row: a folder opens, a game is chosen
+            int items = _tab == 0 ? pane.list->Count() : _lines->Count();
+            bool root = _tab != 0 || !strcmp(pane.path + 4, "/");
+            int hintsNow = (root ? 2 : 0) | (items > 0 && !PickSelectedIsDir() ? 1 : 0);
+            if (hintsNow != _hintsDrawn)
+                DrawPick(PART_HINTS);
         }
         if (_topWait > 0 && --_topWait == 0)
             DrawPickTop();
