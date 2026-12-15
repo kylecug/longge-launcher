@@ -129,15 +129,18 @@ void RecyclerView::Update()
     {
         auto itemPosition = GetItemPosition(_selectedItem->itemIdx);
         int maxScroll = GetMaxScrollOffset();
+        // with the padding as a margin, so a frame or glow drawn around the
+        // item stays on screen too
+        int margin = GetEdgeMargin();
         if (_mode == Mode::HorizontalList || _mode == Mode::HorizontalGrid)
         {
-            _scroll.Clamp(std::clamp(-itemPosition.x, maxScroll, 0),
-                std::clamp(-itemPosition.x + _width - _itemWidth, maxScroll, 0));
+            _scroll.Clamp(std::clamp(-itemPosition.x + margin, maxScroll, 0),
+                std::clamp(-itemPosition.x + _width - _itemWidth - margin, maxScroll, 0));
         }
         else
         {
-            _scroll.Clamp(std::clamp(-itemPosition.y, maxScroll, 0),
-                std::clamp(-itemPosition.y + _height - _itemHeight, maxScroll, 0));
+            _scroll.Clamp(std::clamp(-itemPosition.y + margin, maxScroll, 0),
+                std::clamp(-itemPosition.y + _height - _itemHeight - margin, maxScroll, 0));
         }
     }
 
@@ -148,6 +151,8 @@ void RecyclerView::Update()
         _highlightVisibility = focused
             ? std::min(256, _highlightVisibility + step)
             : std::max(0, _highlightVisibility - step);
+        // the grid frame's landing: about 100 ms
+        _highlightPop = std::min(256, _highlightPop + (FrameRate::Frames(60) != 60 ? 34 : 43));
     }
 
     int rangeStartIndex = 0;
@@ -220,8 +225,26 @@ void RecyclerView::Draw(GraphicsContext& graphicsContext)
 {
     if (_selectionHighlight && _highlightValid && _highlightVisibility > 0 && _itemCount != 0)
     {
-        int x = _position.x + _xOffset + _highlightX.GetValue();
-        int y = _position.y + _yOffset + _highlightY.GetValue();
+        int x, y;
+        int visibility = _highlightVisibility;
+        int grow = 0;
+        if (IsGrid() && _selectedItem)
+        {
+            // the frame sits on the selected cell itself, so it is always
+            // square on it; it lands from a little larger and fades in
+            auto target = GetItemPosition(_selectedItem->itemIdx);
+            x = _position.x + _xOffset + target.x;
+            y = _position.y + _yOffset + target.y;
+            int pop = _highlightPop;
+            int eased = 256 - ((256 - pop) * (256 - pop) >> 8);
+            grow = ((256 - eased) * 4 + 128) >> 8;
+            visibility = (visibility * std::max(64, eased)) >> 8;
+        }
+        else
+        {
+            x = _position.x + _xOffset + _highlightX.GetValue();
+            y = _position.y + _yOffset + _highlightY.GetValue();
+        }
         if (_keepSelectionVisible)
         {
             // the scroll may run ahead of the sliding highlight; keep it on screen
@@ -230,7 +253,8 @@ void RecyclerView::Draw(GraphicsContext& graphicsContext)
             else
                 y = std::clamp(y, _position.y, _position.y + _height - _itemHeight);
         }
-        _selectionHighlight->Draw(graphicsContext, Rectangle(x, y, _itemWidth, _itemHeight), _highlightVisibility);
+        _selectionHighlight->Draw(graphicsContext,
+            Rectangle(x - grow, y - grow, _itemWidth + 2 * grow, _itemHeight + 2 * grow), visibility);
     }
 
     for (u32 i = _viewPoolFreeCount; i < _viewPoolTotalCount; i++)
@@ -732,6 +756,11 @@ void RecyclerView::SetSelectedItem(int itemIdx)
 void RecyclerView::MoveHighlightTo(int itemIdx)
 {
     auto target = GetItemPosition(itemIdx);
+    if (IsGrid() && _highlightValid &&
+        (target.x != _highlightX.GetTargetValue() || target.y != _highlightY.GetTargetValue()))
+    {
+        _highlightPop = 0;
+    }
     if (!_highlightValid)
     {
         _highlightX.Set(target.x);

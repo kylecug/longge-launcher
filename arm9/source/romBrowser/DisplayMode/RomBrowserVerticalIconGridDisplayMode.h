@@ -20,8 +20,9 @@ public:
     SharedPtr<RecyclerViewBase> CreateRecyclerView(const IRomBrowserViewFactory* romBrowserViewFactory) const override
     {
         auto recyclerView = RecyclerView::CreateShared(42, 0, 256 - 42, 192, RecyclerView::Mode::VerticalGrid);
-        recyclerView->SetPadding(0, 3);
-        recyclerView->SetItemSpacing(9, 6);
+        // room for the selection frame and its glow at the top and the bottom
+        recyclerView->SetPadding(0, 7);
+        recyclerView->SetItemSpacing(9, 7);
         return recyclerView;
     }
 

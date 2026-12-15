@@ -20,8 +20,10 @@ public:
     SharedPtr<RecyclerViewBase> CreateRecyclerView(const IRomBrowserViewFactory* romBrowserViewFactory) const override
     {
         auto recyclerView = RecyclerView::CreateShared(0, 42, 256, 192 - 42, RecyclerView::Mode::HorizontalGrid);
-        recyclerView->SetPadding(10, 0);
-        recyclerView->SetItemSpacing(7, 4);
+        // 7 px between the rows too, or the next row's cell covers the frame's
+        // lower edge; three rows of 44 then leave 2 px above and below
+        recyclerView->SetPadding(10, 2);
+        recyclerView->SetItemSpacing(7, 7);
         return recyclerView;
     }
 

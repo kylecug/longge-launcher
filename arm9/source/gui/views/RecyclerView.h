@@ -123,6 +123,10 @@ private:
     bool _highlightValid = false;
     /// @brief 0 to 256: the highlight fades with the focus of the list.
     int _highlightVisibility = 0;
+    /// @brief 0 to 256: in the grids the frame does not slide across the cells
+    ///        (they would cover most of it on the way); it lands on the new cell
+    ///        at once and settles in from a little larger as this grows.
+    int _highlightPop = 256;
     /// @brief Off while the list is dragged by touch, so the selection may scroll away.
     bool _keepSelectionVisible = true;
     ISelectionHighlight* _selectionHighlight = nullptr;
@@ -152,6 +156,12 @@ private:
     Point GetItemPosition(int itemIdx);
     void MoveHighlightTo(int itemIdx);
     void UpdateFocusAmounts();
+    bool IsGrid() const { return _mode == Mode::VerticalGrid || _mode == Mode::HorizontalGrid; }
+    /// @brief How far the selection is kept from the edges along the scroll axis.
+    int GetEdgeMargin() const
+    {
+        return (_mode == Mode::HorizontalList || _mode == Mode::HorizontalGrid) ? _xPadding : _yPadding;
+    }
 
     SharedPtr<View> MoveFocusHorizontal(const SharedPtr<View>& currentFocus, FocusMoveDirection direction, View* source);
     SharedPtr<View> MoveFocusVertical(const SharedPtr<View>& currentFocus, FocusMoveDirection direction, View* source);
