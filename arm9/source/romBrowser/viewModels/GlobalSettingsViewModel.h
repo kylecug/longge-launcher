@@ -15,6 +15,15 @@ public:
     bool IsRefresh75HzEnabled() const { return _romBrowserController->IsRefresh75HzEnabled(); }
     void ToggleRefresh75Hz() { _romBrowserController->SetRefresh75HzEnabled(!IsRefresh75HzEnabled()); }
 
+    bool IsAutoStartEnabled() const { return _romBrowserController->IsAutoStartEnabled(); }
+    void ToggleAutoStart() { _romBrowserController->SetAutoStartEnabled(!IsAutoStartEnabled()); }
+
+    bool IsKeySoundsEnabled() const { return _romBrowserController->IsKeySoundsEnabled(); }
+    void ToggleKeySounds() { _romBrowserController->SetKeySoundsEnabled(!IsKeySoundsEnabled()); }
+
+    bool IsShowHiddenGamesEnabled() const { return _romBrowserController->IsShowHiddenGamesEnabled(); }
+    void ToggleShowHiddenGames() { _romBrowserController->SetShowHiddenGamesEnabled(!IsShowHiddenGamesEnabled()); }
+
     void Close() { _romBrowserController->HideGlobalSettings(); }
 
 private:

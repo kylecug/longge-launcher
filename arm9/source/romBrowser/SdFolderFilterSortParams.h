@@ -26,6 +26,8 @@ public:
     /// @brief When true, folders named "saves" are dropped: with the saves folder setting
     ///        on they hold save files the browser has nothing to show for.
     bool hideSavesFolders = false;
+    /// @brief When true, games hidden from the Y menu are dropped. Requires gameDataService.
+    bool hideHiddenGames = false;
     const IGameDataService* gameDataService = nullptr;
 
     SdFolderFilterSortParams() { }

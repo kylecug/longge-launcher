@@ -100,6 +100,20 @@ public:
     /// @brief The experimental 75 Hz refresh rate (see FrameRate), saved at once.
     virtual bool IsRefresh75HzEnabled() const = 0;
     virtual void SetRefresh75HzEnabled(bool enabled) = 0;
+    /// @brief Starting the last game when the launcher starts, saved at once.
+    virtual bool IsAutoStartEnabled() const = 0;
+    virtual void SetAutoStartEnabled(bool enabled) = 0;
+    /// @brief Key sounds, saved at once.
+    virtual bool IsKeySoundsEnabled() const = 0;
+    virtual void SetKeySoundsEnabled(bool enabled) = 0;
+    /// @brief Whether hidden games show in the list. Changing it rebuilds the list and
+    ///        closes the settings sheet.
+    virtual bool IsShowHiddenGamesEnabled() const = 0;
+    virtual void SetShowHiddenGamesEnabled(bool enabled) = 0;
+    /// @brief Hides the highlighted game from the list, or shows it again. Rebuilds the
+    ///        list and closes the menu.
+    virtual bool IsSelectedHidden() const = 0;
+    virtual void ToggleHiddenOfSelected() = 0;
 
     virtual void Update() = 0;
 

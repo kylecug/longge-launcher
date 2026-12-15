@@ -68,6 +68,9 @@ public:
     /// @brief Changes the text at the end, for an item made with one.
     void SetStateText(const char* stateText) { _stateLabel->SetText(stateText); }
 
+    /// @brief Changes the name, as Hide game does for a game that is hidden already.
+    void SetName(const char* name) { _nameLabel->SetText(name); }
+
 private:
     IMenuItemHost* _sheet;
     int _index;
@@ -141,6 +144,7 @@ private:
         ITEM_FAVORITES_FILTER,
         ITEM_COMPLETED_FILTER,
         ITEM_CHEATS,
+        ITEM_HIDE,
         ITEM_COUNT
     };
 

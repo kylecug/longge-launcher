@@ -42,6 +42,9 @@ struct GameDataEntry
     bool favorite = false;
     /// @brief Marked as finished by the user (long-press X in the browser).
     bool completed = false;
+    /// @brief Hidden from the list from the Y menu; shown again with the settings
+    ///        sheet's "Show hidden".
+    bool hidden = false;
     /// @brief The save slot the game was started on last time, which the save
     ///        picker opens on (see RomBrowserController::LaunchFile).
     ///        0 is the regular .sav, 1 to IGameDataService::kMaxSaveSlot use

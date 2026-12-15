@@ -21,6 +21,8 @@
 #include "SaveFileName.h"
 #include "SaveSlotIndex.h"
 #include "gui/FrameRate.h"
+#include "gui/KeySounds.h"
+#include "BootKeys.h"
 #include "RomBrowserController.h"
 
 RomBrowserController::RomBrowserController(
@@ -558,6 +560,85 @@ void RomBrowserController::HideGlobalSettings()
     _stateMachine.Fire(RomBrowserStateTrigger::HideGlobalSettings);
 }
 
+bool RomBrowserController::IsAutoStartEnabled() const
+{
+    return _appSettingsService->GetAppSettings().autoStart;
+}
+
+void RomBrowserController::SetAutoStartEnabled(bool enabled)
+{
+    _appSettingsService->GetAppSettings().autoStart = enabled;
+    _ioTaskQueue->Enqueue([this] (const vu8& cancelRequested)
+    {
+        _appSettingsService->Save();
+        return TaskResult<void>::Completed();
+    });
+}
+
+bool RomBrowserController::IsKeySoundsEnabled() const
+{
+    return _appSettingsService->GetAppSettings().keySounds;
+}
+
+void RomBrowserController::SetKeySoundsEnabled(bool enabled)
+{
+    _appSettingsService->GetAppSettings().keySounds = enabled;
+    KeySounds::SetEnabled(enabled);
+    _ioTaskQueue->Enqueue([this] (const vu8& cancelRequested)
+    {
+        _appSettingsService->Save();
+        return TaskResult<void>::Completed();
+    });
+}
+
+bool RomBrowserController::IsShowHiddenGamesEnabled() const
+{
+    return _appSettingsService->GetAppSettings().showHiddenGames;
+}
+
+void RomBrowserController::SetShowHiddenGamesEnabled(bool enabled)
+{
+    _appSettingsService->GetAppSettings().showHiddenGames = enabled;
+    _ioTaskQueue->Enqueue([this] (const vu8& cancelRequested)
+    {
+        _appSettingsService->Save();
+        return TaskResult<void>::Completed();
+    });
+    _stateMachine.Fire(RomBrowserStateTrigger::ChangeDisplayMode);
+}
+
+bool RomBrowserController::IsSelectedHidden() const
+{
+    const FileInfo* game = GetSelectedGame();
+    if (!game)
+        return false;
+    const auto* entry = _gameDataService->GetEntry(game->GetFileName());
+    return entry && entry->hidden;
+}
+
+void RomBrowserController::ToggleHiddenOfSelected()
+{
+    const FileInfo* game = GetSelectedGame();
+    if (!game)
+        return;
+    bool hiding = !IsSelectedHidden();
+    if (hiding && !IsShowHiddenGamesEnabled())
+    {
+        // the game leaves the list, so the highlight moves to the one after it, or
+        // before it at the end
+        auto& files = _romBrowserViewModel->GetFileInfoManager();
+        int selected = _romBrowserViewModel->GetSelectedItem();
+        int count = (int)files.GetItemCount();
+        int neighbor = selected + 1 < count ? selected + 1 : selected - 1;
+        _selectAfterRebuild[0] = 0;
+        if (neighbor >= 0)
+            strlcpy(_selectAfterRebuild, files.GetItem(neighbor).GetFileName(), sizeof(_selectAfterRebuild));
+    }
+    _gameDataService->ToggleHidden(game->GetFileName(), nullptr);
+    _gameDataService->SaveAsync(_ioTaskQueue);
+    _stateMachine.Fire(RomBrowserStateTrigger::ChangeDisplayMode);
+}
+
 bool RomBrowserController::IsRefresh75HzEnabled() const
 {
     return _appSettingsService->GetAppSettings().refresh75Hz;
@@ -634,6 +715,15 @@ void RomBrowserController::Update()
                 _gameDataService->SaveAsync(_ioTaskQueue);
             }
             const auto& lastUsed = _appSettingsService->GetAppSettings().lastUsedFilePath;
+            // Auto start goes once a power-on: coming back from the settings screen
+            // also passes through here, and B held at the switch-on skips it.
+            static bool sAutoStartChecked = false;
+            if (!sAutoStartChecked)
+            {
+                sAutoStartChecked = true;
+                _autoStartPending = _appSettingsService->GetAppSettings().autoStart &&
+                    strlen(lastUsed.GetString()) != 0 && !BootKeys::IsHeld(1 << 1);
+            }
             if (strlen(lastUsed.GetString()) != 0)
             {
                 NavigateToPath(lastUsed.GetString());
@@ -646,6 +736,12 @@ void RomBrowserController::Update()
         }
         case RomBrowserState::Browser:
         {
+            if (_autoStartPending && !_stateMachine.HasStateChanged())
+            {
+                _autoStartPending = false;
+                TryAutoStart();
+                break;
+            }
             // once, a frame after the first listing shows, so it waits behind that listing's icons
             if (!_loaderApiVersionQueued && !_stateMachine.HasStateChanged())
             {
@@ -1016,6 +1112,32 @@ void RomBrowserController::BeginLaunch()
     });
 }
 
+void RomBrowserController::TryAutoStart()
+{
+    // B held now (not only at the switch-on) still keeps the launcher up
+    if (BootKeys::IsBHeldNow())
+        return;
+    // the folder of the last game opened with it highlighted, if it is still there
+    const FileInfo* game = GetSelectedGame();
+    const char* lastUsed = _appSettingsService->GetAppSettings().lastUsedFilePath.GetString();
+    const char* lastName = strrchr(lastUsed, '/');
+    lastName = lastName ? lastName + 1 : lastUsed;
+    if (!game || strcasecmp(game->GetFileName(), lastName) != 0)
+        return;
+    // on the save it was started on last time, rather than asking
+    u32 saveSlot = 0;
+    if (game->GetFileType()->UsesLoaderSave())
+    {
+        const auto* entry = _gameDataService->GetEntry(game->GetFileName());
+        saveSlot = entry ? entry->saveSlot : 0;
+        if (saveSlot != 0 && !game->AreSaveSlotsIncomplete() && !(game->GetSaveSlots() & (1 << saveSlot)))
+            saveSlot = 0;
+    }
+    _triggerFileInfo = FileInfo(*game);
+    _triggerGameCode[0] = 0;
+    LaunchSaveSlot(saveSlot);
+}
+
 void RomBrowserController::HandleChangeDisplayModeTrigger()
 {
     LOG_DEBUG("RomBrowserStateTrigger::ChangeDisplayMode\n");
@@ -1029,6 +1151,11 @@ void RomBrowserController::HandleChangeDisplayModeTrigger()
         auto& files = _romBrowserViewModel->GetFileInfoManager();
         if (selected >= 0 && (u32)selected < files.GetItemCount())
             strlcpy(selectedName, files.GetItem(selected).GetFileName(), sizeof(selectedName));
+    }
+    if (_selectAfterRebuild[0] != 0)
+    {
+        strlcpy(selectedName, _selectAfterRebuild, sizeof(selectedName));
+        _selectAfterRebuild[0] = 0;
     }
     _romBrowserViewModel = SharedPtr<RomBrowserViewModel>::MakeShared(this,
         selectedName[0] != 0 ? selectedName : nullptr);

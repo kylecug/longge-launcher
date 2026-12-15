@@ -32,6 +32,9 @@ private:
         ITEM_THEME = 0,
         ITEM_DISPLAY,
         ITEM_REFRESH_75HZ,
+        ITEM_AUTO_START,
+        ITEM_KEY_SOUNDS,
+        ITEM_SHOW_HIDDEN,
         ITEM_COUNT
     };
 
@@ -40,6 +43,11 @@ private:
     SharedPtr<Label2DView> _titleLabel;
     SharedPtr<Label2DView> _noteLabel;
     SharedPtr<MenuItemView> _items[ITEM_COUNT];
+
+    bool IsToggle(int index) const;
+    bool GetToggle(int index) const;
+    void UpdateNote(int index);
+    int _notedItem = -1;
 
     GlobalSettingsBottomSheetView(SharedPtr<GlobalSettingsViewModel> viewModel,
         const MaterialColorScheme* materialColorScheme, const IFontRepository* fontRepository);

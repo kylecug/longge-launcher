@@ -23,6 +23,7 @@
 #include "checkIcon.h"
 #include "infoIcon.h"
 #include "cheatIcon.h"
+#include "hiddenIcon.h"
 #include "MenuBottomSheetView.h"
 
 // Placed from the sheet's top edge, which rests at y 32 once the sheet is open.
@@ -83,7 +84,8 @@ static constexpr MenuEntry kEntries[] =
     { "Language", 1, 0 },
     { "Only favorites", 3, 1 },
     { "Only completed", 4, 0 },
-    { "Cheats", 0, 0 }
+    { "Cheats", 0, 0 },
+    { "Hide game", 4, 1 }
 };
 
 // By PicoLoaderGameLanguage, from Japanese to Korean.
@@ -262,6 +264,8 @@ MenuBottomSheetView::MenuBottomSheetView(SharedPtr<MenuViewModel> viewModel,
     _items[ITEM_NEW_SAVE]->SetEnabled(newSaveSlot != 0);
     _items[ITEM_LANGUAGE]->SetEnabled(_viewModel->CanPickGameLanguage());
     _items[ITEM_CHEATS]->SetEnabled(_isDsGame);
+    if (_viewModel->IsSelectedHidden())
+        _items[ITEM_HIDE]->SetName("Unhide game");
 }
 
 void MenuBottomSheetView::InitVram(const VramContext& vramContext)
@@ -273,10 +277,10 @@ void MenuBottomSheetView::InitVram(const VramContext& vramContext)
         return;
     static const unsigned int* const kTiles[ITEM_COUNT] =
         { recentIconTiles, smallHeartIconFilledTiles, statsIconTiles, trashIconTiles, plusIconTiles,
-          languageIconTiles, heartIconTiles, checkIconTiles, cheatIconTiles };
+          languageIconTiles, heartIconTiles, checkIconTiles, cheatIconTiles, hiddenIconTiles };
     static const u32 kTilesLength[ITEM_COUNT] =
         { recentIconTilesLen, smallHeartIconFilledTilesLen, statsIconTilesLen, trashIconTilesLen, plusIconTilesLen,
-          languageIconTilesLen, heartIconTilesLen, checkIconTilesLen, cheatIconTilesLen };
+          languageIconTilesLen, heartIconTilesLen, checkIconTilesLen, cheatIconTilesLen, hiddenIconTilesLen };
     _aboutButton->SetIconVramOffset(LoadSprite(*objVramManager, infoIconTiles, infoIconTilesLen));
     u32 selectorVramOffset = LoadSprite(*objVramManager, cheatSelectorTiles, cheatSelectorTilesLen);
     for (int i = 0; i < ITEM_COUNT; i++)
@@ -325,6 +329,8 @@ void MenuBottomSheetView::Update()
         _items[i]->SetPosition(x, y + ROWS_Y + GetRow(i) * ROW_SPACING);
     }
     _items[ITEM_DELETE]->SetEnabled(_viewModel->CanDeleteSelected());
+    _items[ITEM_HIDE]->SetEnabled(_viewModel->CanHideSelected());
+    _items[ITEM_HIDE]->SetActive(_viewModel->IsSelectedHidden());
     _items[ITEM_FAVORITES_FILTER]->SetActive(_viewModel->IsFavoritesFilterEnabled());
     _items[ITEM_COMPLETED_FILTER]->SetActive(_viewModel->IsCompletedFilterEnabled());
     BottomSheetView::Update();
@@ -442,6 +448,9 @@ void MenuBottomSheetView::Activate(int index)
         case ITEM_CHEATS:
             // faded and inert without a game: the view model checks
             _viewModel->ShowCheats();
+            break;
+        case ITEM_HIDE:
+            _viewModel->ToggleHiddenOfSelected();
             break;
     }
 }

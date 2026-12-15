@@ -48,6 +48,13 @@ std::unique_ptr<const FileInfo*[]> SdFolder::FilterAndSort(
             if (!entry || !entry->completed)
                 continue;
         }
+        if (filterSortParams.hideHiddenGames && filterSortParams.gameDataService &&
+            classification != FileTypeClassification::Folder)
+        {
+            const auto* entry = filterSortParams.gameDataService->GetEntry(file->GetFileName());
+            if (entry && entry->hidden)
+                continue;
+        }
         if (filterSortParams.hideEmptyFolders &&
             classification == FileTypeClassification::Folder && file->IsEmptyFolder())
         {

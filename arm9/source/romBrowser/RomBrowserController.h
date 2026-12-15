@@ -76,6 +76,14 @@ public:
     void HideGlobalSettings() override;
     bool IsRefresh75HzEnabled() const override;
     void SetRefresh75HzEnabled(bool enabled) override;
+    bool IsAutoStartEnabled() const override;
+    void SetAutoStartEnabled(bool enabled) override;
+    bool IsKeySoundsEnabled() const override;
+    void SetKeySoundsEnabled(bool enabled) override;
+    bool IsShowHiddenGamesEnabled() const override;
+    void SetShowHiddenGamesEnabled(bool enabled) override;
+    bool IsSelectedHidden() const override;
+    void ToggleHiddenOfSelected() override;
 
     void Update() override;
 
@@ -150,6 +158,12 @@ private:
     TaskQueueBase* _bgTaskQueue;
     bool _favoritesFilter = false;
     bool _completedFilter = false;
+    /// @brief Set in the Start state when the last game is to start once its folder shows.
+    bool _autoStartPending = false;
+    /// @brief The file to highlight after the next list rebuild, when the highlighted
+    ///        one is leaving the list (a game just hidden); empty otherwise.
+    TCHAR _selectAfterRebuild[256] = "";
+    void TryAutoStart();
     bool _bigStepJumpPending = false;
     TCHAR _triggerGameCode[8];
 

@@ -17,6 +17,7 @@
 #define KEY_GAME_CODE         "gameCode"
 #define KEY_FAVORITE          "favorite"
 #define KEY_COMPLETED         "completed"
+#define KEY_HIDDEN            "hidden"
 #define KEY_LAUNCH_COUNT      "launchCount"
 #define KEY_PLAY_MINUTES      "playMinutes"
 #define KEY_PLAY_SECONDS      "playSeconds"
@@ -208,6 +209,15 @@ void JsonGameDataService::ToggleCompleted(const char* fileName, const char* game
     _version++;
 }
 
+void JsonGameDataService::ToggleHidden(const char* fileName, const char* gameCode)
+{
+    auto* entry = GetOrCreateEntry(fileName, gameCode);
+    if (!entry)
+        return;
+    entry->hidden = !entry->hidden;
+    _version++;
+}
+
 bool JsonGameDataService::BackfillPath(const char* fileName, const char* fullPath)
 {
     if (!fullPath || fullPath[0] == 0)
@@ -387,7 +397,7 @@ void JsonGameDataService::SaveAsync(TaskQueueBase* ioTaskQueue)
                 hasSaveInfo |= !isEmpty(save);
         }
         // entries reset back to all-default state are pruned on write
-        if (!entry.favorite && !entry.completed && entry.launchCount == 0 && entry.playMinutes == 0 &&
+        if (!entry.favorite && !entry.completed && !entry.hidden && entry.launchCount == 0 && entry.playMinutes == 0 &&
             entry.playSeconds == 0 && entry.saveSlot == 0 && entry.gameLanguage == PLOAD_GAME_LANGUAGE_AUTO &&
             !hasSaveInfo)
             continue;
@@ -398,6 +408,8 @@ void JsonGameDataService::SaveAsync(TaskQueueBase* ioTaskQueue)
             game[KEY_FAVORITE] = true;
         if (entry.completed)
             game[KEY_COMPLETED] = true;
+        if (entry.hidden)
+            game[KEY_HIDDEN] = true;
         if (entry.launchCount > 0)
             game[KEY_LAUNCH_COUNT] = entry.launchCount;
         if (entry.playMinutes > 0)
@@ -587,6 +599,7 @@ void JsonGameDataService::Load()
             continue;
         entry->favorite = item.value()[KEY_FAVORITE] | false;
         entry->completed = item.value()[KEY_COMPLETED] | false;
+        entry->hidden = item.value()[KEY_HIDDEN] | false;
         entry->launchCount = item.value()[KEY_LAUNCH_COUNT] | 0u;
         entry->playMinutes = item.value()[KEY_PLAY_MINUTES] | 0u;
         entry->playSeconds = item.value()[KEY_PLAY_SECONDS] | 0u;

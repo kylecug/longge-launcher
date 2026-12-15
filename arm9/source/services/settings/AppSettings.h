@@ -23,6 +23,13 @@ public:
     /// @brief The experimental 75 Hz refresh rate (see FrameRate). Holding SELECT
     ///        while the launcher starts leaves it off for that run.
     bool refresh75Hz = false;
+    /// @brief Starts the game launched last as soon as the launcher is up, unless B is
+    ///        held while it starts (see RomBrowserController's Start state).
+    bool autoStart = false;
+    /// @brief Short clicks on moving and choosing (see KeySounds).
+    bool keySounds = true;
+    /// @brief Whether games hidden from the Y menu still show in the list.
+    bool showHiddenGames = false;
     RomBrowserDisplaySettings romBrowserDisplaySettings;
 
     std::unique_ptr<FileAssociation[]> fileAssociations;

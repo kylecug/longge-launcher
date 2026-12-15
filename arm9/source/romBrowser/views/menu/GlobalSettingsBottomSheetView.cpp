@@ -13,6 +13,9 @@
 #include "themeIcon.h"
 #include "listIcon.h"
 #include "speedIcon.h"
+#include "autoStartIcon.h"
+#include "soundIcon.h"
+#include "hiddenIcon.h"
 #include "GlobalSettingsBottomSheetView.h"
 
 // The same grid as the game menu (see MenuBottomSheetView.cpp).
@@ -41,7 +44,21 @@ static constexpr SettingsEntry kEntries[] =
 {
     { "Theme", 0, 0 },
     { "Display", 0, 1 },
-    { "75 Hz", 1, 0 }
+    { "75 Hz", 1, 0 },
+    { "Auto start", 1, 1 },
+    { "Sounds", 2, 0 },
+    { "Hidden", 2, 1 }
+};
+
+// The line under the grid explains the focused setting.
+static const char* const kNotes[] =
+{
+    "Colours, layout and the background of the launcher.",
+    "Brightness and how games are listed.",
+    "75 Hz is a test. Hold SELECT while starting to turn it off.",
+    "Starts the last game at power on. Hold B to skip it.",
+    "Soft clicks when you move and press buttons.",
+    "Shows the games you hid, so you can unhide them."
 };
 
 static const char* GetOnOff(bool on)
@@ -61,14 +78,15 @@ GlobalSettingsBottomSheetView::GlobalSettingsBottomSheetView(SharedPtr<GlobalSet
     static_assert(std::size(kEntries) == ITEM_COUNT, "one entry per item");
     for (int i = 0; i < ITEM_COUNT; i++)
     {
-        const char* stateText = i == ITEM_REFRESH_75HZ ? GetOnOff(_viewModel->IsRefresh75HzEnabled()) : nullptr;
+        const char* stateText = IsToggle(i) ? GetOnOff(GetToggle(i)) : nullptr;
         _items[i] = MenuItemView::CreateShared(this, i, CELL_WIDTH, kEntries[i].name, stateText,
             kCompletedGreen, materialColorScheme, fontRepository);
         AddChildTail(_items[i].GetPointer());
     }
 
     _noteLabel = Label2DView::CreateShared(NOTE_WIDTH, 16, 64, fontRepository->GetFont(FontType::Medium7_5));
-    _noteLabel->SetText("75 Hz is a test. Hold SELECT while starting to turn it off.");
+    _noteLabel->SetText(kNotes[ITEM_THEME]);
+    _notedItem = ITEM_THEME;
     AddChildTail(_noteLabel.GetPointer());
 }
 
@@ -79,8 +97,10 @@ void GlobalSettingsBottomSheetView::InitVram(const VramContext& vramContext)
     const auto objVramManager = vramContext.GetObjVramManager();
     if (!objVramManager)
         return;
-    static const unsigned int* const kTiles[ITEM_COUNT] = { themeIconTiles, listIconTiles, speedIconTiles };
-    static const u32 kTilesLength[ITEM_COUNT] = { themeIconTilesLen, listIconTilesLen, speedIconTilesLen };
+    static const unsigned int* const kTiles[ITEM_COUNT] =
+        { themeIconTiles, listIconTiles, speedIconTiles, autoStartIconTiles, soundIconTiles, hiddenIconTiles };
+    static const u32 kTilesLength[ITEM_COUNT] =
+        { themeIconTilesLen, listIconTilesLen, speedIconTilesLen, autoStartIconTilesLen, soundIconTilesLen, hiddenIconTilesLen };
     auto load = [&] (const unsigned int* tiles, u32 length)
     {
         u32 vramOffset = objVramManager->Alloc(length);
@@ -116,7 +136,13 @@ void GlobalSettingsBottomSheetView::Update()
         _items[i]->SetPosition(x, y + ROWS_Y + kEntries[i].row * ROW_SPACING);
         lastRow = std::max(lastRow, kEntries[i].row);
     }
-    _items[ITEM_REFRESH_75HZ]->SetActive(_viewModel->IsRefresh75HzEnabled());
+    for (int i = 0; i < ITEM_COUNT; i++)
+    {
+        if (IsToggle(i))
+            _items[i]->SetActive(GetToggle(i));
+        if (_items[i]->IsFocused() && i != _notedItem)
+            UpdateNote(i);
+    }
     _noteLabel->SetPosition(NOTE_X, y + ROWS_Y + (lastRow + 1) * ROW_SPACING + NOTE_DY);
     BottomSheetView::Update();
 }
@@ -200,9 +226,42 @@ void GlobalSettingsBottomSheetView::Activate(int index)
             break;
         case ITEM_REFRESH_75HZ:
             _viewModel->ToggleRefresh75Hz();
-            _items[ITEM_REFRESH_75HZ]->SetStateText(GetOnOff(_viewModel->IsRefresh75HzEnabled()));
+            break;
+        case ITEM_AUTO_START:
+            _viewModel->ToggleAutoStart();
+            break;
+        case ITEM_KEY_SOUNDS:
+            _viewModel->ToggleKeySounds();
+            break;
+        case ITEM_SHOW_HIDDEN:
+            _viewModel->ToggleShowHiddenGames();
             break;
     }
+    if (IsToggle(index))
+        _items[index]->SetStateText(GetOnOff(GetToggle(index)));
+}
+
+bool GlobalSettingsBottomSheetView::IsToggle(int index) const
+{
+    return index >= ITEM_REFRESH_75HZ && index < ITEM_COUNT;
+}
+
+bool GlobalSettingsBottomSheetView::GetToggle(int index) const
+{
+    switch (index)
+    {
+        case ITEM_REFRESH_75HZ: return _viewModel->IsRefresh75HzEnabled();
+        case ITEM_AUTO_START: return _viewModel->IsAutoStartEnabled();
+        case ITEM_KEY_SOUNDS: return _viewModel->IsKeySoundsEnabled();
+        case ITEM_SHOW_HIDDEN: return _viewModel->IsShowHiddenGamesEnabled();
+        default: return false;
+    }
+}
+
+void GlobalSettingsBottomSheetView::UpdateNote(int index)
+{
+    _notedItem = index;
+    _noteLabel->SetText(kNotes[index]);
 }
 
 void GlobalSettingsBottomSheetView::Close()

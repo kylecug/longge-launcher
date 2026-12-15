@@ -17,6 +17,9 @@
 #define KEY_LAST_USED_FILE_PATH      "lastUsedFilePath"
 #define KEY_BACKLIGHT_LEVEL          "backlightLevel"
 #define KEY_REFRESH_75HZ             "refresh75Hz"
+#define KEY_AUTO_START               "autoStart"
+#define KEY_KEY_SOUNDS               "keySounds"
+#define KEY_SHOW_HIDDEN_GAMES        "showHiddenGames"
 #define KEY_SAVE_LOCATION            "saveLocation"
 #define KEY_LAUNCH_TRACKING          "launchTracking"
 #define KEY_FILE_ASSOCIATIONS        "fileAssociations"
@@ -172,6 +175,9 @@ static std::unique_ptr<u8[]> writeJson(const AppSettings* appSettings, u32& leng
         json[KEY_BACKLIGHT_LEVEL] = appSettings->backlightLevel;
     if (appSettings->refresh75Hz)
         json[KEY_REFRESH_75HZ] = true;
+    json[KEY_AUTO_START] = appSettings->autoStart;
+    json[KEY_KEY_SOUNDS] = appSettings->keySounds;
+    json[KEY_SHOW_HIDDEN_GAMES] = appSettings->showHiddenGames;
     json[KEY_SAVE_LOCATION] = serializeSaveLocation(appSettings->saveLocation);
     json[KEY_LAUNCH_TRACKING] = appSettings->launchTracking;
     serializeFileAssociations(json, appSettings);
@@ -214,6 +220,9 @@ static void readJson(AppSettings* appSettings, const JsonDocument& json)
     appSettings->lastUsedFilePath = json[KEY_LAST_USED_FILE_PATH] | appSettings->lastUsedFilePath.GetString();
 
     appSettings->refresh75Hz = json[KEY_REFRESH_75HZ] | false;
+    appSettings->autoStart = json[KEY_AUTO_START] | false;
+    appSettings->keySounds = json[KEY_KEY_SOUNDS] | true;
+    appSettings->showHiddenGames = json[KEY_SHOW_HIDDEN_GAMES] | false;
     int backlightLevel = json[KEY_BACKLIGHT_LEVEL] | -1;
     if (backlightLevel >= 0 && backlightLevel <= 3)
         appSettings->backlightLevel = (s8)backlightLevel;

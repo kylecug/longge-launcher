@@ -12,6 +12,7 @@ public:
         const char* fullPath = nullptr) override;
     void ToggleCompleted(const char* fileName, const char* gameCode = nullptr,
         const char* fullPath = nullptr) override;
+    void ToggleHidden(const char* fileName, const char* gameCode = nullptr) override;
     bool BackfillPath(const char* fileName, const char* fullPath) override;
     bool HasUnpathedFlaggedEntry() const override;
     void RecordLaunch(const char* fileName, const char* gameCode,

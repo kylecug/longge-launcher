@@ -40,6 +40,7 @@
 #include "themes/ThemeInfoFactory.h"
 #include "themes/ThemeFactory.h"
 #include "gui/Gx.h"
+#include "gui/KeySounds.h"
 #include "splashTop.h"
 #include "App.h"
 
@@ -244,6 +245,8 @@ void App::Run()
     _dialogPresenter.InitVram();
 
     FrameRate::ApplySavedSetting(_appSettingsService.GetAppSettings().refresh75Hz);
+    KeySounds::Init();
+    KeySounds::SetEnabled(_appSettingsService.GetAppSettings().keySounds);
     LoadTheme();
 
     // Made before the vram states are stored, so the texture behind its text is
@@ -690,7 +693,8 @@ void App::HandleHideSavePickerTrigger()
 // meanwhile, so nothing can navigate away under a sheet that is still queued.
 void App::CloseSheetIfLeavingMenu()
 {
-    if (_romBrowserController.GetStateMachine().GetPreviousState() == RomBrowserState::Menu)
+    auto previousState = _romBrowserController.GetStateMachine().GetPreviousState();
+    if (previousState == RomBrowserState::Menu || previousState == RomBrowserState::GlobalSettings)
         _dialogPresenter.CloseDialog();
 }
 
@@ -1108,7 +1112,9 @@ void App::HandleInput()
     }
     else
     {
+        View* focusBefore = _focusManager.GetCurrentFocus().GetPointer();
         _focusManager.Update(_inputRepeater);
+        PlayKeySound(focusBefore);
     }
     Point touchPoint;
     if (_inputRepeater.Triggered(InputKey::Touch) &&
@@ -1150,5 +1156,31 @@ void App::HandleInput()
             _romBrowserBottomScreenView->HandlePenMove(touchPoint, _focusManager);
         }
         _lastTouchPoint = touchPoint;
+    }
+}
+
+void App::PlayKeySound(const View* focusBefore)
+{
+    if (!KeySounds::IsEnabled() || _fadeIn)
+        return;
+
+    const auto dpad = InputKey::DpadUp | InputKey::DpadDown | InputKey::DpadLeft | InputKey::DpadRight;
+    if (_inputRepeater.Triggered(dpad))
+    {
+        // only when the cursor really moved, so the edge of a list stays silent
+        if (_focusManager.GetCurrentFocus().GetPointer() != focusBefore)
+            KeySounds::Play(KeySounds::Sound::Move);
+    }
+    else if (_inputRepeater.Triggered(InputKey::A))
+    {
+        KeySounds::Play(KeySounds::Sound::Select);
+    }
+    else if (_inputRepeater.Triggered(InputKey::B))
+    {
+        KeySounds::Play(KeySounds::Sound::Back);
+    }
+    else if (_inputRepeater.Triggered(InputKey::Y | InputKey::Start))
+    {
+        KeySounds::Play(KeySounds::Sound::Open);
     }
 }

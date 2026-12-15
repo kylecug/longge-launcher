@@ -43,6 +43,7 @@ public:
     void Exit() override;
 
 private:
+    void PlayKeySound(const View* focusBefore);
     struct VramState
     {
         u32 _subObjVramState;

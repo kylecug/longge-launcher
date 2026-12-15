@@ -32,6 +32,7 @@
 #include "rtcIpc.h"
 #include "backlightIpc.h"
 #include "gui/FrameRate.h"
+#include "BootKeys.h"
 
 ProcessManager gProcessManager;
 ILogger* gLogger;
@@ -174,6 +175,7 @@ int main(int argc, char* argv[])
         dsisd_init();
 
     VBlank::Init();
+    BootKeys::Capture();
     FrameRate::CheckBootKeys();
     initLogger();
     gTickCounter.Start();

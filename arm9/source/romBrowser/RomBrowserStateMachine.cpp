@@ -32,6 +32,7 @@ bool RomBrowserStateMachine::FireDirect(RomBrowserStateTrigger trigger)
         // START's settings sheet hands over to the theme screen or the display sheet.
         .In(RomBrowserState::GlobalSettings)
             .Trigger(RomBrowserStateTrigger::HideGlobalSettings).GoesTo(RomBrowserState::Browser)
+            .Trigger(RomBrowserStateTrigger::ChangeDisplayMode).GoesTo(RomBrowserState::Browser)
             .Trigger(RomBrowserStateTrigger::ShowDisplaySettings).GoesTo(RomBrowserState::DisplaySettings)
             .Trigger(RomBrowserStateTrigger::GotoSettingsScreen).GoesTo(RomBrowserState::GoingToSettingsScreen)
         .In(RomBrowserState::SavePicker)

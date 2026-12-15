@@ -29,6 +29,7 @@ public:
         const char* fullPath = nullptr) = 0;
     virtual void ToggleCompleted(const char* fileName, const char* gameCode = nullptr,
         const char* fullPath = nullptr) = 0;
+    virtual void ToggleHidden(const char* fileName, const char* gameCode = nullptr) = 0;
 
     /// @brief Stores fullPath on an EXISTING flagged entry that has none yet,
     ///        so favorites/completed marks made before path recording become

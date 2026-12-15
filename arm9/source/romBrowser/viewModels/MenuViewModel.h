@@ -56,6 +56,11 @@ public:
     void ToggleCompletedFilter() { _romBrowserController->ToggleCompletedFilter(); }
     bool IsCompletedFilterEnabled() const { return _romBrowserController->IsCompletedFilterEnabled(); }
 
+    /// @brief Hiding works on what Delete works on: games, not folders or apps.
+    bool CanHideSelected() const { return _romBrowserController->CanDeleteSelected(); }
+    bool IsSelectedHidden() const { return _romBrowserController->IsSelectedHidden(); }
+    void ToggleHiddenOfSelected() { _romBrowserController->ToggleHiddenOfSelected(); }
+
     void ShowAbout() { _romBrowserController->ShowAbout(); }
     void ShowCheats() { if (_isDsGame) _romBrowserController->ShowCheatsOfSelected(); }
 
