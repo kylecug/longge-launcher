@@ -15,7 +15,7 @@ From here you can browse your SD card to launch homebrew and games.
 - Left and Right (list layouts): Move a page up or down.
 - Y: Open the menu of the highlighted item. For a DS game it starts with Cheats (see [Cheats](Cheats.md)).
 - SELECT: Switch to the next layout (Banner list, Small icon list, Compact list, Icon grid, Icon row, Cover flow). SELECT + A starts a random game.
-- START: Open the settings sheet (Theme, Display, 75 Hz). Hold START to save a screenshot of both screens.
+- START: Open the settings sheet (Theme, Display, Refresh, Auto start, Sounds, Hidden, GBA cart, GBA on, Screen off, Intro). Hold START to save a screenshot of both screens.
 
 The back arrow on the top left of the bottom screen can also be used to go up to the parent folder.
 
@@ -55,7 +55,15 @@ The following settings are available:
 - `romBrowserHideEmptyFolders` - When `true`, folders with no visible content of their own are hidden from the browser. This setting can be changed in Pico Launcher directly.
 - `saveLocation` - Where the save file of a DS game is kept: `rom` (the default) puts it next to the game as `<game name>.sav`; `saves` puts it in a `saves` folder inside the game's folder, the layout TWiLight Menu++ uses, so both launchers can share one card. It applies to DS games only: homebrew and DSiWare keep their saves where they are, and games launched through an emulator keep the emulator's own save location. The first time a game is launched with `saves`, a save still next to it is moved into the folder (moved, not copied; nothing is deleted). If the folder already has a save for that game, that one is used and the one next to the game is left alone. Switching back to `rom` does not move saves back: a game whose save is in the folder starts fresh until you move `saves/<game name>.sav` next to it again. While `saves` is on, folders named `saves` are hidden from the browser.
 - `launchTracking` - When `false`, the launcher stops keeping track of launches: no launch count, no play time and no last played date are written from then on. What was recorded before stays as it is, and the recently played list, the statistics panel and the star of the most launched game show that. Favorites and completed marks keep working. `true` by default.
-- `refresh75Hz` - When `true`, the screens refresh about 75 times a second instead of 60. It is an experiment: Nintendo doesn't support changing the line count this way. Switch it in the START sheet; hold SELECT while the launcher starts to turn it off. `false` by default.
+- `refreshLevel` - How fast the screens refresh: `0` 60 Hz (the default), `1` 62 Hz, `2` 66 Hz, `3` 70 Hz, `4` 75 Hz. It is an experiment: the launcher shortens the blank lines at the bottom of each frame, which Nintendo doesn't support. Any frame drawn with the 3D engine is held at 62 Hz, so the faster steps only apply with `romBrowserList2D`. Switch it in the START sheet (Refresh); hold SELECT while the launcher starts to run at 60 Hz. The older `refresh75Hz: true` is read as `4`.
+- `romBrowserList2D` - When `true`, the list and grid layouts of the built-in themes are drawn with the 2D engine instead of the 3D one (Draw 2D in the display settings). They look the same; 2D lets Refresh go above 62 Hz. `false` by default.
+- `autoStart` - When `true`, the last game starts right after power on. Hold B while the launcher starts to stay in it. `false` by default.
+- `keySounds` - Soft clicks when you move and press buttons. `true` by default.
+- `showHiddenGames` - Shows games hidden from the Y menu, so you can unhide them. `false` by default.
+- `gbaBottomScreen` - Which screen shows a game started from the GBA slot: `true` the bottom one (the default), `false` the top one.
+- `screenSaverMinutes` - Minutes without a key before both screens fade out: `0` (off, the default), `1`, `3` or `5`. Any key wakes them.
+- `bootIntro` - The animated start-up page and its chime. `true` by default; `false` goes straight to the list.
+- `backlightLevel` - The DS Lite backlight level, 0 (low) to 3 (max), set in the display settings; not set leaves the console's own level.
 - `theme`: Specifies the folder name of the theme to use. If the theme cannot be found, a default fallback theme will be used.
 - `lastUsedFilePath` - Specifies the path of the most recently launched homebrew or game, such that it can be selected the next time Pico Launcher is started. It is automatically updated by Pico Launcher.
 - `fileAssociations` - See [FileAssociations.md](/docs/FileAssociations.md) for information about how to use this setting.

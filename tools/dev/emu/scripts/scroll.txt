@@ -1,0 +1,16 @@
+wait 7
+shot a0
+key Down
+wait 0.1
+shot a1
+wait 0.6
+shot a2
+key Down
+key Down
+key Down
+key Down
+key Down
+key Down
+key Down
+wait 0.8
+shot a3

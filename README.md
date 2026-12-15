@@ -79,6 +79,8 @@ Alternatively, build with Docker (the same image used by CI) without installing 
 docker run --rm -v "$PWD":/work -w /work skylyrac/blocksds:slim-v1.16.0 make
 ```
 
+Development notes for this fork (how the screens are drawn, the refresh rate findings, pitfalls, the emulator test rig in `tools/dev`) are in [DevNotes.md](docs/DevNotes.md), in Chinese.
+
 The launcher can be found in the root directory under the name `LAUNCHER.nds`.
 
 2. Copy `LAUNCHER.nds` to your SD card.

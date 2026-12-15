@@ -1,0 +1,12 @@
+wait 7
+hold Down 2.5
+wait 0.8
+shot h0
+key Right
+wait 0.6
+key Down
+wait 0.6
+shot h1
+hold Up 2
+wait 0.8
+shot h2

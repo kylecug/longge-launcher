@@ -62,6 +62,18 @@
   DSi's own levels; and the ARM9 at 133MHz while the launcher runs, put back before a game
   starts. Not tried on a DSi yet.
 
+- Draw, a choice of 3D or 2D on the sorting row of the display settings (`romBrowserList2D`).
+  3D is the old way: the background, the rows' text and the sliding selection are drawn by the
+  3D engine. 2D draws the same layouts with the 2D engine: the background gradient and moving
+  pattern on background 3 with a colour per screen line, the text as sprites and the selection
+  as sprite shapes rasterised from the same rounded outline, glow and colours as the 3D one. The
+  two look the same; 2D exists so the faster screen rates can be used (see Refresh below).
+- Refresh now holds any frame that draws with the 3D engine at 62 Hz, the fastest rate where the
+  3D picture stays in step with the 2D one on a DS Lite. 66, 70 and 75 Hz apply only while
+  nothing on screen needs 3D, which in practice means the list and grid layouts with Draw set to
+  2D; the menus, cover flow, the short messages and custom themes still draw in 3D and run at
+  62 Hz while they show.
+
 - Chinese file names and game titles. The built-in fonts have no Chinese glyphs, so the launcher
   loads `/_pico/fonts/cjk.nft2` from the SD card when it exists and uses it for every character
   the built-in font lacks; with it, a DS game shows its Chinese banner title when it has one. Without
@@ -89,6 +101,15 @@
   the first time it saves.
 
 #### Fixed
+- A red "Data abort" screen at power on, with nothing else on it, on real hardware (an emulator
+  started fine). A part of the C++ runtime asked for memory from its static constructor, before
+  the launcher had made its heap; the heap is made before any static constructor runs now.
+- At 66, 70 and 75 Hz the selection bar moved about 1.2 rows per row and slid off the screen, and
+  the selection frames sat beside their items in every layout. Those rates restart the line count
+  once more after the 3D engine has begun drawing the next frame, which puts the 3D picture out of
+  step with the sprites. Frames that use 3D are now held at 62 Hz (see Refresh above).
+- The Chinese font is read through a file kept in main memory: the main stack is in DTCM, which
+  the ARM7 card driver cannot reach.
 - Titles in the file list could come out blank, repeated, mixed up or from the folder just left
   after scrolling fast with L and R or going to the parent folder. From the same cause, holding L
   and Down while pressing B over and over made the folders disappear one by one until the

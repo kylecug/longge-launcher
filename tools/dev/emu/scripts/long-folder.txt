@@ -1,0 +1,17 @@
+wait 7
+hold Down 4
+wait 0.8
+shot m0
+key Right
+wait 0.6
+key Down
+wait 0.6
+shot m1
+key Right
+wait 0.5
+hold Down 1.5
+wait 0.8
+shot m2
+hold Up 2
+wait 0.8
+shot m3
