@@ -8,5 +8,7 @@ enum class ExitMode
     /// @brief Power off the system.
     PowerOff,
     /// @brief Launch an application through pico loader.
-    PicoLoader
+    PicoLoader,
+    /// @brief Boot the cart in the GBA slot (DS and DS Lite only).
+    GbaMode
 };

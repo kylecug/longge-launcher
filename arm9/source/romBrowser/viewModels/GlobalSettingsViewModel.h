@@ -25,6 +25,23 @@ public:
     bool IsShowHiddenGamesEnabled() const { return _romBrowserController->IsShowHiddenGamesEnabled(); }
     void ToggleShowHiddenGames() { _romBrowserController->SetShowHiddenGamesEnabled(!IsShowHiddenGamesEnabled()); }
 
+    bool IsGbaSupported() const { return _romBrowserController->IsGbaSupported(); }
+    const char* GetGbaCartTitle() const { return _romBrowserController->GetGbaCartTitle(); }
+    void BootGbaCart() { _romBrowserController->RequestGbaBoot(); }
+    bool IsGbaBottomScreen() const { return _romBrowserController->IsGbaBottomScreen(); }
+    void ToggleGbaScreen() { _romBrowserController->SetGbaBottomScreen(!IsGbaBottomScreen()); }
+
+    int GetScreenSaverMinutes() const { return _romBrowserController->GetScreenSaverMinutes(); }
+    void CycleScreenSaver()
+    {
+        // off, then 1, 3 and 5 minutes
+        int minutes = GetScreenSaverMinutes();
+        _romBrowserController->SetScreenSaverMinutes(minutes == 0 ? 1 : minutes == 1 ? 3 : minutes == 3 ? 5 : 0);
+    }
+
+    bool IsBootIntroEnabled() const { return _romBrowserController->IsBootIntroEnabled(); }
+    void ToggleBootIntro() { _romBrowserController->SetBootIntroEnabled(!IsBootIntroEnabled()); }
+
     void Close() { _romBrowserController->HideGlobalSettings(); }
 
 private:

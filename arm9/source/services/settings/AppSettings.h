@@ -31,6 +31,12 @@ public:
     bool keySounds = true;
     /// @brief Whether games hidden from the Y menu still show in the list.
     bool showHiddenGames = false;
+    /// @brief Which screen shows a GBA cart's picture (DS and DS Lite only).
+    bool gbaBottomScreen = true;
+    /// @brief Minutes without input before both screens go dark (0 = never).
+    u8 screenSaverMinutes = 0;
+    /// @brief The animated start-up page and its chime.
+    bool bootIntro = true;
     RomBrowserDisplaySettings romBrowserDisplaySettings;
 
     std::unique_ptr<FileAssociation[]> fileAssociations;

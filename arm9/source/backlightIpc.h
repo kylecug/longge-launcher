@@ -16,3 +16,6 @@ void backlight_init();
 ///        until the ARM7 has answered, so nothing is hidden by mistake; false
 ///        on the original DS, the DSi, and a 3DS running in DSi mode.
 bool backlight_hasLevels();
+
+/// @brief Turns the two backlights on or off (the screen saver). Fire-and-forget.
+void backlight_setScreens(bool top, bool bottom);

@@ -41,6 +41,12 @@ public:
 
     void Run() override;
     void Exit() override;
+    /// @brief Hands the console over to the cart in the GBA slot. Does not return.
+    void BootGbaCart();
+    /// @brief Darkens both screens after the idle time set in the settings, and
+    ///        brings them back on any key or touch.
+    /// @return Whether input is to be ignored this frame (dark, or waking).
+    bool UpdateScreenSaver();
 
 private:
     void PlayKeySound(const View* focusBefore);
@@ -87,6 +93,11 @@ private:
     /// know: that fade writes master brightness every frame, which is the same
     /// register a capture blacks the bottom screen out with.
     bool _fadeIn = true;
+    /// @brief The screen saver (see UpdateScreenSaver).
+    enum class SaverState : u8 { Awake, FadingOut, Dark, FadingIn };
+    SaverState _saverState = SaverState::Awake;
+    u32 _idleFrames = 0;
+    int _saverFade = 0;
 
     Screenshot _screenshot;
     u32 _screenshotHoldFrames = 0;

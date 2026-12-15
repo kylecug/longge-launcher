@@ -23,6 +23,9 @@ public:
     void Focus(FocusManager& focusManager) override;
     void Activate(int index) override;
 
+    /// @brief Rises higher than the default sheet, for its five rows and the note.
+    int GetRestY() const override { return 8; }
+
 protected:
     void Close() override;
 
@@ -35,6 +38,10 @@ private:
         ITEM_AUTO_START,
         ITEM_KEY_SOUNDS,
         ITEM_SHOW_HIDDEN,
+        ITEM_GBA_CART,
+        ITEM_GBA_SCREEN,
+        ITEM_SCREEN_SAVER,
+        ITEM_BOOT_INTRO,
         ITEM_COUNT
     };
 
@@ -49,6 +56,7 @@ private:
     const char* GetStateText(int index) const;
     void UpdateNote(int index);
     int _notedItem = -1;
+    char _gbaNote[64];
 
     GlobalSettingsBottomSheetView(SharedPtr<GlobalSettingsViewModel> viewModel,
         const MaterialColorScheme* materialColorScheme, const IFontRepository* fontRepository);

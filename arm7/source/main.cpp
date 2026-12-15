@@ -176,14 +176,57 @@ static void vcountIrq(u32 irqMask)
 ///        shares the SPI bus with the touch screen.
 static volatile u8 sBacklightAskPending = 0;
 
+/// @brief Pending screen power for the screen saver: IPC_PMIC_SCREENS plus
+///        bit 0 for the top and bit 1 for the bottom backlight, or 0.
+static volatile u32 sPendingScreens = 0;
+
 static void backlightIpcHandler(u32 channel, u32 data, void* arg)
 {
+    if (data & IPC_PMIC_SCREENS)
+    {
+        sPendingScreens = data;
+        return;
+    }
     if (data & IPC_PMIC_ASK_LEVELS)
     {
         sBacklightAskPending = 1;
         return;
     }
     sPendingBacklight = (data & PMIC_BACKLIGHT_MASK) + 1;
+}
+
+/// @brief The last IPC_CHANNEL_GBA request, handled on the main thread like
+///        the backlight: the PMIC shares the SPI bus with the touch screen.
+static volatile u32 sPendingGba = 0;
+
+static void gbaIpcHandler(u32 channel, u32 data, void* arg)
+{
+    sPendingGba = data;
+}
+
+static void applyPendingGba()
+{
+    u32 screens = sPendingScreens;
+    if (screens != 0)
+    {
+        sPendingScreens = 0;
+        pmic_setTopBacklightEnable((screens & 1) != 0);
+        pmic_setBottomBacklightEnable((screens & 2) != 0);
+    }
+
+    u32 request = sPendingGba;
+    if (request == 0)
+        return;
+    sPendingGba = 0;
+    if ((request & IPC_GBA_SWITCH) && !isDSiMode())
+    {
+        bool bottom = (request & IPC_GBA_BOTTOM) != 0;
+        // only the screen the GBA picture goes to stays lit
+        pmic_setTopBacklightEnable(!bottom);
+        pmic_setBottomBacklightEnable(bottom);
+        sExitMode = ExitMode::GbaMode;
+        sState = Arm7State::ExitRequested;
+    }
 }
 
 static void applyPendingBacklight()
@@ -298,6 +341,7 @@ static void initializeArm7()
     sSoundIpcService.Start();
     sRtcIpcService.Start();
     ipc_setChannelHandler(IPC_CHANNEL_PMIC, backlightIpcHandler, nullptr);
+    ipc_setChannelHandler(IPC_CHANNEL_GBA, gbaIpcHandler, nullptr);
 
     initializeVCountIrq();
 
@@ -355,6 +399,17 @@ static bool performExit(ExitMode exitMode)
             pload_start();
             break;
         }
+        case ExitMode::GbaMode:
+        {
+            // The GBA BIOS boots the cart from here; the ARM9 has drawn the
+            // border, set the screen swap and halted. Ramp the sound bias down
+            // first, as the DS menu does, so the speakers don't pop.
+            snd_setMasterEnable(false);
+            REG_IME = 0;
+            swiChangeSoundBias(0, 0x400);
+            swiSwitchToGBAMode();
+            break;
+        }
     }
 
     while (true); // wait infinitely for exit
@@ -400,6 +455,7 @@ int main()
         }
         SHARED_KEY_XY = keys;
         applyPendingBacklight();
+        applyPendingGba();
         checkLidSleep();
         updateArm7();
     }

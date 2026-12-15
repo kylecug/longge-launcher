@@ -132,6 +132,24 @@ public:
     ///        closes the settings sheet.
     virtual bool IsShowHiddenGamesEnabled() const = 0;
     virtual void SetShowHiddenGamesEnabled(bool enabled) = 0;
+    /// @brief Whether the console has a GBA slot (DS and DS Lite).
+    virtual bool IsGbaSupported() const = 0;
+    /// @brief The title of the cart in the GBA slot as found when the settings sheet
+    ///        opened, or nullptr when there is none.
+    virtual const char* GetGbaCartTitle() const = 0;
+    /// @brief Asks the app to boot the GBA cart; it does so on its next update.
+    virtual void RequestGbaBoot() = 0;
+    /// @brief True once after RequestGbaBoot.
+    virtual bool TakeGbaBootRequest() = 0;
+    /// @brief Which screen shows the GBA picture, saved at once.
+    virtual bool IsGbaBottomScreen() const = 0;
+    virtual void SetGbaBottomScreen(bool bottom) = 0;
+    /// @brief Minutes without input before the screens go dark (0 = never), saved at once.
+    virtual int GetScreenSaverMinutes() const = 0;
+    virtual void SetScreenSaverMinutes(int minutes) = 0;
+    /// @brief The animated start-up page and its chime, saved at once.
+    virtual bool IsBootIntroEnabled() const = 0;
+    virtual void SetBootIntroEnabled(bool enabled) = 0;
     /// @brief Hides the highlighted game from the list, or shows it again. Rebuilds the
     ///        list and closes the menu.
     virtual bool IsSelectedHidden() const = 0;

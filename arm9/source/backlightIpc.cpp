@@ -26,3 +26,8 @@ void backlight_setLevel(unsigned int level)
 {
     ipc_sendFifoMessage(IPC_CHANNEL_PMIC, level & 3);
 }
+
+void backlight_setScreens(bool top, bool bottom)
+{
+    ipc_sendFifoMessage(IPC_CHANNEL_PMIC, IPC_PMIC_SCREENS | (top ? 1 : 0) | (bottom ? 2 : 0));
+}

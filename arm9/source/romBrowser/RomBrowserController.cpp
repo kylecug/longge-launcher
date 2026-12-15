@@ -554,6 +554,8 @@ void RomBrowserController::HideDisplaySettings()
 
 void RomBrowserController::ShowGlobalSettings()
 {
+    // a header read, quick: the sheet names the cart that is in the slot now
+    _gbaCart = gbaBoot_detect();
     _stateMachine.Fire(RomBrowserStateTrigger::ShowGlobalSettings);
 }
 
@@ -591,6 +593,53 @@ void RomBrowserController::SetKeySoundsEnabled(bool enabled)
         _appSettingsService->Save();
         return TaskResult<void>::Completed();
     });
+}
+
+void RomBrowserController::SaveAppSettingsAsync()
+{
+    _ioTaskQueue->Enqueue([this] (const vu8& cancelRequested)
+    {
+        _appSettingsService->Save();
+        return TaskResult<void>::Completed();
+    });
+}
+
+bool RomBrowserController::IsGbaSupported() const
+{
+    return gbaBoot_isSupported();
+}
+
+bool RomBrowserController::IsGbaBottomScreen() const
+{
+    return _appSettingsService->GetAppSettings().gbaBottomScreen;
+}
+
+void RomBrowserController::SetGbaBottomScreen(bool bottom)
+{
+    _appSettingsService->GetAppSettings().gbaBottomScreen = bottom;
+    SaveAppSettingsAsync();
+}
+
+int RomBrowserController::GetScreenSaverMinutes() const
+{
+    return _appSettingsService->GetAppSettings().screenSaverMinutes;
+}
+
+void RomBrowserController::SetScreenSaverMinutes(int minutes)
+{
+    _appSettingsService->GetAppSettings().screenSaverMinutes = minutes;
+    SaveAppSettingsAsync();
+}
+
+bool RomBrowserController::IsBootIntroEnabled() const
+{
+    return _appSettingsService->GetAppSettings().bootIntro;
+}
+
+void RomBrowserController::SetBootIntroEnabled(bool enabled)
+{
+    _appSettingsService->GetAppSettings().bootIntro = enabled;
+    SaveAppSettingsAsync();
 }
 
 bool RomBrowserController::IsShowHiddenGamesEnabled() const

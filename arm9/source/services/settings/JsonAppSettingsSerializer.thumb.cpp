@@ -21,6 +21,9 @@
 #define KEY_AUTO_START               "autoStart"
 #define KEY_KEY_SOUNDS               "keySounds"
 #define KEY_SHOW_HIDDEN_GAMES        "showHiddenGames"
+#define KEY_GBA_BOTTOM_SCREEN        "gbaBottomScreen"
+#define KEY_SCREEN_SAVER_MINUTES     "screenSaverMinutes"
+#define KEY_BOOT_INTRO               "bootIntro"
 #define KEY_SAVE_LOCATION            "saveLocation"
 #define KEY_LAUNCH_TRACKING          "launchTracking"
 #define KEY_FILE_ASSOCIATIONS        "fileAssociations"
@@ -179,6 +182,9 @@ static std::unique_ptr<u8[]> writeJson(const AppSettings* appSettings, u32& leng
     json[KEY_AUTO_START] = appSettings->autoStart;
     json[KEY_KEY_SOUNDS] = appSettings->keySounds;
     json[KEY_SHOW_HIDDEN_GAMES] = appSettings->showHiddenGames;
+    json[KEY_GBA_BOTTOM_SCREEN] = appSettings->gbaBottomScreen;
+    json[KEY_SCREEN_SAVER_MINUTES] = appSettings->screenSaverMinutes;
+    json[KEY_BOOT_INTRO] = appSettings->bootIntro;
     json[KEY_SAVE_LOCATION] = serializeSaveLocation(appSettings->saveLocation);
     json[KEY_LAUNCH_TRACKING] = appSettings->launchTracking;
     serializeFileAssociations(json, appSettings);
@@ -227,6 +233,10 @@ static void readJson(AppSettings* appSettings, const JsonDocument& json)
     appSettings->autoStart = json[KEY_AUTO_START] | false;
     appSettings->keySounds = json[KEY_KEY_SOUNDS] | true;
     appSettings->showHiddenGames = json[KEY_SHOW_HIDDEN_GAMES] | false;
+    appSettings->gbaBottomScreen = json[KEY_GBA_BOTTOM_SCREEN] | true;
+    int screenSaver = json[KEY_SCREEN_SAVER_MINUTES] | 0;
+    appSettings->screenSaverMinutes = screenSaver == 1 || screenSaver == 3 || screenSaver == 5 ? screenSaver : 0;
+    appSettings->bootIntro = json[KEY_BOOT_INTRO] | true;
     int backlightLevel = json[KEY_BACKLIGHT_LEVEL] | -1;
     if (backlightLevel >= 0 && backlightLevel <= 3)
         appSettings->backlightLevel = (s8)backlightLevel;

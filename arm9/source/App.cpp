@@ -46,6 +46,8 @@
 #include "gui/KeySounds.h"
 #include "splashTop.h"
 #include "App.h"
+#include "gbaMode/GbaBoot.h"
+#include "backlightIpc.h"
 
 #define SPLASH_FRAMES       44
 
@@ -375,6 +377,100 @@ void App::MainLoop()
             }
         }
     }
+}
+
+void App::BootGbaCart()
+{
+    const char* title = _romBrowserController.GetGbaCartTitle();
+    if (!title)
+        return;
+    GbaBootBorder border;
+    border.font = _theme->GetFontRepository()->GetFont(FontType::Medium10);
+    const auto& accent = _theme->GetMaterialColorScheme().primary;
+    border.accentR = accent.r;
+    border.accentG = accent.g;
+    border.accentB = accent.b;
+    border.title = title;
+    // the settings may still be on their way to the card
+    _ioTaskQueue.WaitForQueued();
+    _bgmService.StopBgm();
+    gbaBoot_start(_romBrowserController.IsGbaBottomScreen(), border);
+}
+
+bool App::UpdateScreenSaver()
+{
+    // buttons and the touch screen; not the lid or the debug key
+    bool input = ((u16)_inputProvider.GetCurrentKeys() & 0x4FFF) != 0;
+    switch (_saverState)
+    {
+        case SaverState::Awake:
+        {
+            int minutes = _romBrowserController.GetScreenSaverMinutes();
+            // nothing to darken during the opening fade or on the way out
+            if (input || minutes == 0 || _fadeIn || _exit ||
+                _romBrowserController.GetStateMachine().GetCurrentState() == RomBrowserState::Launching)
+            {
+                _idleFrames = 0;
+                return false;
+            }
+            if (++_idleFrames >= (u32)minutes * 60 * 60)
+            {
+                _saverState = SaverState::FadingOut;
+                _saverFade = 0;
+            }
+            return false;
+        }
+        case SaverState::FadingOut:
+        {
+            if (input)
+            {
+                // caught before it was dark: come straight back from here
+                _saverState = SaverState::FadingIn;
+                return true;
+            }
+            // a slow fade, about a second, so it reads as dimming, not a fault
+            _saverFade++;
+            int level = _saverFade / 4;
+            REG_MASTER_BRIGHT = 0x8000 | level;
+            REG_MASTER_BRIGHT_SUB = 0x8000 | level;
+            if (level >= 16)
+            {
+                backlight_setScreens(false, false);
+                _saverState = SaverState::Dark;
+            }
+            return true;
+        }
+        case SaverState::Dark:
+        {
+            if (input)
+            {
+                backlight_setScreens(true, true);
+                _saverFade = 16 * 4;
+                _saverState = SaverState::FadingIn;
+            }
+            return true;
+        }
+        case SaverState::FadingIn:
+        {
+            _saverFade -= 6;
+            if (_saverFade <= 0)
+            {
+                _saverFade = 0;
+                REG_MASTER_BRIGHT = 0;
+                REG_MASTER_BRIGHT_SUB = 0;
+                _idleFrames = 0;
+                // the key that woke the screens stays ignored until it is let go
+                if (!input)
+                    _saverState = SaverState::Awake;
+                return true;
+            }
+            int level = _saverFade / 4;
+            REG_MASTER_BRIGHT = 0x8000 | level;
+            REG_MASTER_BRIGHT_SUB = 0x8000 | level;
+            return true;
+        }
+    }
+    return false;
 }
 
 void App::Exit()
@@ -845,6 +941,8 @@ void App::Update()
         if (_toast)
             _toast->Show(toastText);
     }
+    if (_romBrowserController.TakeGbaBootRequest())
+        BootGbaCart();
     auto curState = stateMachine.GetCurrentState();
     if (_changeDisplayMode)
     {
@@ -856,8 +954,9 @@ void App::Update()
         HandleTrigger(stateMachine.GetLastTrigger(), curState);
     }
 
+    bool screenSaverBusy = UpdateScreenSaver();
     bool isRomBrowserVisible = _romBrowserBottomScreenViewModel.IsRomBrowserVisible();
-    if (isRomBrowserVisible && !_exit &&
+    if (isRomBrowserVisible && !_exit && !screenSaverBusy &&
         curState != RomBrowserState::Launching &&
         curState != RomBrowserState::GoingToSettingsScreen &&
         !_dialogPresenter.IsSwitchingDialog())

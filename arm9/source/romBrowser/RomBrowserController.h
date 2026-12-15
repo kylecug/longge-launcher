@@ -13,6 +13,7 @@
 #include "services/settings/IAppSettingsService.h"
 #include "cheats/ICheatRepository.h"
 #include "services/saveBackup/SaveBackup.h"
+#include "gbaMode/GbaBoot.h"
 
 class RomBrowserController : public IRomBrowserController
 {
@@ -55,6 +56,21 @@ public:
     u32 GetSaveBackupSize(u32 index) const override { return _backups[index].size; }
     u32 GetSaveBackupSlot(u32 index) const override { return _backupSlots[index]; }
     void RestoreSaveBackup(u32 index) override;
+    bool IsGbaSupported() const override;
+    const char* GetGbaCartTitle() const override { return _gbaCart.present ? _gbaCart.title : nullptr; }
+    void RequestGbaBoot() override { _gbaBootRequested = true; }
+    bool TakeGbaBootRequest() override
+    {
+        bool requested = _gbaBootRequested;
+        _gbaBootRequested = false;
+        return requested;
+    }
+    bool IsGbaBottomScreen() const override;
+    void SetGbaBottomScreen(bool bottom) override;
+    int GetScreenSaverMinutes() const override;
+    void SetScreenSaverMinutes(int minutes) override;
+    bool IsBootIntroEnabled() const override;
+    void SetBootIntroEnabled(bool enabled) override;
     const char* TakeToast() override
     {
         if (!_toastPending)
@@ -274,6 +290,10 @@ private:
     ///        and its file name. Sets _launchSaveSlot and _launchSavePath on the way.
     bool BuildSavePathOfTrigger(u32 slot, char* path, u32 pathLength, char* saveName, u32 saveNameLength);
     void PostToast(const char* text);
+    void SaveAppSettingsAsync();
+
+    GbaCartInfo _gbaCart;
+    bool _gbaBootRequested = false;
 
     static constexpr u32 kMaxListedBackups = 10;
     SaveBackup::Entry _backups[kMaxListedBackups];

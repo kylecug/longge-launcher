@@ -16,14 +16,20 @@
 #include "autoStartIcon.h"
 #include "soundIcon.h"
 #include "hiddenIcon.h"
+#include "gbaCartIcon.h"
+#include "gbaScreenIcon.h"
+#include "screenSaverIcon.h"
+#include "introIcon.h"
+#include "core/mini-printf.h"
 #include "GlobalSettingsBottomSheetView.h"
 
 // The same grid as the game menu (see MenuBottomSheetView.cpp).
 #define TITLE_X             20
-#define TITLE_Y             16
+#define TITLE_Y             13
 #define ITEMS_X             16
 #define CELL_WIDTH          112
-#define ROWS_Y              34
+// the sheet rises to y 8 (GetRestY): five rows and the note fit under it
+#define ROWS_Y              30
 #define ROW_SPACING         25
 #define NOTE_X              20
 #define NOTE_DY             6
@@ -47,7 +53,11 @@ static constexpr SettingsEntry kEntries[] =
     { "Refresh", 1, 0 },
     { "Auto start", 1, 1 },
     { "Sounds", 2, 0 },
-    { "Hidden", 2, 1 }
+    { "Hidden", 2, 1 },
+    { "GBA cart", 3, 0 },
+    { "GBA on", 3, 1 },
+    { "Screen off", 4, 0 },
+    { "Intro", 4, 1 }
 };
 
 // The line under the grid explains the focused setting.
@@ -58,7 +68,11 @@ static const char* const kNotes[] =
     "Screen rate, a test. Hold SELECT while starting for 60 Hz.",
     "Starts the last game at power on. Hold B to skip it.",
     "Soft clicks when you move and press buttons.",
-    "Shows the games you hid, so you can unhide them."
+    "Shows the games you hid, so you can unhide them.",
+    nullptr, // the GBA cart's note says what is in the slot
+    "Which screen shows GBA games. The other one stays dark.",
+    "Darkens both screens when idle. Any key wakes them.",
+    "The animated start-up page and its chime."
 };
 
 static const char* GetOnOff(bool on)
@@ -73,6 +87,21 @@ const char* GlobalSettingsBottomSheetView::GetStateText(int index) const
         static const char* const kRates[] = { "60 Hz", "62 Hz", "66 Hz", "70 Hz", "75 Hz" };
         int level = _viewModel->GetRefreshLevel();
         return kRates[level >= 0 && level < FrameRate::kLevelCount ? level : 0];
+    }
+    switch (index)
+    {
+        case ITEM_GBA_CART:
+            if (!_viewModel->IsGbaSupported())
+                return "No slot";
+            return _viewModel->GetGbaCartTitle() ? "Play" : "Empty";
+        case ITEM_GBA_SCREEN:
+            return _viewModel->IsGbaBottomScreen() ? "Bottom" : "Top";
+        case ITEM_SCREEN_SAVER:
+        {
+            static const char* const kMinutes[] = { "Off", "1 min", "Off", "3 min", "Off", "5 min" };
+            int minutes = _viewModel->GetScreenSaverMinutes();
+            return minutes >= 0 && minutes <= 5 ? kMinutes[minutes] : "Off";
+        }
     }
     return GetOnOff(GetToggle(index));
 }
@@ -95,6 +124,10 @@ GlobalSettingsBottomSheetView::GlobalSettingsBottomSheetView(SharedPtr<GlobalSet
         AddChildTail(_items[i].GetPointer());
     }
 
+    bool hasGbaSlot = _viewModel->IsGbaSupported();
+    _items[ITEM_GBA_CART]->SetEnabled(hasGbaSlot && _viewModel->GetGbaCartTitle() != nullptr);
+    _items[ITEM_GBA_SCREEN]->SetEnabled(hasGbaSlot);
+
     _noteLabel = Label2DView::CreateShared(NOTE_WIDTH, 16, 64, fontRepository->GetFont(FontType::Medium7_5));
     _noteLabel->SetText(kNotes[ITEM_THEME]);
     _notedItem = ITEM_THEME;
@@ -109,9 +142,11 @@ void GlobalSettingsBottomSheetView::InitVram(const VramContext& vramContext)
     if (!objVramManager)
         return;
     static const unsigned int* const kTiles[ITEM_COUNT] =
-        { themeIconTiles, listIconTiles, speedIconTiles, autoStartIconTiles, soundIconTiles, hiddenIconTiles };
+        { themeIconTiles, listIconTiles, speedIconTiles, autoStartIconTiles, soundIconTiles, hiddenIconTiles,
+          gbaCartIconTiles, gbaScreenIconTiles, screenSaverIconTiles, introIconTiles };
     static const u32 kTilesLength[ITEM_COUNT] =
-        { themeIconTilesLen, listIconTilesLen, speedIconTilesLen, autoStartIconTilesLen, soundIconTilesLen, hiddenIconTilesLen };
+        { themeIconTilesLen, listIconTilesLen, speedIconTilesLen, autoStartIconTilesLen, soundIconTilesLen, hiddenIconTilesLen,
+          gbaCartIconTilesLen, gbaScreenIconTilesLen, screenSaverIconTilesLen, introIconTilesLen };
     auto load = [&] (const unsigned int* tiles, u32 length)
     {
         u32 vramOffset = objVramManager->Alloc(length);
@@ -249,6 +284,20 @@ void GlobalSettingsBottomSheetView::Activate(int index)
         case ITEM_SHOW_HIDDEN:
             _viewModel->ToggleShowHiddenGames();
             break;
+        case ITEM_GBA_CART:
+            if (_viewModel->IsGbaSupported() && _viewModel->GetGbaCartTitle())
+                _viewModel->BootGbaCart();
+            break;
+        case ITEM_GBA_SCREEN:
+            if (_viewModel->IsGbaSupported())
+                _viewModel->ToggleGbaScreen();
+            break;
+        case ITEM_SCREEN_SAVER:
+            _viewModel->CycleScreenSaver();
+            break;
+        case ITEM_BOOT_INTRO:
+            _viewModel->ToggleBootIntro();
+            break;
     }
     if (IsToggle(index))
         _items[index]->SetStateText(GetStateText(index));
@@ -267,6 +316,8 @@ bool GlobalSettingsBottomSheetView::GetToggle(int index) const
         case ITEM_AUTO_START: return _viewModel->IsAutoStartEnabled();
         case ITEM_KEY_SOUNDS: return _viewModel->IsKeySoundsEnabled();
         case ITEM_SHOW_HIDDEN: return _viewModel->IsShowHiddenGamesEnabled();
+        case ITEM_SCREEN_SAVER: return _viewModel->GetScreenSaverMinutes() != 0;
+        case ITEM_BOOT_INTRO: return _viewModel->IsBootIntroEnabled();
         default: return false;
     }
 }
@@ -274,6 +325,17 @@ bool GlobalSettingsBottomSheetView::GetToggle(int index) const
 void GlobalSettingsBottomSheetView::UpdateNote(int index)
 {
     _notedItem = index;
+    if (index == ITEM_GBA_CART)
+    {
+        if (!_viewModel->IsGbaSupported())
+            mini_snprintf(_gbaNote, sizeof(_gbaNote), "A DSi has no GBA slot.");
+        else if (const char* title = _viewModel->GetGbaCartTitle())
+            mini_snprintf(_gbaNote, sizeof(_gbaNote), "Starts %s from the GBA slot.", title);
+        else
+            mini_snprintf(_gbaNote, sizeof(_gbaNote), "No GBA cart found. Put one in and open this again.");
+        _noteLabel->SetText(_gbaNote);
+        return;
+    }
     _noteLabel->SetText(kNotes[index]);
 }
 
