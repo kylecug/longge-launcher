@@ -31,3 +31,34 @@ void backlight_setScreens(bool top, bool bottom)
 {
     ipc_sendFifoMessage(IPC_CHANNEL_PMIC, IPC_PMIC_SCREENS | (top ? 1 : 0) | (bottom ? 2 : 0));
 }
+
+static volatile u32 sBatteryReply = 0;
+
+static void batteryMessageHandler(u32 channel, u32 data, void* arg)
+{
+    sBatteryReply = data;
+}
+
+void battery_request()
+{
+    static bool sHandlerSet = false;
+    if (!sHandlerSet)
+    {
+        ipc_setChannelHandler(IPC_CHANNEL_BATTERY, batteryMessageHandler, nullptr);
+        sHandlerSet = true;
+    }
+    ipc_sendFifoMessage(IPC_CHANNEL_BATTERY, 1);
+}
+
+BatteryState battery_get()
+{
+    BatteryState state;
+    u32 reply = sBatteryReply;
+    if (!(reply & IPC_BATTERY_VALID))
+        return state;
+    state.valid = true;
+    state.level = reply & IPC_BATTERY_LEVEL_MASK;
+    state.charging = (reply & IPC_BATTERY_CHARGING) != 0;
+    state.hasLevels = (reply & IPC_BATTERY_HAS_LEVELS) != 0;
+    return state;
+}

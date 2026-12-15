@@ -2,6 +2,7 @@
 #include <nds/arm9/video.h>
 #include <nds/arm9/cache.h>
 #include "core/Environment.h"
+#include "dsiClock.h"
 #include <stdlib.h>
 #include <string.h>
 #include <memory>
@@ -158,5 +159,7 @@ void pload_start()
     mem_setVramCMapping(MEM_VRAM_C_ARM7_00000);
     mem_setVramDMapping(MEM_VRAM_D_ARM7_20000);
     ipc_sendFifoMessage(IPC_CHANNEL_LOADER, 1);
+    // games expect the clock the DSi menu left them, not our 133MHz
+    dsiClock_restore();
     ((pico_loader_9_func_t)0x06800000)();
 }

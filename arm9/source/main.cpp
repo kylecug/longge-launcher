@@ -33,6 +33,7 @@
 #include "backlightIpc.h"
 #include "gui/FrameRate.h"
 #include "BootKeys.h"
+#include "dsiClock.h"
 
 ProcessManager gProcessManager;
 ILogger* gLogger;
@@ -172,7 +173,11 @@ int main(int argc, char* argv[])
 
     ipc_initFifoSystem();
     if (Environment::IsDsiMode())
+    {
+        // the ARM9 at 133MHz on a DSi: decoding covers and pages goes twice as fast
+        dsiClock_boost();
         dsisd_init();
+    }
 
     VBlank::Init();
     BootKeys::Capture();

@@ -49,6 +49,8 @@ private:
     int _shownDay = -1;
     int _shownMinute = -1;
     bool _drawn = false;
+    int _batteryTimer = 0;
+    u32 _shownBattery = 0;   // level | charging << 4 | shown << 5, as last drawn
     bool _layerOn = false;
     bool _palettePending = true;
     volatile bool _tilesPending = false;
@@ -59,6 +61,8 @@ private:
     TopClockView(const MaterialColorScheme* materialColorScheme, const IFontRepository* fontRepository);
 
     void Redraw();
+    u32 GetBatteryKey() const;
+    void DrawBattery(u32 key);
     void DrawDigit(int glyph, int x, int y, u32 colorSet);
     void DrawText(const nft2_header_t* font, const char* text, int x, int y, int width, bool center, u32 colorSet);
 };

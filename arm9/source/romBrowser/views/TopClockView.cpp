@@ -14,6 +14,7 @@
 #include "core/mini-printf.h"
 #include "clockDigits.h"
 #include "TopClockView.h"
+#include "backlightIpc.h"
 
 // The digits are 16x32 cells (see tools/gen_clock_digits.py) with the glyphs on rows 6 to 25.
 #define DIGIT_CELL_HEIGHT   32
@@ -34,6 +35,11 @@
 #define CLOCK_TILES_X       (kWidth / 8)
 #define CLOCK_TILES_Y       (kHeight / 8)
 // extended palette slot 2 belongs to BG2, the first of its 16 palettes is ours
+#define BATTERY_X           94
+#define BATTERY_Y           10
+#define BATTERY_WIDTH       22
+#define BATTERY_HEIGHT      12
+
 #define CLOCK_EXT_PALETTE   ((u16*)0x0689C000)
 
 // Each color set is a 16 step ramp from the background to one text color, at palette
@@ -142,6 +148,72 @@ void TopClockView::DrawText(const nft2_header_t* font, const char* text, int x, 
     }
 }
 
+u32 TopClockView::GetBatteryKey() const
+{
+    BatteryState state = battery_get();
+    if (!state.valid)
+        return 0;
+    // a DS only says low or not, so it shows the battery only when it is low;
+    // a DSi has real levels and shows it all the time
+    bool shown = state.hasLevels || state.level <= 3;
+    if (!shown)
+        return 0;
+    return state.level | (state.charging ? 1u << 4 : 0) | (1u << 5);
+}
+
+void TopClockView::DrawBattery(u32 key)
+{
+    if (!(key & (1u << 5)))
+        return;
+    int level = key & 0xF;
+    bool charging = (key >> 4) & 1;
+    bool low = level <= 3 && !charging;
+    const u8 outline = COLOR_TEXT * 16 + 12;
+    const u8 fill = (low ? COLOR_WEEKEND : COLOR_TODAY) * 16 + 15;
+    const int bodyWidth = BATTERY_WIDTH - 3;
+    auto put = [&](int x, int y, u8 color)
+    {
+        _canvas[(BATTERY_Y + y) * kWidth + BATTERY_X + x] = color;
+    };
+    // a rounded outline, a cap on the right
+    for (int x = 1; x < bodyWidth - 1; x++)
+    {
+        put(x, 0, outline);
+        put(x, BATTERY_HEIGHT - 1, outline);
+    }
+    for (int y = 1; y < BATTERY_HEIGHT - 1; y++)
+    {
+        put(0, y, outline);
+        put(bodyWidth - 1, y, outline);
+    }
+    for (int y = 3; y < BATTERY_HEIGHT - 3; y++)
+    {
+        put(bodyWidth + 1, y, outline);
+        put(bodyWidth + 2, y, outline);
+    }
+    // the charge, with a pixel of air inside the outline
+    const int innerWidth = bodyWidth - 4;
+    int filled = (innerWidth * level + 7) / 15;
+    if (filled < 2)
+        filled = 2;
+    for (int y = 2; y < BATTERY_HEIGHT - 2; y++)
+        for (int x = 0; x < filled; x++)
+            put(2 + x, y, fill);
+    if (charging)
+    {
+        // a small bolt to the right of the cap
+        static const char* const kBolt[10] =
+        {
+            "..##", ".##.", ".##.", "##..", "####", "..##", ".##.", ".##.", "##..", "#..."
+        };
+        int boltX = BATTERY_WIDTH + 2;
+        for (int y = 0; y < 10; y++)
+            for (int x = 0; x < 4; x++)
+                if (kBolt[y][x] == '#')
+                    put(boltX + x, 1 + y, fill);
+    }
+}
+
 void TopClockView::Redraw()
 {
     memset(_canvas.get(), 0, kWidth * kHeight);
@@ -209,6 +281,9 @@ void TopClockView::Redraw()
         }
     }
 
+    _shownBattery = GetBatteryKey();
+    DrawBattery(_shownBattery);
+
     // into tiles, row by row of tiles
     u8* tiles = _tiles.get();
     for (int ty = 0; ty < CLOCK_TILES_Y; ty++)
@@ -241,6 +316,15 @@ void TopClockView::Update()
         if (_haveTime && !_tilesPending && (_now.day != _shownDay || _now.minute != _shownMinute))
             Redraw();
     }
+
+    // the battery: ask now and then, redraw when what it shows changes
+    if (--_batteryTimer <= 0)
+    {
+        battery_request();
+        _batteryTimer = 600;
+    }
+    if (_haveTime && !_tilesPending && GetBatteryKey() != _shownBattery)
+        Redraw();
 }
 
 void TopClockView::Draw(GraphicsContext& graphicsContext)

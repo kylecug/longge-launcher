@@ -109,7 +109,7 @@ DisplaySettingsBottomSheetView::DisplaySettingsBottomSheetView(
     AddChildTail(_layoutLabel.GetPointer());
     _sortingLabel->SetText(u"Sorting");
     AddChildTail(_sortingLabel.GetPointer());
-    // On a console without the DS Lite's levels the brightness row is left out
+    // On a console without backlight levels (a DS Lite and a DSi have them) the brightness row is left out
     // rather than offering four buttons that do nothing (issue #27), which is
     // how the sheet looked before the row existed. The label and buttons are
     // still made, so the vram and layout code need no special case; they are
@@ -229,7 +229,7 @@ void DisplaySettingsBottomSheetView::InitVram(const VramContext& vramContext)
         _sortOptions[0]->SetIconVramOffset(LoadIcon(*objVramManager, sortNameAscendingIconTiles, sortNameAscendingIconTilesLen));
         _sortOptions[1]->SetIconVramOffset(LoadIcon(*objVramManager, sortNameDescendingIconTiles, sortNameDescendingIconTilesLen));
 
-        // brightness options (DS Lite backlight levels)
+        // brightness options (DS Lite PMIC or DSi MCU backlight levels)
         _brightnessOptions[0]->SetIconVramOffset(LoadIcon(*objVramManager, brightness1IconTiles, brightness1IconTilesLen));
         _brightnessOptions[1]->SetIconVramOffset(LoadIcon(*objVramManager, brightness2IconTiles, brightness2IconTilesLen));
         _brightnessOptions[2]->SetIconVramOffset(LoadIcon(*objVramManager, brightness3IconTiles, brightness3IconTilesLen));

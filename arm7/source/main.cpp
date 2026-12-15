@@ -204,6 +204,37 @@ static void gbaIpcHandler(u32 channel, u32 data, void* arg)
     sPendingGba = data;
 }
 
+/// @brief Set when the ARM9 asked for the battery; answered on the main thread,
+///        since the PMIC shares the SPI bus with the touch screen.
+static volatile u8 sBatteryAskPending = 0;
+
+static void batteryIpcHandler(u32 channel, u32 data, void* arg)
+{
+    sBatteryAskPending = 1;
+}
+
+static void applyPendingBattery()
+{
+    if (mem_swapByte(0, &sBatteryAskPending) == 0)
+        return;
+    u32 reply = IPC_BATTERY_VALID;
+    if (isDSiMode())
+    {
+        // MCU register 20h: bits 0-3 the level (0, 1, 3, 7, Fh), bit 7 charging
+        u8 info = mcu_readReg(MCU_REG_POWER_INFO);
+        reply |= (info & IPC_BATTERY_LEVEL_MASK) | IPC_BATTERY_HAS_LEVELS;
+        if (info & 0x80)
+            reply |= IPC_BATTERY_CHARGING;
+    }
+    else
+    {
+        // PMIC register 1, bit 0: battery low (DS and DS Lite alike)
+        bool low = (pmic_readRegister(1) & 1) != 0;
+        reply |= low ? 1 : 15;
+    }
+    ipc_sendFifoMessage(IPC_CHANNEL_BATTERY, reply);
+}
+
 static void applyPendingGba()
 {
     u32 screens = sPendingScreens;
@@ -233,11 +264,17 @@ static void applyPendingBacklight()
 {
     if (mem_swapByte(0, &sBacklightAskPending) != 0)
     {
-        // the same test the level write relies on below
-        ipc_sendFifoMessage(IPC_CHANNEL_PMIC, hasPmicBacklightLevels() ? 1 : 0);
+        // the same test the level write relies on below; a DSi has its five
+        // levels on the MCU, of which the launcher offers the top four
+        ipc_sendFifoMessage(IPC_CHANNEL_PMIC, isDSiMode() || hasPmicBacklightLevels() ? 1 : 0);
     }
     u8 pending = mem_swapByte(0, &sPendingBacklight);
-    if (pending != 0)
+    if (pending != 0 && isDSiMode())
+    {
+        // MCU register 41h: 0 (darkest) to 4; the launcher's 0..3 are 1..4
+        mcu_writeReg(MCU_REG_BACKLIGHT, pending);
+    }
+    else if (pending != 0)
     {
         u8 backlight = pmic_readRegister(PMIC_REG_BACKLIGHT);
         // DS Lite only. On the original DS registers 4..7F are MIRRORS of
@@ -342,6 +379,7 @@ static void initializeArm7()
     sRtcIpcService.Start();
     ipc_setChannelHandler(IPC_CHANNEL_PMIC, backlightIpcHandler, nullptr);
     ipc_setChannelHandler(IPC_CHANNEL_GBA, gbaIpcHandler, nullptr);
+    ipc_setChannelHandler(IPC_CHANNEL_BATTERY, batteryIpcHandler, nullptr);
 
     initializeVCountIrq();
 
@@ -456,6 +494,7 @@ int main()
         SHARED_KEY_XY = keys;
         applyPendingBacklight();
         applyPendingGba();
+        applyPendingBattery();
         checkLidSleep();
         updateArm7();
     }
