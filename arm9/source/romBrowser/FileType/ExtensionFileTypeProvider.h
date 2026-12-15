@@ -15,4 +15,5 @@ public:
 private:
     const AppSettings& _appSettings;
     std::unique_ptr<CustomFileType[]> _customFileTypes;
+    std::unique_ptr<CustomFileType[]> _builtinFileTypes;
 };

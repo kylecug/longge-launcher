@@ -3,6 +3,7 @@
 #include "GbaInternalFileInfo.h"
 #include "core/StringUtil.h"
 #include "../../Theme/IThemeFileIconFactory.h"
+#include "../SystemFileIcon.h"
 
 /// @brief File type for gba roms.
 class GbaFileType : public FileType
@@ -13,7 +14,8 @@ public:
     std::unique_ptr<FileIcon> CreateFileIcon(const TCHAR* fileName,
         const IThemeFileIconFactory* themeFileIconFactory) const override
     {
-        return themeFileIconFactory->CreateGenericFileIcon(fileName);
+        int icon = SystemFileIcon::FindIconForExtension("gba");
+        return icon >= 0 ? std::make_unique<SystemFileIcon>(icon) : themeFileIconFactory->CreateGenericFileIcon(fileName);
     }
 
     InternalFileInfo* CreateInternalFileInfo(const FastFileRef& fastFileRef) const override

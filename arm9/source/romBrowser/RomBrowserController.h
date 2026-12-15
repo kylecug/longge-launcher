@@ -139,6 +139,8 @@ private:
     enum class LaunchRefusal : u8
     {
         None,
+        /// @brief The emulator or reader a file association opens the file with isn't on the SD card.
+        ApplicationMissing,
         /// @brief A DSi-only game on a DS or DS Lite.
         DsiOnly,
         /// @brief The path of the chosen save doesn't fit, so the loader would open the main save.

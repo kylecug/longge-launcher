@@ -56,6 +56,10 @@ public:
     /// @return \c true when the loader manages the save, or \c false otherwise.
     virtual bool UsesLoaderSave() const { return false; }
 
+    /// @brief The program a file association opens this file with, or null for files the
+    ///        loader starts themselves.
+    virtual const char* GetApplicationPath() const { return nullptr; }
+
     /// @brief Returns whether the save of a file of this type is known to be "<name>.sav", so
     ///        deleting the file deletes that save too. An emulator may name its save its own way,
     ///        and a "<name>.sav" next to its rom may then belong to a DS game with the same name.

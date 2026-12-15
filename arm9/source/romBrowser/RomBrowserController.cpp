@@ -775,7 +775,15 @@ void RomBrowserController::Update()
                 }
                 else
                 {
-                    if (refusal == LaunchRefusal::DsiOnly)
+                    if (refusal == LaunchRefusal::ApplicationMissing)
+                    {
+                        // the toast is narrow: name the file, the docs say where it goes
+                        const char* app = _triggerFileInfo.GetFileType()->GetApplicationPath();
+                        const char* slash = app ? strrchr(app, '/') : nullptr;
+                        mini_snprintf(_launchRefusedText, sizeof(_launchRefusedText),
+                            "Missing %s", slash ? slash + 1 : (app ? app : "emulator"));
+                    }
+                    else if (refusal == LaunchRefusal::DsiOnly)
                     {
                         StringUtil::Copy(_launchRefusedText, "Needs a DSi or 3DS", sizeof(_launchRefusedText));
                     }
@@ -1035,15 +1043,19 @@ void RomBrowserController::HandleLaunchTrigger()
     // the main save, and without the game's folder no save can be pointed at. All of it
     // needs the card, read on the io thread like every other file access; the browser sits
     // in the Launching state, with input off, until the answer is in.
-    if (!IsDsiOnlyCheckNeeded() && !_triggerFileInfo.GetFileType()->UsesLoaderSave())
+    const char* applicationPath = _triggerFileInfo.GetFileType()->GetApplicationPath();
+    if (!IsDsiOnlyCheckNeeded() && !_triggerFileInfo.GetFileType()->UsesLoaderSave() && !applicationPath)
     {
         BeginLaunch();
         return;
     }
     _launchRefusal = LaunchRefusal::None;
-    _launchCheckTask = _ioTaskQueue->Enqueue([this] (const vu8& cancelRequested)
+    _launchCheckTask = _ioTaskQueue->Enqueue([this, applicationPath] (const vu8& cancelRequested)
     {
-        if (IsDsiOnlyCheckNeeded() && NdsRomHeader::IsDsiOnly(_triggerFileInfo.GetFastFileRef()))
+        FILINFO applicationInfo;
+        if (applicationPath && f_stat(applicationPath, &applicationInfo) != FR_OK)
+            _launchRefusal = LaunchRefusal::ApplicationMissing;
+        else if (IsDsiOnlyCheckNeeded() && NdsRomHeader::IsDsiOnly(_triggerFileInfo.GetFastFileRef()))
             _launchRefusal = LaunchRefusal::DsiOnly;
         else if (_triggerFileInfo.GetFileType()->UsesLoaderSave())
             _launchRefusal = ResolveSavePath();
