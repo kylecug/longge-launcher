@@ -55,7 +55,7 @@ extern u8 gDldiStub[];
 #endif
 
 /// @brief This app's own version, on the border and in the handoff.
-#define LONGGE_DS_VERSION   "0.14"
+#define LONGGE_DS_VERSION   "0.15"
 #define CUSTOM_BORDER_PATH  "/_pico/longge/gbaborder.bmp"
 
 // the first Longge SC that opens the game picked here

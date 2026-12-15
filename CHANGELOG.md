@@ -5,9 +5,10 @@
 ### [Unreleased]
 
 #### Changed
-- Next Longge DS (not out yet): the frame meter is off (UI_FRAME_METER=1 turns it back on), and
+- Longge DS 0.15: the frame meter is off (UI_FRAME_METER=1 turns it back on), and
   the GBA border's bottom left no longer shows the handoff debug codes ("DS x W ok C ok"): it
-  says "battery low" when it is, or that the clock didn't reach the cart.
+  says "battery low" when it is, or that the clock didn't reach the cart. 0.14 was checked on
+  hardware (2026-12-15): smooth, and delete works.
 - Longge DS 0.14: the cursor is drawn by the DS's sprite hardware (a soft see-through fill and an
   antialiased edge, double-buffered in VRAM E), so moving it redraws nothing. Pages are drawn once
   and kept; a focus change only redraws the hint bar, the top screen waits 3 frames and then
