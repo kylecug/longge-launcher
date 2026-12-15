@@ -17,6 +17,7 @@
 #define KEY_LAST_USED_FILE_PATH      "lastUsedFilePath"
 #define KEY_BACKLIGHT_LEVEL          "backlightLevel"
 #define KEY_REFRESH_75HZ             "refresh75Hz"
+#define KEY_REFRESH_LEVEL            "refreshLevel"
 #define KEY_AUTO_START               "autoStart"
 #define KEY_KEY_SOUNDS               "keySounds"
 #define KEY_SHOW_HIDDEN_GAMES        "showHiddenGames"
@@ -173,8 +174,8 @@ static std::unique_ptr<u8[]> writeJson(const AppSettings* appSettings, u32& leng
     // only written once the user picked a level; -1 keeps the firmware's
     if (appSettings->backlightLevel >= 0)
         json[KEY_BACKLIGHT_LEVEL] = appSettings->backlightLevel;
-    if (appSettings->refresh75Hz)
-        json[KEY_REFRESH_75HZ] = true;
+    if (appSettings->refreshLevel > 0)
+        json[KEY_REFRESH_LEVEL] = appSettings->refreshLevel;
     json[KEY_AUTO_START] = appSettings->autoStart;
     json[KEY_KEY_SOUNDS] = appSettings->keySounds;
     json[KEY_SHOW_HIDDEN_GAMES] = appSettings->showHiddenGames;
@@ -219,7 +220,10 @@ static void readJson(AppSettings* appSettings, const JsonDocument& json)
     appSettings->theme = json[KEY_THEME] | appSettings->theme.GetString();
     appSettings->lastUsedFilePath = json[KEY_LAST_USED_FILE_PATH] | appSettings->lastUsedFilePath.GetString();
 
-    appSettings->refresh75Hz = json[KEY_REFRESH_75HZ] | false;
+    // the old on/off switch was the fastest level
+    appSettings->refreshLevel = json[KEY_REFRESH_LEVEL] | ((json[KEY_REFRESH_75HZ] | false) ? 4 : 0);
+    if (appSettings->refreshLevel < 0 || appSettings->refreshLevel > 4)
+        appSettings->refreshLevel = 0;
     appSettings->autoStart = json[KEY_AUTO_START] | false;
     appSettings->keySounds = json[KEY_KEY_SOUNDS] | true;
     appSettings->showHiddenGames = json[KEY_SHOW_HIDDEN_GAMES] | false;

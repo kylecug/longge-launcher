@@ -44,7 +44,7 @@ static constexpr SettingsEntry kEntries[] =
 {
     { "Theme", 0, 0 },
     { "Display", 0, 1 },
-    { "75 Hz", 1, 0 },
+    { "Refresh", 1, 0 },
     { "Auto start", 1, 1 },
     { "Sounds", 2, 0 },
     { "Hidden", 2, 1 }
@@ -55,7 +55,7 @@ static const char* const kNotes[] =
 {
     "Colours, layout and the background of the launcher.",
     "Brightness and how games are listed.",
-    "75 Hz is a test. Hold SELECT while starting to turn it off.",
+    "Screen rate, a test. Hold SELECT while starting for 60 Hz.",
     "Starts the last game at power on. Hold B to skip it.",
     "Soft clicks when you move and press buttons.",
     "Shows the games you hid, so you can unhide them."
@@ -64,6 +64,17 @@ static const char* const kNotes[] =
 static const char* GetOnOff(bool on)
 {
     return on ? "On" : "Off";
+}
+
+const char* GlobalSettingsBottomSheetView::GetStateText(int index) const
+{
+    if (index == ITEM_REFRESH_75HZ)
+    {
+        static const char* const kRates[] = { "60 Hz", "62 Hz", "66 Hz", "70 Hz", "75 Hz" };
+        int level = _viewModel->GetRefreshLevel();
+        return kRates[level >= 0 && level < FrameRate::kLevelCount ? level : 0];
+    }
+    return GetOnOff(GetToggle(index));
 }
 
 GlobalSettingsBottomSheetView::GlobalSettingsBottomSheetView(SharedPtr<GlobalSettingsViewModel> viewModel,
@@ -78,7 +89,7 @@ GlobalSettingsBottomSheetView::GlobalSettingsBottomSheetView(SharedPtr<GlobalSet
     static_assert(std::size(kEntries) == ITEM_COUNT, "one entry per item");
     for (int i = 0; i < ITEM_COUNT; i++)
     {
-        const char* stateText = IsToggle(i) ? GetOnOff(GetToggle(i)) : nullptr;
+        const char* stateText = IsToggle(i) ? GetStateText(i) : nullptr;
         _items[i] = MenuItemView::CreateShared(this, i, CELL_WIDTH, kEntries[i].name, stateText,
             kCompletedGreen, materialColorScheme, fontRepository);
         AddChildTail(_items[i].GetPointer());
@@ -227,7 +238,7 @@ void GlobalSettingsBottomSheetView::Activate(int index)
             _viewModel->ShowDisplaySettings();
             break;
         case ITEM_REFRESH_75HZ:
-            _viewModel->ToggleRefresh75Hz();
+            _viewModel->CycleRefreshLevel();
             break;
         case ITEM_AUTO_START:
             _viewModel->ToggleAutoStart();
@@ -240,7 +251,7 @@ void GlobalSettingsBottomSheetView::Activate(int index)
             break;
     }
     if (IsToggle(index))
-        _items[index]->SetStateText(GetOnOff(GetToggle(index)));
+        _items[index]->SetStateText(GetStateText(index));
 }
 
 bool GlobalSettingsBottomSheetView::IsToggle(int index) const
@@ -252,7 +263,7 @@ bool GlobalSettingsBottomSheetView::GetToggle(int index) const
 {
     switch (index)
     {
-        case ITEM_REFRESH_75HZ: return _viewModel->IsRefresh75HzEnabled();
+        case ITEM_REFRESH_75HZ: return _viewModel->GetRefreshLevel() != 0;
         case ITEM_AUTO_START: return _viewModel->IsAutoStartEnabled();
         case ITEM_KEY_SOUNDS: return _viewModel->IsKeySoundsEnabled();
         case ITEM_SHOW_HIDDEN: return _viewModel->IsShowHiddenGamesEnabled();

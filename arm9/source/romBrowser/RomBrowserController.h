@@ -74,8 +74,8 @@ public:
     void GotoSettingsScreen() override;
     void ShowGlobalSettings() override;
     void HideGlobalSettings() override;
-    bool IsRefresh75HzEnabled() const override;
-    void SetRefresh75HzEnabled(bool enabled) override;
+    int GetRefreshLevel() const override;
+    void SetRefreshLevel(int level) override;
     bool IsAutoStartEnabled() const override;
     void SetAutoStartEnabled(bool enabled) override;
     bool IsKeySoundsEnabled() const override;

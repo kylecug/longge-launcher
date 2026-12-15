@@ -639,15 +639,15 @@ void RomBrowserController::ToggleHiddenOfSelected()
     _stateMachine.Fire(RomBrowserStateTrigger::ChangeDisplayMode);
 }
 
-bool RomBrowserController::IsRefresh75HzEnabled() const
+int RomBrowserController::GetRefreshLevel() const
 {
-    return _appSettingsService->GetAppSettings().refresh75Hz;
+    return _appSettingsService->GetAppSettings().refreshLevel;
 }
 
-void RomBrowserController::SetRefresh75HzEnabled(bool enabled)
+void RomBrowserController::SetRefreshLevel(int level)
 {
-    _appSettingsService->GetAppSettings().refresh75Hz = enabled;
-    FrameRate::SetEnabled(enabled);
+    _appSettingsService->GetAppSettings().refreshLevel = level;
+    FrameRate::SetLevel(level);
     _ioTaskQueue->Enqueue([this] (const vu8& cancelRequested)
     {
         _appSettingsService->Save();

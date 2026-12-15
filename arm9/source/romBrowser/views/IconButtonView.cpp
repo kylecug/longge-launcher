@@ -167,7 +167,7 @@ void IconButtonView::Update()
 {
     View::Update();
     bool focused = _isFocused || _penDown;
-    int step = FrameRate::Frames(60) != 60 ? 26 : 32; // about 130 ms
+    int step = FrameRate::PerFrame(32); // about 130 ms
     _focusAnim = focused ? std::min(256, _focusAnim + step) : std::max(0, _focusAnim - step);
 }
 

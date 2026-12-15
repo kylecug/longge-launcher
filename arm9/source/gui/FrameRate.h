@@ -35,11 +35,17 @@ public:
         SkipDone
     };
 
-    /// @brief Turns the mode on or off from the next vblank on, as the player just chose.
-    static void SetEnabled(bool enabled)
+    /// @brief 60 Hz plus the four faster rates: 62, 66, 70 and 75 Hz. On a DS Lite
+    ///        the 75 Hz frame leaves the 3D engine too few lines to draw ahead of the
+    ///        screen and the 3D layer breaks up; the levels between are there to find
+    ///        out how far it can go.
+    static constexpr int kLevelCount = 5;
+
+    /// @brief Sets the rate from the next vblank on, as the player just chose.
+    static void SetLevel(int level)
     {
         sHeldOff = false;
-        sRequested = enabled;
+        sRequested = ClampLevel(level);
     }
 
     /// @brief Call once at boot: SELECT held while the launcher starts keeps the mode
@@ -47,13 +53,25 @@ public:
     static void CheckBootKeys();
 
     /// @brief Applies the saved setting, unless SELECT was held at boot.
-    static void ApplySavedSetting(bool enabled) { sRequested = enabled && !sHeldOff; }
-    static bool IsEnabled() { return sRequested; }
+    static void ApplySavedSetting(int level) { sRequested = sHeldOff ? 0 : ClampLevel(level); }
+    static bool IsEnabled() { return sRequested != 0; }
+
+    /// @brief Lines in a frame at the current rate (263 at 60 Hz).
+    static u32 Lines() { return kLines[sActive]; }
 
     /// @brief How many frames at the current rate last as long as frames60 at 60 Hz.
     static u32 Frames(u32 frames60)
     {
-        return sActive ? (frames60 * 5 + 2) / 4 : frames60;
+        u32 lines = kLines[sActive];
+        return (frames60 * 263 + lines / 2) / lines;
+    }
+
+    /// @brief How much a step made every frame must be, to move as fast as step60 does
+    ///        at 60 Hz.
+    static int PerFrame(int step60)
+    {
+        int lines = kLines[sActive];
+        return (step60 * lines + 131) / 263;
     }
 
     /// @brief How many lines of real time are left from line until endLine, a line in
@@ -75,9 +93,16 @@ public:
     static IrqResult VCountIrq();
 
 private:
+    static int ClampLevel(int level) { return level < 0 || level >= kLevelCount ? 0 : level; }
+
+    /// Lines a frame at each level: 59.83 Hz * 263 / lines gives 60, 62, 66, 70, 75 Hz.
+    static constexpr u16 kLines[kLevelCount] = { 263, 254, 238, 225, 210 };
+    /// Where the second jump, at line 216, goes to; 0: no second jump.
+    static constexpr u16 kSecondTarget[kLevelCount] = { 0, 0, 232, 245, 260 };
+
     static inline bool sHeldOff = false;
-    static inline volatile bool sRequested = false;
-    /// The mode the current frame runs in, taken from sRequested at vblank.
-    static inline volatile bool sActive = false;
+    static inline volatile u8 sRequested = 0;
+    /// The level the current frame runs at, taken from sRequested at vblank.
+    static inline volatile u8 sActive = 0;
     static inline volatile u8 sPhase = 0;
 };

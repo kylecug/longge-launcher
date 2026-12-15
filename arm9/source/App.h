@@ -141,6 +141,10 @@ private:
     IconButton2DView::VramToken _iconButtonViewVram;
 
     bool _vcountIrqStarted = false;
+    // 75 Hz test: how far ahead the 3D engine stayed, shown as a toast (DIAG_3D_LINES)
+    u32 _diagFrames = 0;
+    u32 _diagMinLines = 63;
+    u32 _diagUnderflows = 0;
 
     Point _lastTouchPoint = Point(0, 0);
 

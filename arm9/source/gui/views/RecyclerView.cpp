@@ -147,12 +147,12 @@ void RecyclerView::Update()
     // fade the highlight with the focus: about 130 ms either way
     {
         bool focused = _selectedItem && _selectedItem->view->IsFocused();
-        int step = FrameRate::Frames(60) != 60 ? 26 : 32;
+        int step = FrameRate::PerFrame(32);
         _highlightVisibility = focused
             ? std::min(256, _highlightVisibility + step)
             : std::max(0, _highlightVisibility - step);
         // the grid frame's landing: about 100 ms
-        _highlightPop = std::min(256, _highlightPop + (FrameRate::Frames(60) != 60 ? 34 : 43));
+        _highlightPop = std::min(256, _highlightPop + FrameRate::PerFrame(43));
     }
 
     int rangeStartIndex = 0;

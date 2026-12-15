@@ -1,5 +1,6 @@
 #pragma once
 #include "../IRomBrowserController.h"
+#include "gui/FrameRate.h"
 
 /// @brief View model for the settings sheet START opens: the launcher-wide settings, and
 ///        the way on to the theme screen and the display sheet.
@@ -12,8 +13,8 @@ public:
     void GotoThemes() { _romBrowserController->GotoSettingsScreen(); }
     void ShowDisplaySettings() { _romBrowserController->ShowDisplaySettings(); }
 
-    bool IsRefresh75HzEnabled() const { return _romBrowserController->IsRefresh75HzEnabled(); }
-    void ToggleRefresh75Hz() { _romBrowserController->SetRefresh75HzEnabled(!IsRefresh75HzEnabled()); }
+    int GetRefreshLevel() const { return _romBrowserController->GetRefreshLevel(); }
+    void CycleRefreshLevel() { _romBrowserController->SetRefreshLevel((GetRefreshLevel() + 1) % FrameRate::kLevelCount); }
 
     bool IsAutoStartEnabled() const { return _romBrowserController->IsAutoStartEnabled(); }
     void ToggleAutoStart() { _romBrowserController->SetAutoStartEnabled(!IsAutoStartEnabled()); }

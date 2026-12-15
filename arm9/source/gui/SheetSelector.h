@@ -14,7 +14,7 @@ public:
     /// @param focused The focused entry's bounds, or nullptr.
     void Update(const Point& sheetPosition, const Rectangle* focused)
     {
-        int step = FrameRate::Frames(60) != 60 ? 26 : 32;
+        int step = FrameRate::PerFrame(32);
         if (focused)
         {
             int x = focused->GetX() - sheetPosition.x;

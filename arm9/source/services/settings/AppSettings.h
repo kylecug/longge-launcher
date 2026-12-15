@@ -22,7 +22,8 @@ public:
     bool launchTracking = true;
     /// @brief The experimental 75 Hz refresh rate (see FrameRate). Holding SELECT
     ///        while the launcher starts leaves it off for that run.
-    bool refresh75Hz = false;
+    /// 0 = 60 Hz; 1 to 4 the faster screen rates of FrameRate (an experiment)
+    int refreshLevel = 0;
     /// @brief Starts the game launched last as soon as the launcher is up, unless B is
     ///        held while it starts (see RomBrowserController's Start state).
     bool autoStart = false;

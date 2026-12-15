@@ -98,8 +98,8 @@ public:
     virtual void ShowGlobalSettings() = 0;
     virtual void HideGlobalSettings() = 0;
     /// @brief The experimental 75 Hz refresh rate (see FrameRate), saved at once.
-    virtual bool IsRefresh75HzEnabled() const = 0;
-    virtual void SetRefresh75HzEnabled(bool enabled) = 0;
+    virtual int GetRefreshLevel() const = 0;
+    virtual void SetRefreshLevel(int level) = 0;
     /// @brief Starting the last game when the launcher starts, saved at once.
     virtual bool IsAutoStartEnabled() const = 0;
     virtual void SetAutoStartEnabled(bool enabled) = 0;

@@ -9,8 +9,6 @@
 #define FIRST_JUMP_LINES        9
 // one line after the 3D engine starts the next picture
 #define SECOND_JUMP_LINE        216
-// leaves lines 260 to 262 before the screen starts, so the 3D engine is a few lines ahead
-#define SECOND_JUMP_TARGET      260
 
 enum
 {
@@ -46,6 +44,11 @@ FrameRate::IrqResult FrameRate::VCountIrq()
             gfx_setVCount(line + FIRST_JUMP_LINES);
             line += FIRST_JUMP_LINES;
         }
+        if (kSecondTarget[sActive] == 0)
+        {
+            sPhase = PHASE_IDLE;
+            return IrqResult::SkipDone;
+        }
         if (line < SECOND_JUMP_LINE)
         {
             sPhase = PHASE_SECOND;
@@ -59,8 +62,9 @@ FrameRate::IrqResult FrameRate::VCountIrq()
         return IrqResult::NotMine;
     }
 
-    if (line >= SECOND_JUMP_LINE && line < SECOND_JUMP_TARGET)
-        gfx_setVCount(SECOND_JUMP_TARGET);
+    u32 target = kSecondTarget[sActive];
+    if (line >= SECOND_JUMP_LINE && line < target)
+        gfx_setVCount(target);
     sPhase = PHASE_IDLE;
     return IrqResult::SkipDone;
 }

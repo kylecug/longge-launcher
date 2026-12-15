@@ -46,6 +46,7 @@ private:
 
     bool IsToggle(int index) const;
     bool GetToggle(int index) const;
+    const char* GetStateText(int index) const;
     void UpdateNote(int index);
     int _notedItem = -1;
 

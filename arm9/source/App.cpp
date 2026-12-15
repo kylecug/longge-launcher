@@ -1,4 +1,7 @@
 #include "common.h"
+#ifndef DIAG_3D_LINES
+#define DIAG_3D_LINES 1
+#endif
 #include <algorithm>
 #include <ctype.h>
 #include <libtwl/mem/memVram.h>
@@ -244,7 +247,7 @@ void App::Run()
 
     _dialogPresenter.InitVram();
 
-    FrameRate::ApplySavedSetting(_appSettingsService.GetAppSettings().refresh75Hz);
+    FrameRate::ApplySavedSetting(_appSettingsService.GetAppSettings().refreshLevel);
     KeySounds::Init();
     KeySounds::SetEnabled(_appSettingsService.GetAppSettings().keySounds);
     LoadTheme();
@@ -999,6 +1002,34 @@ void App::VBlank()
     _romBrowserBottomScreenView->VBlank();
 
     _vblankTextureLoader.VBlank();
+
+#if DIAG_3D_LINES
+    {
+        // RDLINES_COUNT: the fewest 3D lines buffered ahead of the screen last
+        // frame; DISP3DCNT bit 12: the screen caught up with the 3D engine
+        vu16* disp3dcnt = (vu16*)0x04000060;
+        u16 cnt = *disp3dcnt;
+        if (cnt & (1 << 12))
+        {
+            _diagUnderflows++;
+            *disp3dcnt = (cnt & ~(1 << 13)) | (1 << 12);
+        }
+        u32 lines = *(vu8*)0x04000320 & 0x3F;
+        if (lines < _diagMinLines)
+            _diagMinLines = lines;
+        if (++_diagFrames >= 150)
+        {
+            char text[48];
+            mini_snprintf(text, sizeof(text), "%dHz 3D %d UF %d",
+                (int)FrameRate::Frames(60), (int)_diagMinLines, (int)_diagUnderflows);
+            if (_toast)
+                _toast->Show(text);
+            _diagFrames = 0;
+            _diagMinLines = 63;
+            _diagUnderflows = 0;
+        }
+    }
+#endif
 
     // Mirroring the sub engine onto the main one has to be the last word on the
     // frame: it needs this frame's sub sprites uploaded, and every register it

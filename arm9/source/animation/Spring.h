@@ -63,17 +63,23 @@ public:
         if (IsSettled())
             return;
         // omega^2 and 2 * omega in 1/256 units, per frame; 75 Hz frames are shorter
-        bool hz75 = FrameRate::Frames(60) != 60;
+        // at 60 Hz: omega 0.45 (fast) or 0.40 (glide); shorter frames scale omega down
+        int lines = FrameRate::Lines();
         int k, d;
         if (speed == Speed::Fast)
         {
-            k = hz75 ? 33 : 52;     // omega 0.36 / 0.45
-            d = hz75 ? 184 : 230;
+            k = 52;
+            d = 230;
         }
         else
         {
-            k = hz75 ? 26 : 41;     // omega 0.32 / 0.40
-            d = hz75 ? 164 : 205;
+            k = 41;
+            d = 205;
+        }
+        if (lines != 263)
+        {
+            k = (k * lines * lines + 263 * 263 / 2) / (263 * 263);
+            d = (d * lines + 131) / 263;
         }
         int diff = _target - _value;
         _velocity += (diff * k - _velocity * d) >> 8;

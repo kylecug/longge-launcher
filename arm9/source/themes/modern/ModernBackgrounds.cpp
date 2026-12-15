@@ -22,7 +22,7 @@ void ModernMainBackground::Update()
     const auto& look = _palette->GetLook();
     if (look.patternScrollX || look.patternScrollY)
     {
-        int perFrame = FrameRate::Frames(60) != 60 ? 48 : 60;
+        int perFrame = FrameRate::PerFrame(60);
         _scrollX = (_scrollX + look.patternScrollX * perFrame) % SCROLL_WRAP;
         _scrollY = (_scrollY + look.patternScrollY * perFrame) % SCROLL_WRAP;
         if (_scrollX < 0)
