@@ -78,8 +78,13 @@ public:
                 { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
             const char* stamp = _romBrowserController->GetSaveBackupStamp(index);
             int month = (stamp[4] - '0') * 10 + (stamp[5] - '0');
-            if (month < 1 || month > 12)
-                month = 1;
+            int day = (stamp[6] - '0') * 10 + (stamp[7] - '0');
+            if (month < 1 || month > 12 || day < 1 || day > 31)
+            {
+                // a copy made while the clock had no date
+                mini_snprintf(buffer, bufferLength, "Copy %u, no date", index + 1);
+                return;
+            }
             mini_snprintf(buffer, bufferLength, "%c%c %s %c%c:%c%c",
                 stamp[6] == '0' ? ' ' : stamp[6], stamp[7], kMonths[month - 1],
                 stamp[9], stamp[10], stamp[11], stamp[12]);

@@ -2,6 +2,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "rtcIpc.h"
+#include "services/clock/Clock.h"
 #include "fat/ff.h"
 #include "core/mini-printf.h"
 #include "SaveBackup.h"
@@ -20,6 +21,15 @@ static constexpr u32 kChunk = 16 * 1024;
 
 void SaveBackup::FormatNowStamp(char* stamp)
 {
+    // the clock the top screen shows already has the time; asking the RTC again while
+    // its own request is out can come back empty
+    Clock::Now now;
+    if (Clock::Get(now) && now.month >= 1 && now.day >= 1)
+    {
+        mini_snprintf(stamp, kStampLength + 1, "%04u%02u%02u-%02u%02u",
+            (u32)now.year, (u32)now.month, (u32)now.day, (u32)now.hour, (u32)now.minute);
+        return;
+    }
     rtc_datetime_t dateTime;
     rtc_readDateTime(&dateTime);
     // the rtc holds BCD, which %x shows as the decimal digits
