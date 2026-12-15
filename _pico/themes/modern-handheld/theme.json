@@ -1,0 +1,8 @@
+{
+    "type": "modern",
+    "style": "handheld",
+    "name": "掌机 Handheld",
+    "description": "石墨灰主题，选中行带一圈强调色描边。",
+    "author": "kylecug",
+    "primaryColor": { "r": 0, "g": 220, "b": 255 }
+}

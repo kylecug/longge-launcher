@@ -31,6 +31,7 @@
 #include "picoLoaderBootstrap.h"
 #include "rtcIpc.h"
 #include "backlightIpc.h"
+#include "gui/FrameRate.h"
 
 ProcessManager gProcessManager;
 ILogger* gLogger;
@@ -173,6 +174,7 @@ int main(int argc, char* argv[])
         dsisd_init();
 
     VBlank::Init();
+    FrameRate::CheckBootKeys();
     initLogger();
     gTickCounter.Start();
 

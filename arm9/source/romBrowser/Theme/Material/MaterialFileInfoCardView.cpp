@@ -9,6 +9,7 @@
 #include "gui/palette/GradientPalette.h"
 #include "themes/material/MaterialColorScheme.h"
 #include "themes/IFontRepository.h"
+#include "themes/modern/ModernPalette.h"
 #include "MaterialFileInfoCardView.h"
 
 MaterialFileInfoCardView::MaterialFileInfoCardView(const MaterialColorScheme* materialColorScheme,
@@ -49,6 +50,16 @@ void MaterialFileInfoCardView::Update()
     {
         _icon->SetPosition(_position.x + 24, _position.y + 136 - 8);
         _icon->Update();
+    }
+
+    if (_accentPalette && _accentIconSerial != _iconSerial)
+    {
+        _accentIconSerial = _iconSerial;
+        Rgb<8, 8, 8> accent;
+        if (_icon && _icon->GetAccentColor(accent))
+            _accentPalette->SetTarget(accent);
+        else
+            _accentPalette->ResetTarget();
     }
 }
 

@@ -33,6 +33,11 @@ public:
     /// @param backgroundColor The color on which the icon is drawn.
     virtual void Draw(GraphicsContext& graphicsContext, const Rgb<8, 8, 8>& backgroundColor) = 0;
 
+    /// @brief Gets the color that stands for this icon, for the modern themes' accent.
+    /// @param accent The accent, when the icon has one.
+    /// @return \c false when the icon has no color of its own.
+    virtual bool GetAccentColor(Rgb<8, 8, 8>& accent) const { return false; }
+
     /// @brief Sets the icon animation frame.
     /// @param frame The animation frame.
     void SetAnimFrame(u32 frame)

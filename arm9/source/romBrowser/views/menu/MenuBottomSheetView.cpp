@@ -22,6 +22,7 @@
 #include "heartIcon.h"
 #include "checkIcon.h"
 #include "infoIcon.h"
+#include "cheatIcon.h"
 #include "MenuBottomSheetView.h"
 
 // Placed from the sheet's top edge, which rests at y 32 once the sheet is open.
@@ -33,14 +34,14 @@
 #define ABOUT_BUTTON_X      212
 #define ABOUT_BUTTON_Y      (TITLE_Y - 7)
 
-// Two cells per row over the 224 px the recents list uses. Rows sit 26 apart
-// so the 24 px items keep a hairline between them; the fourth ends at 142,
-// screen y 174, with the sheet's rounded edge below it. A fifth would end past
-// the screen, so every row holds two entries.
+// Two cells per row over the 224 px the recents list uses. Y opens this sheet
+// for the highlighted game, and everything has to fit on one page: five rows
+// 25 apart keep a one pixel gap between the 24 px items, and the fifth ends at
+// 158, screen y 190, just above the screen's edge.
 #define ITEMS_X             16
 #define CELL_WIDTH          112
-#define ROWS_Y              40
-#define ROW_SPACING         26
+#define ROWS_Y              34
+#define ROW_SPACING         25
 
 // Inside an item. "Japanese", the longest state, takes all 34 px and leaves the
 // name 48, of which "Language" takes 47.
@@ -71,16 +72,18 @@ namespace
 }
 
 // In the order of MenuBottomSheetView::Item.
+// The highlighted game's entries come first; the first row is a DS game's alone.
 static constexpr MenuEntry kEntries[] =
 {
-    { "Recently played", 0, 0 },
-    { "Favorites", 0, 1 },
-    { "Statistics", 1, 0 },
+    { "Recently played", 2, 0 },
+    { "Favorites", 2, 1 },
+    { "Statistics", 3, 0 },
     { "Delete game", 1, 1 },
-    { "New save", 2, 0 },
-    { "Language", 2, 1 },
-    { "Only favorites", 3, 0 },
-    { "Only completed", 3, 1 }
+    { "New save", 0, 1 },
+    { "Language", 1, 0 },
+    { "Only favorites", 3, 1 },
+    { "Only completed", 4, 0 },
+    { "Cheats", 0, 0 }
 };
 
 // By PicoLoaderGameLanguage, from Japanese to Korean.
@@ -258,6 +261,7 @@ MenuBottomSheetView::MenuBottomSheetView(SharedPtr<MenuViewModel> viewModel,
     }
     _items[ITEM_NEW_SAVE]->SetEnabled(newSaveSlot != 0);
     _items[ITEM_LANGUAGE]->SetEnabled(_viewModel->CanPickGameLanguage());
+    _items[ITEM_CHEATS]->SetEnabled(_isDsGame);
 }
 
 void MenuBottomSheetView::InitVram(const VramContext& vramContext)
@@ -269,10 +273,10 @@ void MenuBottomSheetView::InitVram(const VramContext& vramContext)
         return;
     static const unsigned int* const kTiles[ITEM_COUNT] =
         { recentIconTiles, smallHeartIconFilledTiles, statsIconTiles, trashIconTiles, plusIconTiles,
-          languageIconTiles, heartIconTiles, checkIconTiles };
+          languageIconTiles, heartIconTiles, checkIconTiles, cheatIconTiles };
     static const u32 kTilesLength[ITEM_COUNT] =
         { recentIconTilesLen, smallHeartIconFilledTilesLen, statsIconTilesLen, trashIconTilesLen, plusIconTilesLen,
-          languageIconTilesLen, heartIconTilesLen, checkIconTilesLen };
+          languageIconTilesLen, heartIconTilesLen, checkIconTilesLen, cheatIconTilesLen };
     _aboutButton->SetIconVramOffset(LoadSprite(*objVramManager, infoIconTiles, infoIconTilesLen));
     u32 selectorVramOffset = LoadSprite(*objVramManager, cheatSelectorTiles, cheatSelectorTilesLen);
     for (int i = 0; i < ITEM_COUNT; i++)
@@ -355,7 +359,10 @@ SharedPtr<View> MenuBottomSheetView::MoveFocus(const SharedPtr<View>& currentFoc
     if (currentFocus.GetPointer() == _aboutButton.GetPointer())
     {
         if (direction == FocusMoveDirection::Down)
-            return _items[ITEM_FAVORITES];
+        {
+            int target = FindEntry(0, 1);
+            return target >= 0 ? _items[target] : nullptr;
+        }
         return nullptr;
     }
     int idx = -1;
@@ -395,7 +402,9 @@ void MenuBottomSheetView::SetGraphics(const IconButton2DView::VramToken& iconBut
 
 void MenuBottomSheetView::Focus(FocusManager& focusManager)
 {
-    focusManager.Focus(_items[ITEM_RECENTS]);
+    // the game's first entry: cheats for a DS game, else whatever leads
+    int first = FindEntry(0, 0);
+    focusManager.Focus(_items[first >= 0 ? first : ITEM_RECENTS]);
 }
 
 void MenuBottomSheetView::Activate(int index)
@@ -429,6 +438,10 @@ void MenuBottomSheetView::Activate(int index)
             break;
         case ITEM_COMPLETED_FILTER:
             _viewModel->ToggleCompletedFilter();
+            break;
+        case ITEM_CHEATS:
+            // faded and inert without a game: the view model checks
+            _viewModel->ShowCheats();
             break;
     }
 }

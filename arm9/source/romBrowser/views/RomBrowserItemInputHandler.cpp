@@ -16,7 +16,8 @@ bool RomBrowserItemInputHandler::HandleInput(const InputProvider& inputProvider,
     }
     else if (inputProvider.Triggered(InputKey::Y))
     {
-        _viewModel->ShowGameInfo();
+        // the game's menu, cheats included, all on one page
+        _viewModel->ShowMenu();
         return true;
     }
     else if (inputProvider.Triggered(InputKey::X))
@@ -84,7 +85,7 @@ void RomBrowserItemInputHandler::HandlePenMove(const Point& touchPoint, FocusMan
                 focusManager.Focus(_view->SharedFromThis());
             }
 
-            _viewModel->ShowGameInfo();
+            _viewModel->ShowMenu();
 
             _penDown = false; // pen action is complete
         }

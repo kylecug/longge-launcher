@@ -130,6 +130,11 @@ private:
     void ReleaseRange(int start, int end);
     void ReleaseViewPoolEntry(int itemIdx);
     void SetSelectedItem(int itemIdx);
+    /// @brief Scrolls a page and returns the item a page away from the
+    ///        selected one, in the same column; direction 1 is up, -1 down.
+    int GetVerticalPageTarget(int direction);
+    /// @brief Turns a page of a vertical list, for left and right.
+    void PageVertical(int direction);
     int GetMaxScrollOffset();
     void SetScrollOffset(int offset, bool animate);
     void EnsureVisible(int itemIdx, bool animate);

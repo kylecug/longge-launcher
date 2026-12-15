@@ -66,3 +66,9 @@ void RomBrowserItemViewModel::ShowGameInfo()
         }
     }
 }
+
+void RomBrowserItemViewModel::ShowMenu()
+{
+    // the menu acts on the selected item, which is this one while it has focus
+    _romBrowserController->ShowMenu();
+}

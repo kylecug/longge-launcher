@@ -15,6 +15,7 @@
 #include "themes/ThemeInfoFactory.h"
 #include "themes/ThemeFactory.h"
 #include "SettingsProcess.h"
+#include "gui/FrameRate.h"
 
 /// How long the sheet shows how a delete went before it closes by itself.
 #define DELETE_RESULT_FRAMES    120
@@ -378,9 +379,11 @@ void SettingsProcess::VBlank()
     {
         rtos_ackIrqMask(RTOS_IRQ_VCOUNT);
         rtos_enableIrqMask(RTOS_IRQ_VCOUNT);
+        _mainObjPltt.VBlank();
+        // from the next vblank the irq walks the palettes and makes the 75 Hz jumps (see App)
+        rtos_setIrqFunc(RTOS_IRQ_VBLANK, [] (u32 mask) { ((SettingsProcess*)gProcessManager.GetRunningProcess())->VBlankIrq(); });
         _vcountIrqStarted = true;
     }
-    _mainObjPltt.VBlank();
 
     // if (_topBackground)
     // {
@@ -400,5 +403,23 @@ void SettingsProcess::VBlank()
 
 void SettingsProcess::VCountIrq()
 {
-    _mainObjPltt.VCount();
+    switch (FrameRate::VCountIrq())
+    {
+        case FrameRate::IrqResult::Handled:
+            break;
+        case FrameRate::IrqResult::SkipDone:
+            _mainObjPltt.VBlank();
+            break;
+        case FrameRate::IrqResult::NotMine:
+            _mainObjPltt.VCount();
+            break;
+    }
+}
+
+void SettingsProcess::VBlankIrq()
+{
+    rtos_ackIrqMask(RTOS_IRQ_VCOUNT);
+    if (!FrameRate::VBlankIrq())
+        _mainObjPltt.VBlank();
+    VBlank::NotifyIrq();
 }

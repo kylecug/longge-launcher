@@ -1,4 +1,5 @@
 #pragma once
+#include "../IconAccent.h"
 #include "../FileIcon.h"
 #include "ndsBanner.h"
 
@@ -12,6 +13,11 @@ public:
     void UploadGraphics() override;
     void Update() override;
     void Draw(GraphicsContext& graphicsContext, const Rgb<8, 8, 8>& backgroundColor) override;
+
+    bool GetAccentColor(Rgb<8, 8, 8>& accent) const override
+    {
+        return IconAccent::FromIcon4bpp(_banner->iconGfx, _banner->iconPltt, accent);
+    }
 
 private:
     const nds_banner_t* _banner;

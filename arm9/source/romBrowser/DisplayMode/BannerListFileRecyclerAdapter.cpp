@@ -3,16 +3,29 @@
 #include "../views/BannerListItemView.h"
 #include "../Theme/IRomBrowserViewFactory.h"
 #include "romBrowser/viewModels/RomBrowserItemViewModel.h"
+#include "../views/DenseListItemView.h"
 #include "BannerListFileRecyclerAdapter.h"
 
 void BannerListFileRecyclerAdapter::GetViewSize(int& width, int& height) const
 {
-    width = 203;
-    height = 44;
+    int spacing;
+    _romBrowserViewFactory->GetBannerListItemSize(width, height, spacing);
+    if (_kind != Kind::Banner)
+        width = DenseListItemView::kWidth;
+    if (_kind == Kind::Compact)
+        height = DenseListItemView::kCompactHeight;
+    else if (_kind == Kind::SmallIcon)
+        height = DenseListItemView::kSmallIconHeight;
 }
 
 SharedPtr<View> BannerListFileRecyclerAdapter::CreateView() const
 {
+    if (_kind != Kind::Banner)
+    {
+        return _romBrowserViewFactory->CreateDenseListItemView(
+            std::make_unique<RomBrowserItemViewModel>(_romBrowserController), _vblankTextureLoader,
+            _kind == Kind::SmallIcon);
+    }
     return _romBrowserViewFactory->CreateBannerListItemView(
         std::make_unique<RomBrowserItemViewModel>(_romBrowserController), _vblankTextureLoader);
 }
@@ -29,6 +42,12 @@ void BannerListFileRecyclerAdapter::BindView(SharedPtr<View> view, int index,
 {
     auto listItemView = static_cast<BannerListItemView*>(view.GetPointer());
     const auto& fileInfo = _fileInfoManager->GetItem(index);
+    if (_kind == Kind::Compact)
+    {
+        // the file name and nothing else, as asked for
+        listItemView->SetFileName(fileInfo.GetFileName(), true);
+        return;
+    }
     bool fileNameAsTitle = true;
     if (internalFileInfo)
     {

@@ -57,6 +57,7 @@ public:
     bool IsCompletedFilterEnabled() const { return _romBrowserController->IsCompletedFilterEnabled(); }
 
     void ShowAbout() { _romBrowserController->ShowAbout(); }
+    void ShowCheats() { if (_isDsGame) _romBrowserController->ShowCheatsOfSelected(); }
 
     void Close() { _romBrowserController->HideMenu(); }
 

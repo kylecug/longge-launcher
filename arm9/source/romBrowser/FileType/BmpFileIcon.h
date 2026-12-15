@@ -1,4 +1,5 @@
 #pragma once
+#include "IconAccent.h"
 #include "FileIcon.h"
 #include "BmpFileIconData.h"
 #include "core/SharedPtr.h"
@@ -13,6 +14,11 @@ public:
     void UploadGraphics() override;
 
     void Draw(GraphicsContext& graphicsContext, const Rgb<8, 8, 8>& backgroundColor) override;
+
+    bool GetAccentColor(Rgb<8, 8, 8>& accent) const override
+    {
+        return _iconData && _iconData->IsLoaded() && IconAccent::FromIcon4bpp(_iconData->GetGfx(), _iconData->GetPltt(), accent);
+    }
 
 private:
     SharedPtr<BmpFileIconData> _iconData;

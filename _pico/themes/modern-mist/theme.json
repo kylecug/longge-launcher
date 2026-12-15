@@ -1,0 +1,8 @@
+{
+    "type": "modern",
+    "style": "mist",
+    "name": "晨雾 Mist",
+    "description": "浅色主题，强调色跟着游戏图标变。",
+    "author": "kylecug",
+    "primaryColor": { "r": 60, "g": 120, "b": 230 }
+}

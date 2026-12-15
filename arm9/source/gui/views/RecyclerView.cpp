@@ -273,6 +273,17 @@ SharedPtr<View> RecyclerView::MoveFocusVertical(const SharedPtr<View>& currentFo
         return nullptr;
     }
 
+    // A one column list has nothing to the left or right of a row, so there
+    // left and right turn a page, as in akMenu. Left on the first row still
+    // leaves the list, so the app bar beside it stays reachable from the pad.
+    if (_columns == 1 && _itemCount != 0 &&
+        (direction == FocusMoveDirection::Right ||
+         (direction == FocusMoveDirection::Left && _selectedItem->itemIdx > 0)))
+    {
+        PageVertical(direction == FocusMoveDirection::Left ? 1 : -1);
+        return _selectedItem != nullptr ? _selectedItem->view : SharedFromThis();
+    }
+
     int column = _selectedItem->itemIdx % _columns;
 
     if ((column == 0 && direction == FocusMoveDirection::Left) ||
@@ -327,6 +338,22 @@ SharedPtr<View> RecyclerView::MoveFocusVertical(const SharedPtr<View>& currentFo
     return _selectedItem != nullptr ? _selectedItem->view : SharedFromThis();
 }
 
+int RecyclerView::GetVerticalPageTarget(int direction)
+{
+    int selected = _selectedItem->itemIdx;
+    int visibleRows = _height / (_itemHeight + _ySpacing);
+    SetScrollOffset(_scrollOffsetAnimator.GetTargetValue() + direction * visibleRows * (_itemHeight + _ySpacing), true);
+    int column = selected % _columns;
+    selected = std::clamp(selected - direction * visibleRows * _columns, 0, (int)_itemCount - 1);
+    selected = selected / _columns * _columns + column; // try to stay in the same column
+    return std::clamp(selected, 0, (int)_itemCount - 1); // but clamp to the last item
+}
+
+void RecyclerView::PageVertical(int direction)
+{
+    SetSelectedItem(GetVerticalPageTarget(direction));
+}
+
 bool RecyclerView::HandleInput(const InputProvider& inputProvider, FocusManager& focusManager)
 {
     if (_itemCount != 0 && inputProvider.Triggered(InputKey::L | InputKey::R))
@@ -358,12 +385,7 @@ bool RecyclerView::HandleInput(const InputProvider& inputProvider, FocusManager&
         }
         else
         {
-            int visibleRows = _height / (_itemHeight + _ySpacing);
-            SetScrollOffset(_scrollOffsetAnimator.GetTargetValue() + direction * visibleRows * (_itemHeight + _ySpacing), true);
-            int column = selected % _columns;
-            selected = std::clamp(selected - direction * visibleRows * _columns, 0, (int)_itemCount - 1);
-            selected = selected / _columns * _columns + column; // try to stay in the same column
-            selected = std::clamp(selected, 0, (int)_itemCount - 1); // but clamp to the last item
+            selected = GetVerticalPageTarget(direction);
         }
 
         focusManager.Unfocus();

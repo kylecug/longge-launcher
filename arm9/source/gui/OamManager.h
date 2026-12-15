@@ -18,6 +18,19 @@ class alignas(32) OamManager
         return _oamPtr;
     }
 
+    /// @brief The oam the next AllocOams hands out the entries below of, so a
+    ///        caller can tell which entries a draw call took.
+    gfx_oam_entry_t* PeekOams() const
+    {
+        return _oamPtr;
+    }
+
+    /// @brief How many affine matrices are left this frame.
+    u32 GetFreeMatrixCount() const
+    {
+        return 32 - _mtxIdx;
+    }
+
     gfx_oam_mtx_t* AllocMatrices(u32 count, u32& mtxId)
     {
         mtxId = _mtxIdx;

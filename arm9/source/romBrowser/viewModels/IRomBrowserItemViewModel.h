@@ -8,6 +8,8 @@ public:
 
     virtual void Activate() = 0;
     virtual void ShowGameInfo() = 0;
+    /// @brief Opens the menu of this item: Y, or a long press.
+    virtual void ShowMenu() = 0;
     virtual void ToggleFavorite() = 0;
     virtual void ToggleCompleted() = 0;
     virtual void SetIndex(int index) = 0;

@@ -8,6 +8,7 @@
 #include "romBrowser/viewModels/RomBrowserViewModel.h"
 #include "romBrowser/DisplayMode/CoverFlowFileRecyclerAdapter.h"
 #include "themes/custom/CustomThemeInfo.h"
+#include "romBrowser/views/DenseListItemView.h"
 
 class MaterialColorScheme;
 class ITheme;
@@ -38,6 +39,17 @@ public:
     BannerListItemView::VramToken UploadBannerListItemViewGraphics(const VramContext& vramContext) const override
     {
         return BannerListItemView::VramToken(0);
+    }
+
+    SharedPtr<BannerListItemView> CreateDenseListItemView(std::unique_ptr<IRomBrowserItemViewModel> viewModel,
+        VBlankTextureLoader* vblankTextureLoader, bool smallIcon) const override
+    {
+        // a custom theme's list sits on its own picture: a see-through bar,
+        // and the text in the color the theme gives its banner titles
+        const auto textColor = _customThemeInfo->bannerListTextLine0Info.GetTextColor();
+        return DenseListItemView::CreateShared(std::move(viewModel), _materialColorScheme, _fontRepository,
+            vblankTextureLoader, smallIcon ? DenseListItemView::Variant::SmallIcon : DenseListItemView::Variant::Compact, DenseListItemView::kWidth,
+            DenseListItemView::FocusStyle::Translucent, &textColor);
     }
 
     SharedPtr<AppBarView> CreateAppBarView(int x, int y, AppBarView::Orientation orientation,

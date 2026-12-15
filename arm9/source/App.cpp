@@ -30,6 +30,8 @@
 #include "romBrowser/viewModels/DeleteConfirmViewModel.h"
 #include "romBrowser/views/deleteconfirm/DeleteConfirmBottomSheetView.h"
 #include "romBrowser/views/menu/MenuBottomSheetView.h"
+#include "romBrowser/views/menu/GlobalSettingsBottomSheetView.h"
+#include "gui/FrameRate.h"
 #include "romBrowser/views/about/AboutBottomSheetView.h"
 #include "romBrowser/views/savepicker/SavePickerBottomSheetView.h"
 #include "romBrowser/views/DisplaySettingsBottomSheetView.h"
@@ -182,17 +184,37 @@ void App::LoadTheme()
 
 void App::VCountIrq()
 {
-    _mainObjPltt.VCount();
+    switch (FrameRate::VCountIrq())
+    {
+        case FrameRate::IrqResult::Handled:
+            break;
+        case FrameRate::IrqResult::SkipDone:
+            // what the vblank irq left for after the jumps (see VBlankIrq)
+            if (!_screenshot.IsMirrorInPlace())
+                _mainObjPltt.VBlank();
+            break;
+        case FrameRate::IrqResult::NotMine:
+            _mainObjPltt.VCount();
+            break;
+    }
 }
 
 void App::VBlankIrq()
 {
     // left alone only while the main engine holds the top screen's palettes for a screenshot
-    if (!_screenshot.IsMirrorInPlace())
+    if (_screenshot.IsMirrorInPlace())
+    {
+        // the screenshot has the vcount irq to itself, so this frame keeps all its lines
+        FrameRate::SkipFrame();
+    }
+    else
     {
         // a vcount still pending here is the last frame's, and would run after this walk
         rtos_ackIrqMask(RTOS_IRQ_VCOUNT);
-        _mainObjPltt.VBlank();
+        // At 75 Hz the vcount match is the line jumps' until the last of them, and the
+        // walk's first step, which sets the next match, comes after it (see VCountIrq).
+        if (!FrameRate::VBlankIrq())
+            _mainObjPltt.VBlank();
     }
     VBlank::NotifyIrq();
 }
@@ -221,6 +243,7 @@ void App::Run()
 
     _dialogPresenter.InitVram();
 
+    FrameRate::ApplySavedSetting(_appSettingsService.GetAppSettings().refresh75Hz);
     LoadTheme();
 
     // Made before the vram states are stored, so the texture behind its text is
@@ -444,6 +467,16 @@ void App::HandleTrigger(RomBrowserStateTrigger trigger, RomBrowserState newState
             HandleShowMenuTrigger();
             break;
         }
+        case RomBrowserStateTrigger::ShowGlobalSettings:
+        {
+            HandleShowGlobalSettingsTrigger();
+            break;
+        }
+        case RomBrowserStateTrigger::HideGlobalSettings:
+        {
+            HandleHideMenuTrigger();
+            break;
+        }
         case RomBrowserStateTrigger::HideMenu:
         {
             HandleHideMenuTrigger();
@@ -497,6 +530,8 @@ void App::HandleShowGameInfoTrigger()
     // gameInfoDialog->SetGraphics(_chipViewVram);
     // _dialogPresenter.ShowDialog(std::move(gameInfoDialog));
 
+    // the menu's Cheats entry hands over to the cheats sheet
+    CloseSheetIfLeavingMenu();
     auto cheatsViewModel = SharedPtr<CheatsViewModel>::MakeShared(_romBrowserController.GetTriggerFileInfo(), &_romBrowserController);
     auto cheatsDialog = CheatsBottomSheetView::CreateShared(
         std::move(cheatsViewModel), &_theme->GetMaterialColorScheme(), _theme->GetFontRepository(), &_focusManager);
@@ -510,8 +545,19 @@ void App::HandleHideGameInfoTrigger()
         _romBrowserBottomScreenView->Focus(_focusManager);
 }
 
+void App::HandleShowGlobalSettingsTrigger()
+{
+    auto viewModel = SharedPtr<GlobalSettingsViewModel>::MakeShared(&_romBrowserController);
+    auto dialog = GlobalSettingsBottomSheetView::CreateShared(
+        std::move(viewModel), &_theme->GetMaterialColorScheme(), _theme->GetFontRepository());
+    _dialogPresenter.ShowDialog(std::move(dialog));
+}
+
 void App::HandleShowDisplaySettingsTrigger()
 {
+    // the settings sheet hands over to the display sheet
+    if (_romBrowserController.GetStateMachine().GetPreviousState() == RomBrowserState::GlobalSettings)
+        _dialogPresenter.CloseDialog();
     auto displaySettingsDialog = DisplaySettingsBottomSheetView::CreateShared(
         &_displaySettingsBottomSheetViewModel, &_theme->GetMaterialColorScheme(), _theme->GetFontRepository());
     displaySettingsDialog->SetGraphics(_iconButtonViewVram);
@@ -1013,13 +1059,38 @@ void App::HandleInput()
     // not the same as arming: doing it in the branch above would mark a key
     // that is still held as armed, which is exactly what that branch exists to
     // prevent.
+    // A short press of START, let go before it would take a screenshot, opens
+    // the settings screen. It goes by the same counting as the screenshot, so
+    // a press that began before the launcher or during the opening fade does
+    // nothing either way.
+    if (_inputRepeater.Released(InputKey::Start) && _screenshotHoldArmed &&
+        _screenshotHoldFrames > 0 && _screenshotHoldFrames < FrameRate::Frames(kScreenshotHoldFrames) &&
+        _romBrowserController.GetStateMachine().GetCurrentState() == RomBrowserState::Browser)
+    {
+        _romBrowserController.ShowGlobalSettings();
+    }
+
+    // SELECT on its own, let go without A, moves to the next layout. SELECT + A
+    // stays the random game, so a press of A while it is held spends the press.
+    if (_inputRepeater.Triggered(InputKey::Select))
+        _selectChordUsed = false;
+    if (_inputRepeater.Current(InputKey::Select) && _inputRepeater.Triggered(InputKey::A))
+        _selectChordUsed = true;
+    if (_inputRepeater.Released(InputKey::Select) && !_selectChordUsed && !_fadeIn &&
+        _romBrowserController.GetStateMachine().GetCurrentState() == RomBrowserState::Browser)
+    {
+        const char* layoutName = _romBrowserController.CycleLayout();
+        if (_toast)
+            _toast->Show(layoutName);
+    }
+
     if (!_inputRepeater.Current(InputKey::Start))
     {
         _screenshotHoldFrames = 0;
         _screenshotHoldArmed = true;
     }
     else if (_screenshotHoldArmed && !_fadeIn &&
-        ++_screenshotHoldFrames == kScreenshotHoldFrames)
+        ++_screenshotHoldFrames == FrameRate::Frames(kScreenshotHoldFrames))
     {
         _screenshot.RequestBothScreens();
     }

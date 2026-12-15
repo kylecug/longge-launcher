@@ -32,6 +32,18 @@ Each theme has a `theme.json` file with information about the theme.
 
 The `material` type theme is a pure Material Design 3 theme. It will be fully themed based on the `primaryColor` and `darkTheme` settings from the `theme.json`. In coverflow mode, this theme type uses a Material Design 3 style carousel.
 
+## Modern type
+The `modern` type has small, tight rows, a card for the highlighted game on the top screen, and an accent colour that follows the icon of the highlighted game. `style` picks one of three looks: `night` (dark), `mist` (light) or `handheld` (warm, like an old handheld). `primaryColor` is only the colour used before an icon has loaded. The three ready-made themes are `modern-night`, `modern-mist` and `modern-handheld`.
+
+```json
+{
+    "type": "modern",
+    "style": "night",
+    "name": "Night",
+    "primaryColor": { "r": 120, "g": 170, "b": 255 }
+}
+```
+
 ## Custom type
 ![Horizontal display mode with custom theme](images/HorizontalCustom.png)
 

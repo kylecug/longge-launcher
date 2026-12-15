@@ -20,6 +20,7 @@
 #include "backlightIpc.h"
 #include "SaveFileName.h"
 #include "SaveSlotIndex.h"
+#include "gui/FrameRate.h"
 #include "RomBrowserController.h"
 
 RomBrowserController::RomBrowserController(
@@ -287,6 +288,53 @@ void RomBrowserController::ShowGameInfo(const FileInfo& fileInfo)
     _stateMachine.Fire(RomBrowserStateTrigger::ShowGameInfo);
 }
 
+void RomBrowserController::ShowCheatsOfSelected()
+{
+    const FileInfo* game = GetSelectedGame();
+    if (game && game->GetFileType() == &NdsFileType::sInstance)
+        ShowGameInfo(*game);
+}
+
+const char* RomBrowserController::CycleLayout()
+{
+    struct LayoutStep
+    {
+        RomBrowserLayout layout;
+        const char* name;
+    };
+    // the lists first, from the roomiest to the densest, then the grids
+    static constexpr LayoutStep kOrder[] =
+    {
+        { RomBrowserLayout::BannerList, "Banner list" },
+        { RomBrowserLayout::SmallIconList, "Small icon list" },
+        { RomBrowserLayout::FileList, "Compact list" },
+        { RomBrowserLayout::VerticalIconGrid, "Icon grid" },
+        { RomBrowserLayout::HorizontalIconGrid, "Icon row" },
+        { RomBrowserLayout::CoverFlow, "Cover flow" }
+    };
+    constexpr int count = sizeof(kOrder) / sizeof(kOrder[0]);
+    auto settings = GetRomBrowserDisplaySettings();
+    int next = 0;
+    for (int i = 0; i < count; i++)
+    {
+        if (kOrder[i].layout == settings.layout)
+        {
+            next = (i + 1) % count;
+            break;
+        }
+    }
+    settings.layout = kOrder[next].layout;
+    SetRomBrowserDisplaySettings(settings);
+    // no sheet will close to save it, so save it now
+    _saveSettingsPending = false;
+    _ioTaskQueue->Enqueue([this] (const vu8& cancelRequested)
+    {
+        _appSettingsService->Save();
+        return TaskResult<void>::Completed();
+    });
+    return kOrder[next].name;
+}
+
 void RomBrowserController::HideGameInfo()
 {
     _stateMachine.Fire(RomBrowserStateTrigger::HideGameInfo);
@@ -498,6 +546,32 @@ void RomBrowserController::HideDisplaySettings()
         });
     }
     _stateMachine.Fire(RomBrowserStateTrigger::HideDisplaySettings);
+}
+
+void RomBrowserController::ShowGlobalSettings()
+{
+    _stateMachine.Fire(RomBrowserStateTrigger::ShowGlobalSettings);
+}
+
+void RomBrowserController::HideGlobalSettings()
+{
+    _stateMachine.Fire(RomBrowserStateTrigger::HideGlobalSettings);
+}
+
+bool RomBrowserController::IsRefresh75HzEnabled() const
+{
+    return _appSettingsService->GetAppSettings().refresh75Hz;
+}
+
+void RomBrowserController::SetRefresh75HzEnabled(bool enabled)
+{
+    _appSettingsService->GetAppSettings().refresh75Hz = enabled;
+    FrameRate::SetEnabled(enabled);
+    _ioTaskQueue->Enqueue([this] (const vu8& cancelRequested)
+    {
+        _appSettingsService->Save();
+        return TaskResult<void>::Completed();
+    });
 }
 
 void RomBrowserController::GotoSettingsScreen()
@@ -945,7 +1019,19 @@ void RomBrowserController::BeginLaunch()
 void RomBrowserController::HandleChangeDisplayModeTrigger()
 {
     LOG_DEBUG("RomBrowserStateTrigger::ChangeDisplayMode\n");
-    _romBrowserViewModel = SharedPtr<RomBrowserViewModel>::MakeShared(this);
+    // A new layout or filter shows the same folder, so the highlight stays on
+    // the file it was on, as long as that file is still in the list.
+    char selectedName[256];
+    selectedName[0] = 0;
+    if (_romBrowserViewModel)
+    {
+        int selected = _romBrowserViewModel->GetSelectedItem();
+        auto& files = _romBrowserViewModel->GetFileInfoManager();
+        if (selected >= 0 && (u32)selected < files.GetItemCount())
+            strlcpy(selectedName, files.GetItem(selected).GetFileName(), sizeof(selectedName));
+    }
+    _romBrowserViewModel = SharedPtr<RomBrowserViewModel>::MakeShared(this,
+        selectedName[0] != 0 ? selectedName : nullptr);
 }
 
 void RomBrowserController::HandleGotoSettingsScreenTrigger()

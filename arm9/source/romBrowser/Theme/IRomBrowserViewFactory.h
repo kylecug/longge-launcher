@@ -62,6 +62,23 @@ public:
     virtual Point GetTopCoverPosition() const = 0;
 
     virtual TopStripElementLayout GetTopLaunchInfoLayout() const = 0;
+
+    /// @brief Row geometry of the banner list: the size of one row and the
+    ///        gap between rows. The defaults are the material ones.
+    virtual void GetBannerListItemSize(int& width, int& height, int& spacing) const
+    {
+        width = 203;
+        height = 44;
+        spacing = 3;
+    }
+
+    /// @brief A row of the two dense lists: the compact one, the file name
+    ///        alone on a row a little taller than the text, and the one with a
+    ///        half size icon before the game's title.
+    /// @param smallIcon True for the half size icon list, false for the compact one.
+    virtual SharedPtr<BannerListItemView> CreateDenseListItemView(
+        std::unique_ptr<IRomBrowserItemViewModel> viewModel,
+        VBlankTextureLoader* vblankTextureLoader, bool smallIcon) const = 0;
 };
 
 inline IRomBrowserViewFactory::~IRomBrowserViewFactory() { }

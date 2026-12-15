@@ -94,4 +94,5 @@ private:
     void Draw();
     void VBlank();
     void VCountIrq();
+    void VBlankIrq();
 };

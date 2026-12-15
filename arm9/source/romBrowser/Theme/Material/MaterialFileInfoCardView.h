@@ -6,6 +6,7 @@
 class FileIcon;
 class MaterialColorScheme;
 class IFontRepository;
+class ModernPalette;
 
 class MaterialFileInfoCardView : public BannerView
 {
@@ -84,6 +85,9 @@ public:
             _filenameLabelView->SetText(fileName);
     }
 
+    /// @brief Has the modern theme's accent follow the icon shown on this card.
+    void SetAccentPalette(ModernPalette* accentPalette) { _accentPalette = accentPalette; }
+
     Rectangle GetBounds() const override
     {
         return Rectangle(_position, 236, 60);
@@ -96,6 +100,8 @@ private:
     SharedPtr<Label2DView> _filenameLabelView;
     u32 _iconCellVramOffset;
     const MaterialColorScheme* _materialColorScheme;
+    ModernPalette* _accentPalette = nullptr;
+    u32 _accentIconSerial = 0xFFFFFFFF;
 
     MaterialFileInfoCardView(const MaterialColorScheme* materialColorScheme,
         const IFontRepository* fontRepository);

@@ -4,6 +4,7 @@
 #include <libtwl/gfx/gfxStatus.h>
 #include <libtwl/dma/dmaNitro.h>
 #include "VBlankTextureLoader.h"
+#include "FrameRate.h"
 
 #define TEXLOADER_BYTES_PER_LINE        2048
 #define TEXLOADER_G3_VBLANK_START_LINE  191
@@ -74,12 +75,13 @@ bool VBlankTextureLoader::LoadTexture()
     if (size > 0)
     {
         int line = gfx_getVCount();
-        if (line >= TEXLOADER_G3_VBLANK_END_LINE)
+        int linesLeft = FrameRate::BlankLinesLeft(line, TEXLOADER_G3_VBLANK_END_LINE);
+        if (linesLeft <= 0)
         {
             return false;
         }
 
-        int maxLength = (TEXLOADER_G3_VBLANK_END_LINE - line) * TEXLOADER_BYTES_PER_LINE;
+        int maxLength = linesLeft * TEXLOADER_BYTES_PER_LINE;
         auto vramDMapping = mem_getVramDMapping();
         mem_setVramDMapping(MEM_VRAM_D_LCDC);
         if (size <= maxLength)
@@ -113,12 +115,13 @@ bool VBlankTextureLoader::LoadPalette()
     if (size > 0)
     {
         int line = gfx_getVCount();
-        if (line >= TEXLOADER_G3_VBLANK_END_LINE)
+        int linesLeft = FrameRate::BlankLinesLeft(line, TEXLOADER_G3_VBLANK_END_LINE);
+        if (linesLeft <= 0)
         {
             return false;
         }
 
-        int maxLength = (TEXLOADER_G3_VBLANK_END_LINE - line) * TEXLOADER_BYTES_PER_LINE;
+        int maxLength = linesLeft * TEXLOADER_BYTES_PER_LINE;
         auto vramEMapping = mem_getVramEMapping();
         mem_setVramEMapping(MEM_VRAM_E_LCDC);
         if (size <= maxLength)

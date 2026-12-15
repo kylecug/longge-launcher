@@ -77,6 +77,9 @@ private:
 
     /// Visible periods START has to be held before both screens are saved.
     static constexpr u32 kScreenshotHoldFrames = 30;
+    /// @brief Whether A was pressed while SELECT was held, which makes the
+    ///        press the random game chord rather than a change of layout.
+    bool _selectChordUsed = true;
 
     /// Whether the fade the launcher opens with is still running. A member
     /// rather than a local of the loop because the screenshot shortcut has to
@@ -151,6 +154,7 @@ private:
     void HandleTrigger(RomBrowserStateTrigger trigger, RomBrowserState newState);
     void HandleShowGameInfoTrigger();
     void HandleHideGameInfoTrigger();
+    void HandleShowGlobalSettingsTrigger();
     void HandleShowDisplaySettingsTrigger();
     void HandleHideDisplaySettingsTrigger();
     void HandleShowRecentsTrigger();

@@ -20,6 +20,7 @@
 #define KEY_COLOR_G         "g"
 #define KEY_COLOR_B         "b"
 #define KEY_DARK_THEME      "darkTheme"
+#define KEY_STYLE           "style"
 
 static bool tryParseThemeType(const char* themeTypeString, ThemeType& themeType)
 {
@@ -30,6 +31,8 @@ static bool tryParseThemeType(const char* themeTypeString, ThemeType& themeType)
         themeType = ThemeType::Material;
     else if (!strcasecmp(themeTypeString, "Custom"))
         themeType = ThemeType::Custom;
+    else if (!strcasecmp(themeTypeString, "Modern"))
+        themeType = ThemeType::Modern;
     else
         return false;
 
@@ -57,15 +60,29 @@ static std::unique_ptr<ThemeInfo> fromJson(const TCHAR* folderName, const JsonDo
     {
         themeType = ThemeType::Custom;
     }
-    return std::make_unique<ThemeInfo>(
+    ModernStyle modernStyle = ModernStyle::Night;
+    if (themeType == ThemeType::Modern)
+    {
+        const char* style = json[KEY_STYLE] | "night";
+        if (!strcasecmp(style, "mist"))
+            modernStyle = ModernStyle::Mist;
+        else if (!strcasecmp(style, "handheld"))
+            modernStyle = ModernStyle::Handheld;
+    }
+    auto themeInfo = std::make_unique<ThemeInfo>(
         folderName,
         themeType,
         json[KEY_NAME] | "",
         json[KEY_DESCRIPTION] | "",
         json[KEY_AUTHOR] | "",
         parseColor(json[KEY_PRIMARY_COLOR], Rgb<8, 8, 8>(0xFF, 0xFF, 0xFF)),
-        json[KEY_DARK_THEME] | false
+        // the settings screen goes by this; a modern theme's own look decides it
+        themeType == ThemeType::Modern
+            ? modernStyle != ModernStyle::Mist
+            : (json[KEY_DARK_THEME] | false)
     );
+    themeInfo->SetModernStyle(modernStyle);
+    return themeInfo;
 }
 
 std::unique_ptr<ThemeInfo> ThemeInfoFactory::CreateFromThemeFolder(const TCHAR* folderName) const

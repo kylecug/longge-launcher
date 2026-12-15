@@ -16,6 +16,7 @@
 #define KEY_THEME                    "theme"
 #define KEY_LAST_USED_FILE_PATH      "lastUsedFilePath"
 #define KEY_BACKLIGHT_LEVEL          "backlightLevel"
+#define KEY_REFRESH_75HZ             "refresh75Hz"
 #define KEY_SAVE_LOCATION            "saveLocation"
 #define KEY_LAUNCH_TRACKING          "launchTracking"
 #define KEY_FILE_ASSOCIATIONS        "fileAssociations"
@@ -35,6 +36,8 @@ static const char* serializeRomBrowserLayout(RomBrowserLayout romBrowserLayout)
             return "FileList";
         case RomBrowserLayout::CoverFlow:
             return "CoverFlow";
+        case RomBrowserLayout::SmallIconList:
+            return "SmallIconList";
         default:
             return "";
     }
@@ -56,6 +59,8 @@ static bool tryParseRomBrowserLayout(
         romBrowserLayout = RomBrowserLayout::FileList;
     else if (!strcasecmp(romBrowserLayoutString, "CoverFlow"))
         romBrowserLayout = RomBrowserLayout::CoverFlow;
+    else if (!strcasecmp(romBrowserLayoutString, "SmallIconList"))
+        romBrowserLayout = RomBrowserLayout::SmallIconList;
     else
         return false;
 
@@ -165,6 +170,8 @@ static std::unique_ptr<u8[]> writeJson(const AppSettings* appSettings, u32& leng
     // only written once the user picked a level; -1 keeps the firmware's
     if (appSettings->backlightLevel >= 0)
         json[KEY_BACKLIGHT_LEVEL] = appSettings->backlightLevel;
+    if (appSettings->refresh75Hz)
+        json[KEY_REFRESH_75HZ] = true;
     json[KEY_SAVE_LOCATION] = serializeSaveLocation(appSettings->saveLocation);
     json[KEY_LAUNCH_TRACKING] = appSettings->launchTracking;
     serializeFileAssociations(json, appSettings);
@@ -206,6 +213,7 @@ static void readJson(AppSettings* appSettings, const JsonDocument& json)
     appSettings->theme = json[KEY_THEME] | appSettings->theme.GetString();
     appSettings->lastUsedFilePath = json[KEY_LAST_USED_FILE_PATH] | appSettings->lastUsedFilePath.GetString();
 
+    appSettings->refresh75Hz = json[KEY_REFRESH_75HZ] | false;
     int backlightLevel = json[KEY_BACKLIGHT_LEVEL] | -1;
     if (backlightLevel >= 0 && backlightLevel <= 3)
         appSettings->backlightLevel = (s8)backlightLevel;

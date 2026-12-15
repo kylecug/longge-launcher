@@ -1,4 +1,5 @@
 #include "common.h"
+#include "gui/FrameRate.h"
 #include <algorithm>
 #include "gui/Gx.h"
 #include "gui/GraphicsContext.h"
@@ -142,7 +143,7 @@ void ToastView::Update()
 
         case State::Holding:
         {
-            if (++_holdFrames >= HOLD_FRAMES)
+            if (++_holdFrames >= FrameRate::Frames(HOLD_FRAMES))
             {
                 _state = State::FadingOut;
                 _progressAnimator.Goto(0, FADE_OUT_FRAMES, &md::sys::motion::easing::emphasizedAccelerate);

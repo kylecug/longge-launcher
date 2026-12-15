@@ -12,6 +12,7 @@ public:
 
     void Activate() override;
     void ShowGameInfo() override;
+    void ShowMenu() override;
     void ToggleFavorite() override;
     void ToggleCompleted() override;
 

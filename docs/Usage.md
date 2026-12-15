@@ -12,7 +12,10 @@ From here you can browse your SD card to launch homebrew and games.
 - A: Open a folder, or to launch a homebrew or game.
 - B: Go to the parent folder or close a menu.
 - L and R: Scroll quickly when there are many items in a folder.
-- Y: Open the cheats panel (see [Cheats](Cheats.md)).
+- Left and Right (list layouts): Move a page up or down.
+- Y: Open the menu of the highlighted item. For a DS game it starts with Cheats (see [Cheats](Cheats.md)).
+- SELECT: Switch to the next layout (Banner list, Small icon list, Compact list, Icon grid, Icon row, Cover flow). SELECT + A starts a random game.
+- START: Open the settings sheet (Theme, Display, 75 Hz). Hold START to save a screenshot of both screens.
 
 The back arrow on the top left of the bottom screen can also be used to go up to the parent folder.
 
@@ -52,6 +55,7 @@ The following settings are available:
 - `romBrowserHideEmptyFolders` - When `true`, folders with no visible content of their own are hidden from the browser. This setting can be changed in Pico Launcher directly.
 - `saveLocation` - Where the save file of a DS game is kept: `rom` (the default) puts it next to the game as `<game name>.sav`; `saves` puts it in a `saves` folder inside the game's folder, the layout TWiLight Menu++ uses, so both launchers can share one card. It applies to DS games only: homebrew and DSiWare keep their saves where they are, and games launched through an emulator keep the emulator's own save location. The first time a game is launched with `saves`, a save still next to it is moved into the folder (moved, not copied; nothing is deleted). If the folder already has a save for that game, that one is used and the one next to the game is left alone. Switching back to `rom` does not move saves back: a game whose save is in the folder starts fresh until you move `saves/<game name>.sav` next to it again. While `saves` is on, folders named `saves` are hidden from the browser.
 - `launchTracking` - When `false`, the launcher stops keeping track of launches: no launch count, no play time and no last played date are written from then on. What was recorded before stays as it is, and the recently played list, the statistics panel and the star of the most launched game show that. Favorites and completed marks keep working. `true` by default.
+- `refresh75Hz` - When `true`, the screens refresh about 75 times a second instead of 60. It is an experiment: Nintendo doesn't support changing the line count this way. Switch it in the START sheet; hold SELECT while the launcher starts to turn it off. `false` by default.
 - `theme`: Specifies the folder name of the theme to use. If the theme cannot be found, a default fallback theme will be used.
 - `lastUsedFilePath` - Specifies the path of the most recently launched homebrew or game, such that it can be selected the next time Pico Launcher is started. It is automatically updated by Pico Launcher.
 - `fileAssociations` - See [FileAssociations.md](/docs/FileAssociations.md) for information about how to use this setting.

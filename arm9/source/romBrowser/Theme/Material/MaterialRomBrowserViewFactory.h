@@ -7,6 +7,7 @@
 #include "CarouselRecyclerView.h"
 #include "MaterialCoverFlowFileRecyclerAdapter.h"
 #include "MaterialAppBarView.h"
+#include "romBrowser/views/DenseListItemView.h"
 
 class MaterialColorScheme;
 class IFontRepository;
@@ -39,6 +40,13 @@ public:
         const VramContext& vramContext) const override
     {
         return MaterialBannerListItemView::UploadGraphics(vramContext);
+    }
+
+    SharedPtr<BannerListItemView> CreateDenseListItemView(std::unique_ptr<IRomBrowserItemViewModel> viewModel,
+        VBlankTextureLoader* vblankTextureLoader, bool smallIcon) const override
+    {
+        return DenseListItemView::CreateShared(std::move(viewModel), _materialColorScheme, _fontRepository,
+            vblankTextureLoader, smallIcon ? DenseListItemView::Variant::SmallIcon : DenseListItemView::Variant::Compact, DenseListItemView::kWidth, GetDenseFocusStyle(), nullptr);
     }
 
     SharedPtr<AppBarView> CreateAppBarView(int x, int y, AppBarView::Orientation orientation,
@@ -81,7 +89,12 @@ public:
         return { Point(40, 114), false, true, true };
     }
 
-private:
+protected:
     const MaterialColorScheme* _materialColorScheme;
     const IFontRepository* _fontRepository;
+
+    virtual DenseListItemView::FocusStyle GetDenseFocusStyle() const
+    {
+        return DenseListItemView::FocusStyle::Stripe;
+    }
 };

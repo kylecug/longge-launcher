@@ -6,6 +6,7 @@
 #include "vGridIcon.h"
 #include "bannerListIcon.h"
 #include "listIcon.h"
+#include "compactListIcon.h"
 #include "sortNameAscendingIcon.h"
 #include "sortNameDescendingIcon.h"
 #include "brightness1Icon.h"
@@ -50,12 +51,14 @@
 #define FILTERS_LABEL_X     20
 #define FILTERS_LABEL_Y     112
 
-static RomBrowserLayout sRomBrowserDisplayModes[4] =
+static RomBrowserLayout sRomBrowserDisplayModes[6] =
 {
     [0] = RomBrowserLayout::HorizontalIconGrid,
     [1] = RomBrowserLayout::VerticalIconGrid,
     [2] = RomBrowserLayout::BannerList,
-    [3] = RomBrowserLayout::CoverFlow
+    [3] = RomBrowserLayout::SmallIconList,
+    [4] = RomBrowserLayout::FileList,
+    [5] = RomBrowserLayout::CoverFlow
 };
 
 static RomBrowserSortMode sRomBrowserSortModes[4] =
@@ -218,7 +221,9 @@ void DisplaySettingsBottomSheetView::InitVram(const VramContext& vramContext)
         _layoutOptions[0]->SetIconVramOffset(LoadIcon(*objVramManager, hGridIconTiles, hGridIconTilesLen));
         _layoutOptions[1]->SetIconVramOffset(LoadIcon(*objVramManager, vGridIconTiles, vGridIconTilesLen));
         _layoutOptions[2]->SetIconVramOffset(LoadIcon(*objVramManager, bannerListIconTiles, bannerListIconTilesLen));
-        _layoutOptions[3]->SetIconVramOffset(LoadIcon(*objVramManager, coverflowIconTiles, coverflowIconTilesLen));
+        _layoutOptions[3]->SetIconVramOffset(LoadIcon(*objVramManager, listIconTiles, listIconTilesLen));
+        _layoutOptions[4]->SetIconVramOffset(LoadIcon(*objVramManager, compactListIconTiles, compactListIconTilesLen));
+        _layoutOptions[5]->SetIconVramOffset(LoadIcon(*objVramManager, coverflowIconTiles, coverflowIconTilesLen));
 
         // sort options
         _sortOptions[0]->SetIconVramOffset(LoadIcon(*objVramManager, sortNameAscendingIconTiles, sortNameAscendingIconTilesLen));
@@ -250,7 +255,8 @@ void DisplaySettingsBottomSheetView::Update()
         : IconButtonView::State::ToggleUnselected);
     UpdateLabels();
     auto selectedDisplayMode = _viewModel->GetRomBrowserDisplayMode();
-    int x = 70;
+    // six layouts: they start further left than the other rows to fit
+    int x = 58;
     u32 idx = 0;
     for (auto& layoutOption : _layoutOptions)
     {

@@ -140,6 +140,7 @@ private:
         ITEM_LANGUAGE,
         ITEM_FAVORITES_FILTER,
         ITEM_COMPLETED_FILTER,
+        ITEM_CHEATS,
         ITEM_COUNT
     };
 

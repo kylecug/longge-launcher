@@ -26,6 +26,14 @@ const RomBrowserDisplayMode* RomBrowserDisplayModeFactory::GetRomBrowserDisplayM
         {
             return &RomBrowserHorizontalCoverFlowDisplayMode::sInstance;
         }
+        case RomBrowserLayout::FileList:
+        {
+            return &RomBrowserBannerListDisplayMode::sCompactInstance;
+        }
+        case RomBrowserLayout::SmallIconList:
+        {
+            return &RomBrowserBannerListDisplayMode::sSmallIconInstance;
+        }
         default:
         {
             return nullptr;

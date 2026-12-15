@@ -43,6 +43,10 @@ public:
     void ToggleCompletedFilter() override;
     bool IsCompletedFilterEnabled() const override { return _completedFilter; }
     void ShowGameInfo(const FileInfo& fileInfo) override;
+    void ShowCheatsOfSelected() override;
+    /// @brief Moves the browser to the next layout, for SELECT, and saves it.
+    /// @return The name of the new layout, for a toast.
+    const char* CycleLayout();
     void HideGameInfo() override;
     void ShowDisplaySettings() override;
     void HideDisplaySettings() override;
@@ -68,6 +72,10 @@ public:
     bool DeleteKeepsSave() const override { return _deleteKeepsSave; }
     u32 GetDeleteExtraSaveCount() const override { return _deleteExtraSaveCount; }
     void GotoSettingsScreen() override;
+    void ShowGlobalSettings() override;
+    void HideGlobalSettings() override;
+    bool IsRefresh75HzEnabled() const override;
+    void SetRefresh75HzEnabled(bool enabled) override;
 
     void Update() override;
 

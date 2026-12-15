@@ -1,5 +1,6 @@
 #pragma once
 #include "Curve.h"
+#include "gui/FrameRate.h"
 
 template <typename T>
 class Animator
@@ -16,10 +17,12 @@ public:
     /// @brief Constructs an Animator that animates from from to to with the given duration and curve.
     /// @param from The start value.
     /// @param to The end value.
-    /// @param duration The duration of the animation.
+    /// @param duration The duration of the animation, in frames at 60 Hz (at 75 Hz it
+    ///                 takes more frames, so it lasts as long).
     /// @param curve The curve to use for the animation.
-    constexpr Animator(const T& from, const T& to, u32 duration, const Curve* curve)
-        : _from(from), _to(to), _value(_from), _duration(duration), _invDuration(fix32<26>(1) / duration), _frame(0), _curve(curve) { }
+    Animator(const T& from, const T& to, u32 duration, const Curve* curve)
+        : _from(from), _to(to), _value(_from), _duration(FrameRate::Frames(duration))
+        , _invDuration(fix32<26>(1) / _duration), _frame(0), _curve(curve) { }
 
     bool Update();
 

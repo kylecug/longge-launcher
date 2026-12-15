@@ -26,6 +26,7 @@ public:
     void SetIcon(std::unique_ptr<FileIcon> icon)
     {
         _icon = std::move(icon);
+        _iconSerial++;
         if (_icon)
         {
             _icon->SetVramAddress(_iconVram, _iconVramOffset);
@@ -45,6 +46,9 @@ protected:
     vu16* _iconVram = nullptr;
     u32 _iconVramOffset = 0;
     u32 _lines = 3;
+    /// @brief Counts the calls to SetIcon, so a view can tell a new icon from
+    ///        the old one even when it was put at the same address.
+    u32 _iconSerial = 0;
 
     virtual void SetFirstLineAsync(TaskQueueBase* taskQueue, const char* firstLine, bool ellipsis) = 0;
     virtual void SetFirstLineAsync(TaskQueueBase* taskQueue, const char16_t* firstLine, bool ellipsis) = 0;

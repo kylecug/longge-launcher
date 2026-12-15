@@ -54,6 +54,8 @@ public:
     virtual void ToggleCompletedFilter() = 0;
     virtual bool IsCompletedFilterEnabled() const = 0;
     virtual void ShowGameInfo(const FileInfo& fileInfo) = 0;
+    /// @brief Opens the cheats of the selected game; does nothing on anything else.
+    virtual void ShowCheatsOfSelected() = 0;
     virtual void HideGameInfo() = 0;
     virtual void ShowDisplaySettings() = 0;
     virtual void HideDisplaySettings() = 0;
@@ -92,6 +94,12 @@ public:
     ///        confirmation is shown.
     virtual u32 GetDeleteExtraSaveCount() const = 0;
     virtual void GotoSettingsScreen() = 0;
+    /// @brief Opens and closes the settings sheet START brings up.
+    virtual void ShowGlobalSettings() = 0;
+    virtual void HideGlobalSettings() = 0;
+    /// @brief The experimental 75 Hz refresh rate (see FrameRate), saved at once.
+    virtual bool IsRefresh75HzEnabled() const = 0;
+    virtual void SetRefresh75HzEnabled(bool enabled) = 0;
 
     virtual void Update() = 0;
 

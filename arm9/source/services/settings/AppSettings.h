@@ -20,6 +20,9 @@ public:
     ///        play time, last played). Off, nothing about launches is
     ///        written; favorites and completed marks keep working.
     bool launchTracking = true;
+    /// @brief The experimental 75 Hz refresh rate (see FrameRate). Holding SELECT
+    ///        while the launcher starts leaves it off for that run.
+    bool refresh75Hz = false;
     RomBrowserDisplaySettings romBrowserDisplaySettings;
 
     std::unique_ptr<FileAssociation[]> fileAssociations;

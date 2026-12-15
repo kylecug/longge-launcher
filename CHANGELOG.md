@@ -5,6 +5,26 @@
 ### [Unreleased]
 
 #### Added
+- Three modern themes, `modern-night`, `modern-mist` and `modern-handheld` (in `/_pico/themes/`):
+  smaller, tighter rows, a card for the highlighted game on the top screen, and an accent colour
+  taken from the highlighted game's icon that blends over when the selection moves. Pick them in
+  the theme screen; theme type `modern`, see [Themes.md](docs/Themes.md#modern-type).
+- Two denser list layouts: Small icon list (an 18 px row with a small icon and the title) and
+  Compact list (only the file name, a row just taller than the text).
+- SELECT, pressed and let go on its own, switches to the next layout and names it at the bottom
+  of the screen; the highlighted game stays highlighted. SELECT + A is still the random game.
+- START opens a settings sheet: Theme (the theme screen), Display (layout and sort) and 75 Hz.
+  Holding START still saves a screenshot of both screens.
+- 75 Hz, an experimental switch in the START sheet: the screens refresh about 75 times a second
+  instead of 60, by shortening the blank lines at the bottom of each frame, the way the
+  WonderSwan emulators for the DS do it. Animations and key repeat keep their timing, so
+  everything just moves more smoothly. It is off by default and saved as `refresh75Hz` in
+  `settings.json`; holding SELECT while the launcher starts turns it off. Only tried in an
+  emulator so far.
+- Y opens the menu of the highlighted item (it used to open cheats), and the menu has a Cheats
+  entry first for DS games, next to New save.
+- In list layouts, Left and Right move a page up and down.
+
 - Chinese file names and game titles. The built-in fonts have no Chinese glyphs, so the launcher
   loads `/_pico/fonts/cjk.nft2` from the SD card when it exists and uses it for every character
   the built-in font lacks; with it, a DS game shows its Chinese banner title when it has one. Without

@@ -1,4 +1,5 @@
 #include "common.h"
+#include "gui/FrameRate.h"
 #include "InputRepeater.h"
 
 void InputRepeater::Update()
@@ -19,7 +20,7 @@ void InputRepeater::Update()
     {
         if (static_cast<bool>(curKeys & _repeatMask))
         {
-            if (++_frameCounter >= _firstRepeatDelayFrames)
+            if (++_frameCounter >= FrameRate::Frames(_firstRepeatDelayFrames))
             {
                 _state = State::NextRepeat;
                 _frameCounter = 0;
@@ -35,7 +36,7 @@ void InputRepeater::Update()
     {
         if (static_cast<bool>(curKeys & _repeatMask))
         {
-            if (++_frameCounter >= _nextRepeatDelayFrames)
+            if (++_frameCounter >= FrameRate::Frames(_nextRepeatDelayFrames))
             {
                 _frameCounter = 0;
                 repKeys = curKeys & _repeatMask;
