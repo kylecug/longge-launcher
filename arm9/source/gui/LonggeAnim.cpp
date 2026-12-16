@@ -56,7 +56,11 @@ namespace
 
     constexpr u32 kBlankColor = 8;      // the background, kept apart from the transparent 0
     constexpr u32 kBlankTile = 0x88888888;
-    constexpr u32 kExtPaletteSlot1 = 0x0689A000;    // VRAM H as seen with LCDC mapping
+    // The 16 colors are palette 15 of the plain background palette (entries 240 to 255), which the
+    // browser's own top screen leaves alone while the boot page is still fading out
+    constexpr u32 kPaletteNumber = 15;
+    constexpr u32 kPaletteBase = kPaletteNumber * 16;
+    constexpr u16 kMapPalette = (u16)(kPaletteNumber << 12);
     constexpr u32 kSoundRate = 13379;
     constexpr u32 kSoundPad = 2048;                 // silence the samples end with
 
@@ -139,22 +143,22 @@ namespace
         for (u32 ty = 0; ty < kTileRows; ty++)
         {
             for (u32 tx = 0; tx < kTileColumns; tx++)
-                map[ty * 32 + tx] = (u16)(ty * kTileColumns + tx);
+                map[ty * 32 + tx] = (u16)((ty * kTileColumns + tx) | kMapPalette);
         }
         copyToVram(kPageMapOffset, map, kMapBytes);
         free(map);
     }
 
+    // 16 color tiles read the plain background palette (palette 0 of the map entries), not the
+    // extended one, which only 256 color backgrounds use
     void writePalette(const Header* header)
     {
-        mem_setVramHMapping(MEM_VRAM_H_LCDC);
-        vu16* palette = (vu16*)kExtPaletteSlot1;
         for (u32 i = 0; i < 16; i++)
-            palette[i] = 0x7FFF;
+            GFX_PLTT_BG_SUB[kPaletteBase + i] = 0x7FFF;
         for (u32 i = 1; i < 8; i++)
-            palette[i] = header->palette[i];
-        palette[kBlankColor] = header->palette[0];
-        mem_setVramHMapping(MEM_VRAM_H_SUB_BG_EXT_PLTT_SLOT_0123);
+            GFX_PLTT_BG_SUB[kPaletteBase + i] = header->palette[i];
+        GFX_PLTT_BG_SUB[kPaletteBase + kBlankColor] = header->palette[0];
+        // the backdrop, behind everything
         GFX_PLTT_BG_SUB[0] = header->palette[0];
     }
 
@@ -297,7 +301,7 @@ namespace
                 memcpy(&tiles[count * 8], source, 32);
                 count++;
             }
-            map[tile] = (u16)found;
+            map[tile] = (u16)(found | kMapPalette);
         }
         if (fits)
         {
@@ -387,10 +391,8 @@ bool LonggeAnim::PlayIdle(bool sound)
     saved->bldalpha = REG_BLDALPHA_SUB;
     saved->backdrop = GFX_PLTT_BG_SUB[0];
     copyFromVram(saved->vram, 0, kUsedVramBytes);
-    mem_setVramHMapping(MEM_VRAM_H_LCDC);
     for (u32 i = 0; i < 16; i++)
-        saved->palette[i] = ((vu16*)kExtPaletteSlot1)[i];
-    mem_setVramHMapping(MEM_VRAM_H_SUB_BG_EXT_PLTT_SLOT_0123);
+        saved->palette[i] = GFX_PLTT_BG_SUB[kPaletteBase + i];
     sSaved = saved;
     sIdleActive = true;
 
@@ -421,10 +423,8 @@ void LonggeAnim::EndIdle()
     Saved* saved = sSaved;
     KeySounds::StopSample();
     copyToVram(0, saved->vram, kUsedVramBytes);
-    mem_setVramHMapping(MEM_VRAM_H_LCDC);
     for (u32 i = 0; i < 16; i++)
-        ((vu16*)kExtPaletteSlot1)[i] = saved->palette[i];
-    mem_setVramHMapping(MEM_VRAM_H_SUB_BG_EXT_PLTT_SLOT_0123);
+        GFX_PLTT_BG_SUB[kPaletteBase + i] = saved->palette[i];
     GFX_PLTT_BG_SUB[0] = saved->backdrop;
     REG_BG1CNT_SUB = saved->bg1cnt;
     REG_BLDCNT_SUB = saved->bldcnt;

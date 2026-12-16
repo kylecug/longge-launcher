@@ -1,4 +1,5 @@
 #include "common.h"
+#include <string.h>
 #include "gui/GraphicsContext.h"
 #include "gui/Alignment.h"
 #include "gui/Render2D.h"
@@ -15,71 +16,51 @@ PageTabsView::PageTabsView(RomBrowserAppBarViewModel* viewModel,
     const MaterialColorScheme* materialColorScheme, const IFontRepository* fontRepository)
     : _viewModel(viewModel), _materialColorScheme(materialColorScheme)
 {
-    for (int i = 0; i < (int)BrowserPage::Count; i++)
-    {
-        _labels[i] = Label2DView::CreateShared(64, HEIGHT, 16, fontRepository->GetFont(FontType::Medium7_5));
-        _labels[i]->SetHorizontalAlignment(Alignment::Center);
-        _labels[i]->SetText(kPageNames[i]);
-        AddChildTail(_labels[i].GetPointer());
-    }
-    _markLabel = Label2DView::CreateShared(48, HEIGHT, 12, fontRepository->GetFont(FontType::Medium7_5));
-    _markLabel->SetHorizontalAlignment(Alignment::End);
-    _markLabel->SetText("");
-    AddChildTail(_markLabel.GetPointer());
+    // 256 px wide, in the 32 px cells of a sprite label
+    _label = Label2DView::CreateShared(256, 16, 64, fontRepository->GetFont(FontType::Medium7_5));
+    _label->SetHorizontalAlignment(Alignment::Center);
+    _label->SetText("");
+    AddChildTail(_label.GetPointer());
 }
 
 void PageTabsView::Update()
 {
-    // the pages there are share the width evenly
-    int count = 0;
+    const BrowserPage current = _viewModel->GetPage();
+    const bool marking = _viewModel->IsMultiSelect() || _viewModel->GetMarkedCount() != 0;
+    const u32 marked = _viewModel->GetMarkedCount();
+    u32 key = (u32)current | (marking ? 0x100u : 0) | (marked << 16);
     for (int i = 0; i < (int)BrowserPage::Count; i++)
     {
         if (_viewModel->IsPageAvailable((BrowserPage)i))
-            count++;
+            key |= 0x1000u << i;
     }
-    // while marking, the right end shows the count and the tabs share what is left
-    const bool marking = _viewModel->IsMultiSelect() || _viewModel->GetMarkedCount() != 0;
-    const int span = marking ? 208 : 256;
-    int marked = marking ? (int)_viewModel->GetMarkedCount() : -1;
-    if (marked != _markedShown)
+    if (key != _textKey)
     {
-        _markedShown = marked;
+        _textKey = key;
+        _text[0] = 0;
+        size_t used = 0;
+        for (int i = 0; i < (int)BrowserPage::Count; i++)
+        {
+            if (!_viewModel->IsPageAvailable((BrowserPage)i))
+                continue;
+            const bool active = (BrowserPage)i == current;
+            int written = mini_snprintf(_text + used, sizeof(_text) - used, active ? "%s[%s]" : "%s%s",
+                used ? "   " : "", kPageNames[i]);
+            if (written > 0)
+                used += (size_t)written;
+        }
         if (marking)
-            mini_snprintf(_markText, sizeof(_markText), "%d marked", marked);
-        else
-            _markText[0] = 0;
-        _markLabel->SetText(_markText);
+            mini_snprintf(_text + used, sizeof(_text) - used, "   %d marked", (int)marked);
+        _label->SetText(_text);
     }
-    _markLabel->SetPosition(256 - 4 - 48, _position.y);
-    int slot = 0;
-    for (int i = 0; i < (int)BrowserPage::Count; i++)
-    {
-        if (!_viewModel->IsPageAvailable((BrowserPage)i))
-            continue;
-        int width = span / count;
-        _labels[i]->SetPosition(slot * width + (width - 64) / 2, _position.y);
-        slot++;
-    }
+    _label->SetPosition(0, _position.y);
     ViewContainer::Update();
 }
 
 void PageTabsView::Draw(GraphicsContext& graphicsContext)
 {
     const auto& scheme = *_materialColorScheme;
-    const auto ground = Render2D::GroundAt(HEIGHT / 2, scheme.inverseOnSurface);
-    const BrowserPage current = _viewModel->GetPage();
-    for (int i = 0; i < (int)BrowserPage::Count; i++)
-    {
-        if (!_viewModel->IsPageAvailable((BrowserPage)i))
-            continue;
-        _labels[i]->SetBackgroundColor(ground);
-        _labels[i]->SetForegroundColor((BrowserPage)i == current ? scheme.primary : scheme.onSurfaceVariant);
-        _labels[i]->Draw(graphicsContext);
-    }
-    if (_markedShown >= 0)
-    {
-        _markLabel->SetBackgroundColor(ground);
-        _markLabel->SetForegroundColor(scheme.primary);
-        _markLabel->Draw(graphicsContext);
-    }
+    _label->SetBackgroundColor(Render2D::GroundAt(HEIGHT / 2, scheme.inverseOnSurface));
+    _label->SetForegroundColor(scheme.primary);
+    _label->Draw(graphicsContext);
 }
