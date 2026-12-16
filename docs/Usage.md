@@ -11,10 +11,17 @@ From here you can browse your SD card to launch homebrew and games.
 - DPAD: Move the selector.
 - A: Open a folder, or to launch a homebrew or game.
 - B: Go to the parent folder or close a menu.
-- L and R: Scroll quickly when there are many items in a folder.
+- L and R: Switch the page of the main screen: Favorites, NDS SD, GBA SD and GBA NOR (the GBA pages only on a console with a GBA slot). The page names are along the top of the screen.
 - Left and Right (list layouts): Move a page up or down.
 - Y: Open the menu of the highlighted item. For a DS game it starts with Cheats (see [Cheats](Cheats.md)).
-- SELECT: Switch to the next layout (Banner list, Small icon list, Compact list, Icon grid, Icon row, Cover flow). SELECT + A starts a random game.
+- SELECT: The file menu of the folder shown: Multi-select (A marks and unmarks, nothing opens), Select all, Copy, Cut, Paste, Rename, New folder, Delete, Info and Clear marks. What needs a keyboard, a question or a progress bar runs on the GBA slot pages' own dialogs and then comes back to the same page and folder. SELECT + A starts a random game. The layout (Banner list, Small icon list, Compact list, Icon grid, Icon row, Cover flow) is picked in START, Display.
+- The four icon buttons at the edge of the list (up a folder, menu, display settings, GBA slot) are gone: B goes up a folder, Y opens the menu, START has Display and GBA slot.
+
+Pages:
+- **Favorites**: the games marked as favorites from every folder; A opens the game's folder and lands on it.
+- **NDS SD**: the DS card, folder by folder.
+- **GBA SD**: the SD card of the Supercard in the GBA slot; A on a `.gba` opens the GBA slot page with that game picked.
+- **GBA NOR**: not listed yet.
 - START: Open the settings sheet (Theme, Display, Refresh, Auto start, Sounds, Hidden, GBA cart, GBA on, Screen off, Intro). Hold START to save a screenshot of both screens.
 
 The back arrow on the top left of the bottom screen can also be used to go up to the parent folder.

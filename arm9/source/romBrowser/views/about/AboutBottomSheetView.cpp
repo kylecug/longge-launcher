@@ -60,7 +60,8 @@ static const struct { const char* button; const char* action; } kCommands[] =
 {
     { "X",        "favorite. hold: completed" },
     { "Y",        "cheats for this game" },
-    { "L R",      "previous or next initial" },
+    { "L R",      "previous or next page" },
+    { "SELECT",   "file menu: copy, paste, ..." },
     { "SELECT+A", "random game in this folder" },
     { "START",    "hold: save a screenshot" },
     { "B",        "folder up, or close a panel" },

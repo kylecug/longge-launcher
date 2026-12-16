@@ -5,6 +5,11 @@
 ### [Unreleased]
 
 #### Changed
+- The main screen has pages, switched with L and R and named along the top: Favorites (every favorite game; A opens its folder), NDS SD, GBA SD (the Supercard's SD card; A on a `.gba` opens the GBA slot page with it) and GBA NOR (a placeholder). L and R no longer jump through a long list.
+- SELECT opens the file menu: Multi-select, Select all, Copy, Cut, Paste, Rename, New folder, Delete, Info, Clear marks. Copies are read back and compared, a cut across the two cards copies first and deletes the original only once the copy is whole, and a name that exists already asks. The layout is picked in START, Display.
+- The four icon buttons at the edge of the list are gone (B up a folder, Y menu, START has Display and the GBA slot page), so the lists use the whole screen below the page names.
+- The small list rows keep visible round corners in every theme (0 percent still means square), and the backgrounds alternate the rounding of their colors every frame, so smooth gradients no longer band, with a faint glass sheen at the top and bottom edge.
+- The Longge DS GBA slot pages are part of the launcher (START, GBA slot): the game picker, the file manager between the two cards, the Supercard firmware tools and the DSpico USB mode.
 - Longge theme (`longge`): the near-black blue gradient look of the Longge DS pages, with the accent taken from the DS user's favourite colour (`accentFromUserColor` in `theme.json`, see [Themes.md](docs/Themes.md#modern-type)).
 - Longge DS 0.15: the frame meter is off (UI_FRAME_METER=1 turns it back on), and
   the GBA border's bottom left no longer shows the handoff debug codes ("DS x W ok C ok"): it
