@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v1.12.1]
+
+#### Fixed
+- A on a game of the GBA NOR page or a `.gba` of the GBA SD page did nothing: the browser did not let the GBA slot page open from the list, only from the START sheet.
+
 ### [enhanced-v1.12.0]
 
 #### Added

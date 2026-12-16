@@ -20,6 +20,8 @@ bool RomBrowserStateMachine::FireDirect(RomBrowserStateTrigger trigger)
             .Trigger(RomBrowserStateTrigger::Navigate).GoesTo(RomBrowserState::LoadingFolder)
             .Trigger(RomBrowserStateTrigger::ShowGameInfo).GoesTo(RomBrowserState::GameInfo)
             .Trigger(RomBrowserStateTrigger::Launch).GoesTo(RomBrowserState::Launching)
+            // A on a game of the GBA SD or NOR page opens the GBA slot page with it
+            .Trigger(RomBrowserStateTrigger::GotoGbaSlot).GoesTo(RomBrowserState::GoingToSettingsScreen)
             .Trigger(RomBrowserStateTrigger::ShowDisplaySettings).GoesTo(RomBrowserState::DisplaySettings)
             .Trigger(RomBrowserStateTrigger::ShowRecents).GoesTo(RomBrowserState::Recents)
             .Trigger(RomBrowserStateTrigger::ShowFavorites).GoesTo(RomBrowserState::Favorites)
