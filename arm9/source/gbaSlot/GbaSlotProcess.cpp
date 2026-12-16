@@ -378,7 +378,7 @@ void GbaSlotProcess::DrawHome(bool hintsOnly)
     char cart[64], quick[96], level[16];
     bool cartWarn;
     CartText(cart, sizeof(cart), cartWarn);
-    m.game = _game[0] ? gbaPath_name(_game) : nullptr;
+    m.game = _game[0] ? path_name(_game) : nullptr;
     m.cart = cart;
     m.cartWarn = cartWarn;
     if (m.game && GbaCard() && _cart.longgeVersion < LONGGE_LAUNCH_VERSION)
@@ -1239,7 +1239,7 @@ void GbaSlotProcess::OpenPicker()
         ShowGbaError();
         return;
     }
-    char path[GBA_PATH_MAX];
+    char path[FILE_PATH_MAX];
     copyUtf8(path, sizeof(path), _game);
     GbaBrowser::PickResult result;
     {
@@ -1331,18 +1331,18 @@ void GbaSlotProcess::BackupFlash(GbaBrowser& browser)
 {
     if (!FlashReady())
         return;
-    char path[GBA_PATH_MAX];
+    char path[FILE_PATH_MAX];
     browser.SetOperation(T("Copying the flash", "正在备份闪存"), true);
-    GbaFileResult result = gbaFlash_backup(GBA_FW_MAX_SIZE, path, sizeof(path), &browser);
-    if (result == GbaFileResult::Ok)
+    FileResult result = gbaFlash_backup(GBA_FW_MAX_SIZE, path, sizeof(path), &browser);
+    if (result == FileResult::Ok)
         ui::Alert(T("Flash copied", "闪存已备份"), path, ui::AlertKind::Done);
-    else if (result != GbaFileResult::Cancelled)
+    else if (result != FileResult::Cancelled)
         ui::Alert(T("Copy failed", "备份失败"), GbaBrowser::ResultText(result), ui::AlertKind::Error);
     else
         ui::EndPanel();
 }
 
-int GbaSlotProcess::FindFirmwareFiles(char (*paths)[GBA_PATH_MAX], int max)
+int GbaSlotProcess::FindFirmwareFiles(char (*paths)[FILE_PATH_MAX], int max)
 {
     static FILINFO info;
     static const char* const kDirs[2] = { GBA_FW_DS_DIR, "gba:/" };
@@ -1365,7 +1365,7 @@ int GbaSlotProcess::FindFirmwareFiles(char (*paths)[GBA_PATH_MAX], int max)
             if (info.fsize < 512 || info.fsize > GBA_FW_MAX_SIZE)
                 continue;
             const char* sep = kDirs[d][strlen(kDirs[d]) - 1] == '/' ? "" : "/";
-            mini_snprintf(paths[count++], GBA_PATH_MAX, "%s%s%s", kDirs[d], sep, info.fname);
+            mini_snprintf(paths[count++], FILE_PATH_MAX, "%s%s%s", kDirs[d], sep, info.fname);
         }
         f_closedir(&dir);
     }
@@ -1430,7 +1430,7 @@ void GbaSlotProcess::UpdateFirmware(GbaBrowser& browser)
 {
     if (_dsiMode)
         return;
-    static char paths[7][GBA_PATH_MAX];
+    static char paths[7][FILE_PATH_MAX];
     ui::Busy(T("Looking for .fw files", "正在找 .fw 文件"));
     int count = FindFirmwareFiles(paths, 7);
     ui::EndPanel();
@@ -1447,7 +1447,7 @@ void GbaSlotProcess::UpdateFirmware(GbaBrowser& browser)
     for (int i = 0; i < count; i++)
     {
         mini_snprintf(labels[i], sizeof(labels[i]), "%s %s",
-            strncmp(paths[i], "gba:", 4) == 0 ? T("GBA:", "GBA 卡：") : T("DS:", "DS 卡："), gbaPath_name(paths[i]));
+            strncmp(paths[i], "gba:", 4) == 0 ? T("GBA:", "GBA 卡：") : T("DS:", "DS 卡："), path_name(paths[i]));
         options[i] = { labels[i], UiIcon::Chip, false, false };
     }
     int choice = ui::Choose(T("Which firmware?", "用哪个固件？"), options, count);
@@ -1457,7 +1457,7 @@ void GbaSlotProcess::UpdateFirmware(GbaBrowser& browser)
         return;
     }
 
-    ui::Busy(T("Reading the file", "正在读文件"), gbaPath_name(paths[choice]));
+    ui::Busy(T("Reading the file", "正在读文件"), path_name(paths[choice]));
     u32 size = 0;
     const char* error = nullptr;
     u8* image = loadFirmware(paths[choice], size, error, _zh);
@@ -1502,16 +1502,16 @@ void GbaSlotProcess::UpdateFirmware(GbaBrowser& browser)
         check.boot.rescueVersion);
     if (!ui::Confirm(question, detail, T("Update", "升级"), T("Cancel", "取消"))
         || !ui::Confirm(T("Sure? Keep the power on", "真的升级？中途别断电"),
-            gbaPath_name(paths[choice]), T("Yes, update", "确定升级"), T("Cancel", "取消"), true))
+            path_name(paths[choice]), T("Yes, update", "确定升级"), T("Cancel", "取消"), true))
     {
         free(image);
         return;
     }
 
-    char backup[GBA_PATH_MAX];
+    char backup[FILE_PATH_MAX];
     browser.SetOperation(T("Copying the flash", "正在备份闪存"), false);
-    GbaFileResult copied = gbaFlash_backup(GBA_FW_MAX_SIZE, backup, sizeof(backup), &browser);
-    if (copied != GbaFileResult::Ok)
+    FileResult copied = gbaFlash_backup(GBA_FW_MAX_SIZE, backup, sizeof(backup), &browser);
+    if (copied != FileResult::Ok)
     {
         free(image);
         ui::Alert(T("Flash copy failed, not updating", "闪存备份失败，不升级"), GbaBrowser::ResultText(copied),
@@ -1562,7 +1562,7 @@ void GbaSlotProcess::Launch()
     // the picked game's save to the DS card first, while the SD card is still ours
     if (_cart.superFw && _game[0] && _saveBackup)
     {
-        ui::Busy(T("Backing up the save", "正在备份存档"), gbaPath_name(_game));
+        ui::Busy(T("Backing up the save", "正在备份存档"), path_name(_game));
         bool ok = MountGba();
         GbaSaveBackupResult backup = {};
         if (ok)

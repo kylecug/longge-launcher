@@ -1,6 +1,6 @@
 #pragma once
 #include "common.h"
-#include "GbaFiles.h"
+#include "fileOps/FileOps.h"
 
 /// @brief The Supercard's flash from the NDS: what firmware is in it, a copy of
 ///        it on the DS card, and writing a new main firmware after the rescue
@@ -53,11 +53,11 @@ struct GbaFwFlashCheck
     bool mainChecked = false;
     bool mainOk = false;
 };
-GbaFwFlashCheck gbaFw_checkFlash(IGbaFileProgress* progress);
+GbaFwFlashCheck gbaFw_checkFlash(IFileProgress* progress);
 
 /// @brief Copies the flash's first size bytes to a new file in
 ///        GBA_FW_BACKUP_DIR (the newest 3 are kept). path: the file made.
-GbaFileResult gbaFlash_backup(u32 size, char* path, int pathSize, IGbaFileProgress* progress);
+FileResult gbaFlash_backup(u32 size, char* path, int pathSize, IFileProgress* progress);
 
 enum class GbaFwUpdateResult
 {
@@ -72,4 +72,4 @@ enum class GbaFwUpdateResult
 ///        checked everything. progress gets stepNames[0..2] (erase, write,
 ///        check) as the name, and its answer is ignored: it cannot stop.
 GbaFwUpdateResult gbaFw_writeMain(const u8* image, u32 mainSize, const GbaFlashInfo& flash,
-    IGbaFileProgress* progress, const char* const* stepNames);
+    IFileProgress* progress, const char* const* stepNames);

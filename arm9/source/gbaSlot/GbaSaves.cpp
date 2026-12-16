@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include "core/mini-printf.h"
 #include "rtcIpc.h"
-#include "GbaFiles.h"
+#include "fileOps/FileOps.h"
 #include "GbaCart.h"
 #include "GbaSaves.h"
 
@@ -39,9 +39,9 @@ void gbaSaves_savePath(const char* gamePath, char* savePath, int size)
     if (policy == 2)
         mini_snprintf(savePath, size, "%s", gamePath);
     else
-        mini_snprintf(savePath, size, "%s%s", kDirs[policy], gbaPath_name(gamePath));
+        mini_snprintf(savePath, size, "%s%s", kDirs[policy], path_name(gamePath));
     // the extension becomes .sav
-    char* name = (char*)gbaPath_name(savePath);
+    char* name = (char*)path_name(savePath);
     char* dot = strrchr(name, '.');
     if (dot && dot > name)
         *dot = 0;
@@ -66,30 +66,30 @@ void gbaSaves_timeStamp(char* dst, int size)
 /// @brief The folder for a game's backups: its name without the extension.
 static void backupDir(char* dst, int size, const char* anyPath)
 {
-    char base[GBA_PATH_MAX];
-    mini_snprintf(base, sizeof(base), "%s", gbaPath_name(anyPath));
+    char base[FILE_PATH_MAX];
+    mini_snprintf(base, sizeof(base), "%s", path_name(anyPath));
     char* dot = strrchr(base, '.');
     if (dot && dot > base)
         *dot = 0;
-    gbaPath_join(dst, size, GBA_SAVE_BACKUP_DIR, base);
+    path_join(dst, size, GBA_SAVE_BACKUP_DIR, base);
 }
 
 /// @brief Deletes the oldest backups beyond KEEP_BACKUPS (names start with the date).
 void gbaSaves_prune(const char* dir, int keep)
 {
-    GbaDirList* list = new GbaDirList();
+    DirList* list = new DirList();
     if (list->Load(dir, nullptr, false))
     {
         int files = 0;
         for (int i = 0; i < list->Count(); i++)
             files += !list->At(i).dir;
         // sorted by name, oldest first
-        char path[GBA_PATH_MAX];
+        char path[FILE_PATH_MAX];
         for (int i = 0; i < list->Count() && files > keep; i++)
         {
             if (list->At(i).dir)
                 continue;
-            gbaPath_join(path, sizeof(path), dir, list->Name(i));
+            path_join(path, sizeof(path), dir, list->Name(i));
             f_unlink(path);
             files--;
         }
@@ -137,17 +137,17 @@ GbaSaveBackupResult gbaSaves_backup(const char* gamePath)
     GbaSaveBackupResult result;
     char stamp[32];
     gbaSaves_timeStamp(stamp, sizeof(stamp));
-    char save[GBA_PATH_MAX], dir[GBA_PATH_MAX], target[GBA_PATH_MAX], name[64];
+    char save[FILE_PATH_MAX], dir[FILE_PATH_MAX], target[FILE_PATH_MAX], name[64];
 
     // the game's save as it is on the SD card
     gbaSaves_savePath(gamePath, save, sizeof(save));
-    if (gbaPath_exists(save))
+    if (path_exists(save))
     {
         backupDir(dir, sizeof(dir), gamePath);
-        gbaFiles_mkdirs(dir);
+        fileOps_mkdirs(dir);
         mini_snprintf(name, sizeof(name), "%s.sav", stamp);
-        gbaPath_join(target, sizeof(target), dir, name);
-        if (gbaFiles_copyFile(save, target, nullptr, 0, 1) == GbaFileResult::Ok)
+        path_join(target, sizeof(target), dir, name);
+        if (fileOps_copyFile(save, target, nullptr, 0, 1) == FileResult::Ok)
             result.files++;
         else
             result.error = true;
@@ -159,7 +159,7 @@ GbaSaveBackupResult gbaSaves_backup(const char* gamePath)
     FIL fil;
     if (f_open(&fil, FW_PENDING_SAVE, FA_READ) == FR_OK)
     {
-        char content[GBA_PATH_MAX];
+        char content[FILE_PATH_MAX];
         UINT got = 0;
         f_read(&fil, content, sizeof(content) - 1, &got);
         f_close(&fil);
@@ -171,10 +171,10 @@ GbaSaveBackupResult gbaSaves_backup(const char* gamePath)
         {
             // the line is the save's path without ".sav" ("/SAVEGAME/Game"):
             // the same folder as the game's own backups
-            gbaPath_join(dir, sizeof(dir), GBA_SAVE_BACKUP_DIR, gbaPath_name(content));
-            gbaFiles_mkdirs(dir);
+            path_join(dir, sizeof(dir), GBA_SAVE_BACKUP_DIR, path_name(content));
+            fileOps_mkdirs(dir);
             mini_snprintf(name, sizeof(name), "%s sram.sav", stamp);
-            gbaPath_join(target, sizeof(target), dir, name);
+            path_join(target, sizeof(target), dir, name);
             if (dumpSram(target))
                 result.files++;
             else

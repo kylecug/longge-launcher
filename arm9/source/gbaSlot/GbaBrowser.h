@@ -1,6 +1,6 @@
 #pragma once
 #include "common.h"
-#include "GbaFiles.h"
+#include "fileOps/FileOps.h"
 #include "ui/Ui.h"
 #include "ui/UiList.h"
 #include "ui/UiDialogs.h"
@@ -9,7 +9,7 @@
 ///        top screen only adds details, some consoles have none): the game
 ///        picker on the Supercard's SD card ("gba:"), and the file manager
 ///        between the DS card ("fat:") and the Supercard's SD card.
-class GbaBrowser : public IGbaFileProgress
+class GbaBrowser : public IFileProgress
 {
 public:
     enum PickResult { PICK_CANCEL, PICK_CHOSEN, PICK_LAUNCH };
@@ -25,19 +25,19 @@ public:
     /// @brief The file manager.
     void Manage();
 
-    // IGbaFileProgress
+    // IFileProgress
     bool Progress(const char* name, u32 done, u32 total, int item, int items) override;
-    GbaConflict Conflict(const char* targetPath, bool isDir) override;
+    FileConflict Conflict(const char* targetPath, bool isDir) override;
 
     /// @brief What the progress panel's first line says, and whether B can stop it.
     void SetOperation(const char* operation, bool cancellable) { _operation = operation; _cancellable = cancellable; }
 
-    static const char* ResultText(GbaFileResult result);
+    static const char* ResultText(FileResult result);
 
     struct Pane
     {
-        char path[GBA_PATH_MAX];
-        GbaDirList* list;
+        char path[FILE_PATH_MAX];
+        DirList* list;
         int cursor;
         bool loaded;
         bool available;
@@ -52,8 +52,8 @@ private:
 
     // picker: 0 all games, 1 recent, 2 favourites
     int _tab = 0;
-    GbaDirList* _lines = nullptr;     // recent or favourites, full paths
-    GbaDirList* _favorites = nullptr; // for the stars
+    DirList* _lines = nullptr;     // recent or favourites, full paths
+    DirList* _favorites = nullptr; // for the stars
     int _topShot = -1;                // the screenshot shown on the top screen, -1 the details
 
     UiList _list;

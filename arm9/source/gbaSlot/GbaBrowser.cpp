@@ -23,13 +23,13 @@ GbaBrowser::GbaBrowser(bool gbaMounted)
     for (int i = 0; i < 2; i++)
     {
         memset(&_panes[i], 0, sizeof(Pane));
-        _panes[i].list = new GbaDirList();
+        _panes[i].list = new DirList();
     }
     strcpy(_panes[0].path, "fat:/");
     strcpy(_panes[1].path, "gba:/");
     _panes[0].available = true;
     _panes[1].available = gbaMounted;
-    _lines = new GbaDirList();
+    _lines = new DirList();
     pages::ListView(_list);
     // a key or the pen still down from the press that opened this page is not a new press
     SyncInput();
@@ -58,18 +58,18 @@ void gbaFormatSize(char* dst, int size, u32 bytes)
         mini_snprintf(dst, size, "%u.%u G", (unsigned)(bytes >> 30), (unsigned)(((bytes >> 20) & 1023) * 10 >> 10));
 }
 
-const char* GbaBrowser::ResultText(GbaFileResult result)
+const char* GbaBrowser::ResultText(FileResult result)
 {
     switch (result)
     {
-        case GbaFileResult::Ok: return T("Done", "完成");
-        case GbaFileResult::Cancelled: return T("Cancelled", "已取消");
-        case GbaFileResult::ReadError: return T("Can't read the file", "读不了文件");
-        case GbaFileResult::WriteError: return T("Can't write the file", "写入出错");
-        case GbaFileResult::VerifyError: return T("Written data reads back different", "写入后读回来对不上");
-        case GbaFileResult::NoSpace: return T("The card is full", "卡的空间满了");
-        case GbaFileResult::NotFound: return T("Not found", "找不到文件");
-        case GbaFileResult::Exists: return T("A file or folder of that name is in the way", "已经存在同名的文件或文件夹");
+        case FileResult::Ok: return T("Done", "完成");
+        case FileResult::Cancelled: return T("Cancelled", "已取消");
+        case FileResult::ReadError: return T("Can't read the file", "读不了文件");
+        case FileResult::WriteError: return T("Can't write the file", "写入出错");
+        case FileResult::VerifyError: return T("Written data reads back different", "写入后读回来对不上");
+        case FileResult::NoSpace: return T("The card is full", "卡的空间满了");
+        case FileResult::NotFound: return T("Not found", "找不到文件");
+        case FileResult::Exists: return T("A file or folder of that name is in the way", "已经存在同名的文件或文件夹");
     }
     return "";
 }
@@ -78,7 +78,7 @@ static UiIcon iconFor(const char* name, bool dir)
 {
     if (dir)
         return UiIcon::Folder;
-    const char* ext = gbaPath_ext(name);
+    const char* ext = path_ext(name);
     for (int i = 0; kGameExtensions[i]; i++)
         if (!strcasecmp(ext, kGameExtensions[i]))
             return UiIcon::Game;
@@ -96,7 +96,7 @@ static UiIcon iconFor(const char* name, bool dir)
 /// @brief The system of a game, as a badge: none for GBA games, the usual case.
 static const char* systemBadge(const char* name, char* buffer, int size)
 {
-    const char* ext = gbaPath_ext(name);
+    const char* ext = path_ext(name);
     if (!*ext || !strcasecmp(ext, "gba"))
         return nullptr;
     int i = 0;
@@ -145,29 +145,29 @@ bool GbaBrowser::Progress(const char* name, u32 done, u32 total, int item, int i
     return true;
 }
 
-GbaConflict GbaBrowser::Conflict(const char* targetPath, bool isDir)
+FileConflict GbaBrowser::Conflict(const char* targetPath, bool isDir)
 {
     (void)isDir;
     if (_conflictAll == 1)
-        return GbaConflict::Overwrite;
+        return FileConflict::Overwrite;
     if (_conflictAll == 2)
-        return GbaConflict::Skip;
+        return FileConflict::Skip;
     const SheetItem items[5] = {
         { T("Overwrite", "覆盖"), UiIcon::Restore, true, false },
         { T("Overwrite all", "全部覆盖"), UiIcon::Restore, true, false },
         { T("Skip", "跳过"), UiIcon::Next, false, false },
         { T("Skip all", "全部跳过"), UiIcon::Next, false, false },
         { T("Stop copying", "停止复制"), UiIcon::Close, false, false } };
-    char title[GBA_PATH_MAX + 32];
-    mini_snprintf(title, sizeof(title), T("Already there: %s", "已经有：%s"), gbaPath_name(targetPath));
+    char title[FILE_PATH_MAX + 32];
+    mini_snprintf(title, sizeof(title), T("Already there: %s", "已经有：%s"), path_name(targetPath));
     int choice = Choose(title, items, 5, 2);
     switch (choice)
     {
-        case 0: return GbaConflict::Overwrite;
-        case 1: _conflictAll = 1; return GbaConflict::Overwrite;
-        case 2: return GbaConflict::Skip;
-        case 3: _conflictAll = 2; return GbaConflict::Skip;
-        default: return GbaConflict::Cancel;
+        case 0: return FileConflict::Overwrite;
+        case 1: _conflictAll = 1; return FileConflict::Overwrite;
+        case 2: return FileConflict::Skip;
+        case 3: _conflictAll = 2; return FileConflict::Skip;
+        default: return FileConflict::Cancel;
     }
 }
 
@@ -195,8 +195,8 @@ void GbaBrowser::EnterSelected(Pane& pane, const char* const* extensions)
 {
     if (pane.list->Count() == 0 || !pane.list->At(pane.cursor).dir)
         return;
-    char path[GBA_PATH_MAX];
-    gbaPath_join(path, sizeof(path), pane.path, pane.list->Name(pane.cursor));
+    char path[FILE_PATH_MAX];
+    path_join(path, sizeof(path), pane.path, pane.list->Name(pane.cursor));
     strcpy(pane.path, path);
     pane.cursor = 0;
     LoadPane(pane, extensions);
@@ -204,9 +204,9 @@ void GbaBrowser::EnterSelected(Pane& pane, const char* const* extensions)
 
 bool GbaBrowser::GoUp(Pane& pane, const char* const* extensions)
 {
-    char name[GBA_PATH_MAX];
-    mini_snprintf(name, sizeof(name), "%s", gbaPath_name(pane.path));
-    if (!gbaPath_up(pane.path))
+    char name[FILE_PATH_MAX];
+    mini_snprintf(name, sizeof(name), "%s", path_name(pane.path));
+    if (!path_up(pane.path))
         return false;
     pane.cursor = 0;
     LoadPane(pane, extensions);
@@ -224,7 +224,7 @@ static void paneRow(void* ctx, int index, pages::Row& row)
 {
     GbaBrowser::Pane* pane = (GbaBrowser::Pane*)ctx;
     static char size[16];
-    const GbaDirEntry& e = pane->list->At(index);
+    const DirEntry& e = pane->list->At(index);
     row.name = pane->list->Name(index);
     row.icon = iconFor(row.name, e.dir);
     row.marked = e.marked;
@@ -288,7 +288,7 @@ void GbaBrowser::DrawManage(int part)
     {
         if (part == PART_ALL)
         {
-            char shown[GBA_PATH_MAX + 32], marked[32] = "";
+            char shown[FILE_PATH_MAX + 32], marked[32] = "";
             pages::DisplayPath(shown, sizeof(shown), pane.path);
             int count = pane.list->MarkedCount();
             if (count)
@@ -311,10 +311,10 @@ void GbaBrowser::DrawManageTop()
     Pane& pane = _panes[_active];
     Pane& other = _panes[_active ^ 1];
     pages::FileInfo f = {};
-    char size[48], target[GBA_PATH_MAX + 32];
+    char size[48], target[FILE_PATH_MAX + 32];
     if (pane.available && pane.list->Count() > 0)
     {
-        const GbaDirEntry& e = pane.list->At(pane.cursor);
+        const DirEntry& e = pane.list->At(pane.cursor);
         f.name = pane.list->Name(pane.cursor);
         f.dir = e.dir;
         char short_[16];
@@ -430,7 +430,7 @@ void GbaBrowser::Manage()
         }
         else if ((Pressed(key::Select) || hint == 2) && pane.list->Count() > 0)
         {
-            GbaDirEntry& e = pane.list->At(pane.cursor);
+            DirEntry& e = pane.list->At(pane.cursor);
             e.marked = !e.marked;
             Play(Sfx::Toggle);
             if (pane.cursor + 1 < pane.list->Count())
@@ -457,7 +457,7 @@ void GbaBrowser::Manage()
                 }
                 else
                 {
-                    GbaDirEntry& e = pane.list->At(pane.cursor);
+                    DirEntry& e = pane.list->At(pane.cursor);
                     e.marked = !e.marked; // A on a file marks it
                     Play(Sfx::Toggle);
                     _redraw = true;
@@ -502,7 +502,7 @@ void GbaBrowser::ManageActions()
         items[count++] = { T("Delete", "删除"), UiIcon::Trash, true, false };
     }
 
-    char title[GBA_PATH_MAX];
+    char title[FILE_PATH_MAX];
     if (marked)
         mini_snprintf(title, sizeof(title), T("%d marked", "已选 %d 项"), marked);
     else if (pane.list->Count() > 0)
@@ -538,7 +538,7 @@ void GbaBrowser::CopyMarked()
         mini_snprintf(question, sizeof(question), T("Copy %d items?", "复制这 %d 项？"), marked);
     else
         mini_snprintf(question, sizeof(question), "%s", T("Copy this?", "复制这一项？"));
-    char where[GBA_PATH_MAX + 32], detail[GBA_PATH_MAX + 48];
+    char where[FILE_PATH_MAX + 32], detail[FILE_PATH_MAX + 48];
     pages::DisplayPath(where, sizeof(where), other.path);
     mini_snprintf(detail, sizeof(detail), T("To %s", "复制到 %s"), where);
     if (!Confirm(question, detail, T("Copy", "复制"), T("Cancel", "取消")))
@@ -546,28 +546,28 @@ void GbaBrowser::CopyMarked()
 
     SetOperation(_active == 0 ? T("Copying to the GBA card", "复制到 GBA 卡") : T("Copying to the DS card", "复制到 DS 卡"), true);
     _conflictAll = 0;
-    GbaFileResult result = GbaFileResult::Ok;
+    FileResult result = FileResult::Ok;
     int item = 0;
-    char source[GBA_PATH_MAX];
-    for (int i = 0; i < pane.list->Count() && result == GbaFileResult::Ok; i++)
+    char source[FILE_PATH_MAX];
+    for (int i = 0; i < pane.list->Count() && result == FileResult::Ok; i++)
     {
         if (marked ? !pane.list->At(i).marked : i != pane.cursor)
             continue;
-        gbaPath_join(source, sizeof(source), pane.path, pane.list->Name(i));
-        result = gbaFiles_copy(source, other.path, *this, item++, items);
+        path_join(source, sizeof(source), pane.path, pane.list->Name(i));
+        result = fileOps_copy(source, other.path, *this, item++, items);
     }
     EndPanel();
     pane.list->ClearMarks();
     LoadPane(other, nullptr);
-    if (result == GbaFileResult::Ok)
+    if (result == FileResult::Ok)
     {
         Play(Sfx::Select);
         Toast(T("Copied", "复制好了"));
     }
     else
-        Alert(result == GbaFileResult::Cancelled ? T("Stopped", "已停止") : T("Copy failed", "复制出错"),
-            result == GbaFileResult::Cancelled ? T("What was copied stays", "已经复制的保留") : ResultText(result),
-            result == GbaFileResult::Cancelled ? AlertKind::Info : AlertKind::Error);
+        Alert(result == FileResult::Cancelled ? T("Stopped", "已停止") : T("Copy failed", "复制出错"),
+            result == FileResult::Cancelled ? T("What was copied stays", "已经复制的保留") : ResultText(result),
+            result == FileResult::Cancelled ? AlertKind::Info : AlertKind::Error);
 }
 
 void GbaBrowser::DeleteMarked()
@@ -599,35 +599,35 @@ void GbaBrowser::DeleteMarked()
     }
 
     SetOperation(T("Deleting", "正在删除"), true);
-    GbaFileResult result = GbaFileResult::Ok;
+    FileResult result = FileResult::Ok;
     int item = 0;
-    char path[GBA_PATH_MAX];
-    for (int i = 0; i < pane.list->Count() && result == GbaFileResult::Ok; i++)
+    char path[FILE_PATH_MAX];
+    for (int i = 0; i < pane.list->Count() && result == FileResult::Ok; i++)
     {
         if (marked ? !pane.list->At(i).marked : i != pane.cursor)
             continue;
-        gbaPath_join(path, sizeof(path), pane.path, pane.list->Name(i));
-        result = gbaFiles_delete(path, *this, item++, items);
+        path_join(path, sizeof(path), pane.path, pane.list->Name(i));
+        result = fileOps_delete(path, *this, item++, items);
     }
     EndPanel();
     LoadPane(pane, nullptr);
-    if (result == GbaFileResult::Ok)
+    if (result == FileResult::Ok)
     {
         char done[48];
         mini_snprintf(done, sizeof(done), T("Deleted %d, checked: gone", "删掉了 %d 项，查过已经没了"), item);
         Toast(done);
     }
-    else if (result == GbaFileResult::Cancelled)
+    else if (result == FileResult::Cancelled)
         Toast(T("Stopped; what was deleted stays deleted", "停了，已经删掉的不恢复"));
     else
     {
         // which step and what the file system said: a photo of this tells why
         static const char* const kStepsZh[] = { "", "查找", "去只读", "打开文件夹", "读文件夹", "删除", "删后检查" };
         static const char* const kStepsEn[] = { "", "find", "clear read-only", "open folder", "read folder", "delete", "check after" };
-        const GbaDeleteError& e = gGbaDeleteError;
-        int step = e.step >= 0 && e.step <= GBA_DEL_STILL_THERE ? e.step : 0;
+        const DeleteError& e = gDeleteError;
+        int step = e.step >= 0 && e.step <= DEL_STILL_THERE ? e.step : 0;
         char detail[160];
-        if (e.step == GBA_DEL_STILL_THERE)
+        if (e.step == DEL_STILL_THERE)
             mini_snprintf(detail, sizeof(detail), T("Deleted, but still there (code %d, attr %02X)",
                 "删除说成功了，但文件还在（代码 %d，属性 %02X）"), e.fresult, e.attrib);
         else
@@ -654,9 +654,9 @@ void GbaBrowser::RenameSelected()
         for (int i = 0; i < pane.list->Count(); i++)
             if (pane.list->At(i).marked)
                 index = i;
-    char name[GBA_PATH_MAX];
+    char name[FILE_PATH_MAX];
     mini_snprintf(name, sizeof(name), "%s", pane.list->Name(index));
-    char oldName[GBA_PATH_MAX];
+    char oldName[FILE_PATH_MAX];
     strcpy(oldName, name);
     bool ok = EditText(T("New name", "新名字"), name, sizeof(name));
     Transition(-1);
@@ -668,9 +668,9 @@ void GbaBrowser::RenameSelected()
             AlertKind::Warning);
         return;
     }
-    char from[GBA_PATH_MAX], to[GBA_PATH_MAX];
-    gbaPath_join(from, sizeof(from), pane.path, oldName);
-    gbaPath_join(to, sizeof(to), pane.path, name);
+    char from[FILE_PATH_MAX], to[FILE_PATH_MAX];
+    path_join(from, sizeof(from), pane.path, oldName);
+    path_join(to, sizeof(to), pane.path, name);
     // (FatFs renames inside the volume; the target path keeps no volume)
     const char* toInVolume = strchr(to, ':') ? strchr(to, ':') + 1 : to;
     FRESULT res = f_rename(from, toInVolume);
@@ -679,7 +679,7 @@ void GbaBrowser::RenameSelected()
     if (i >= 0)
         pane.cursor = i;
     if (res != FR_OK)
-        Alert(T("Can't rename", "改名没成功"), res == FR_EXIST ? ResultText(GbaFileResult::Exists) : nullptr, AlertKind::Error);
+        Alert(T("Can't rename", "改名没成功"), res == FR_EXIST ? ResultText(FileResult::Exists) : nullptr, AlertKind::Error);
 }
 
 void GbaBrowser::NewFolder()
@@ -687,7 +687,7 @@ void GbaBrowser::NewFolder()
     Pane& pane = _panes[_active];
     if (!pane.available)
         return;
-    char name[GBA_PATH_MAX];
+    char name[FILE_PATH_MAX];
     mini_snprintf(name, sizeof(name), "%s", "New folder");
     bool ok = EditText(T("Folder name", "文件夹名字"), name, sizeof(name));
     Transition(-1);
@@ -699,15 +699,15 @@ void GbaBrowser::NewFolder()
             AlertKind::Warning);
         return;
     }
-    char path[GBA_PATH_MAX];
-    gbaPath_join(path, sizeof(path), pane.path, name);
+    char path[FILE_PATH_MAX];
+    path_join(path, sizeof(path), pane.path, name);
     FRESULT res = f_mkdir(path);
     LoadPane(pane, nullptr);
     int i = pane.list->Find(name);
     if (i >= 0)
         pane.cursor = i;
     if (res != FR_OK)
-        Alert(T("Can't make the folder", "新建文件夹没成功"), res == FR_EXIST ? ResultText(GbaFileResult::Exists) : nullptr,
+        Alert(T("Can't make the folder", "新建文件夹没成功"), res == FR_EXIST ? ResultText(FileResult::Exists) : nullptr,
             AlertKind::Error);
 }
 
@@ -724,7 +724,7 @@ bool GbaBrowser::LoadLines(int tab)
 void GbaBrowser::LoadFavorites()
 {
     if (!_favorites)
-        _favorites = new GbaDirList();
+        _favorites = new DirList();
     _favorites->LoadLines(FW_FAVORITES, "gba:", "NOR:");
 }
 
@@ -738,7 +738,7 @@ bool GbaBrowser::IsFavorite(const char* path) const
 bool GbaBrowser::ToggleFavorite(const char* path)
 {
     const char* inVolume = path + 4; // "gba:/x" -> "/x"
-    GbaDirList* all = new GbaDirList();
+    DirList* all = new DirList();
     all->LoadLines(FW_FAVORITES, "", nullptr);
     // (NOR lines don't start with '/', LoadLines leaves them out: read them again raw)
     static char sRaw[16 * 1024];
@@ -758,7 +758,7 @@ bool GbaBrowser::ToggleFavorite(const char* path)
         Alert(T("The favourites are full", "收藏满了"), nullptr, AlertKind::Warning);
         return false;
     }
-    gbaFiles_mkdirs("gba:/.superfw");
+    fileOps_mkdirs("gba:/.superfw");
     bool ok = f_open(&fil, FW_FAVORITES, FA_WRITE | FA_CREATE_ALWAYS) == FR_OK;
     if (ok)
     {
@@ -800,7 +800,7 @@ const char* GbaBrowser::PickSelectedPath(char* buffer, int size)
         Pane& pane = _panes[1];
         if (!pane.available || pane.list->Count() == 0)
             return nullptr;
-        gbaPath_join(buffer, size, pane.path, pane.list->Name(pane.cursor));
+        path_join(buffer, size, pane.path, pane.list->Name(pane.cursor));
         return buffer;
     }
     if (_lines->Count() == 0)
@@ -819,8 +819,8 @@ struct PickRowContext
 {
     GbaBrowser* browser;
     GbaBrowser::Pane* pane;
-    GbaDirList* lines;
-    GbaDirList* favorites;
+    DirList* lines;
+    DirList* favorites;
     int tab;
 };
 
@@ -828,22 +828,22 @@ static void pickRow(void* ctx, int index, pages::Row& row)
 {
     PickRowContext& p = *(PickRowContext*)ctx;
     static char badge[8];
-    char full[GBA_PATH_MAX];
+    char full[FILE_PATH_MAX];
     if (p.tab == 0)
     {
-        const GbaDirEntry& e = p.pane->list->At(index);
+        const DirEntry& e = p.pane->list->At(index);
         row.name = p.pane->list->Name(index);
         row.icon = iconFor(row.name, e.dir);
         if (e.dir)
             return;
         row.badge = systemBadge(row.name, badge, sizeof(badge));
-        gbaPath_join(full, sizeof(full), p.pane->path, row.name);
+        path_join(full, sizeof(full), p.pane->path, row.name);
         row.star = p.favorites && p.favorites->Find(full) >= 0;
     }
     else
     {
         const char* path = p.lines->Name(index);
-        row.name = gbaPath_name(path);
+        row.name = path_name(path);
         row.icon = UiIcon::Game;
         row.badge = systemBadge(row.name, badge, sizeof(badge));
         row.star = p.tab == 1 && p.favorites && p.favorites->Find(path) >= 0;
@@ -873,7 +873,7 @@ void GbaBrowser::DrawPick(int part)
     int items = _tab == 0 ? pane.list->Count() : _lines->Count();
     if (part == PART_ALL)
     {
-        char shown[GBA_PATH_MAX + 32];
+        char shown[FILE_PATH_MAX + 32];
         if (_tab == 0)
             pages::DisplayPath(shown, sizeof(shown), pane.path);
         else
@@ -910,8 +910,8 @@ void GbaBrowser::DrawPick(int part)
 ///        "/screenshots/<ROM name> 001.bmp". With nth, the path of the index-th.
 int GbaBrowser::ScreenshotCount(const char* romPath, char* nth, int nthSize, int index)
 {
-    char base[GBA_PATH_MAX];
-    mini_snprintf(base, sizeof(base), "%s", gbaPath_name(romPath));
+    char base[FILE_PATH_MAX];
+    mini_snprintf(base, sizeof(base), "%s", path_name(romPath));
     char* dot = strrchr(base, '.');
     if (dot && dot > base)
         *dot = 0;
@@ -1026,15 +1026,15 @@ static bool loadCover(const char* gameCode, int& w, int& h)
 void GbaBrowser::DrawPickTop()
 {
     UiCanvas& c = Top();
-    char path[GBA_PATH_MAX];
+    char path[FILE_PATH_MAX];
     const char* p = PickSelectedPath(path, sizeof(path));
     Pane& pane = _panes[1];
     if (!p || PickSelectedIsDir())
     {
-        char shown[GBA_PATH_MAX + 32];
+        char shown[FILE_PATH_MAX + 32];
         if (p)
         {
-            pages::DrawFolderTop(c, gbaPath_name(p), -1, T("A opens the folder", "按 A 打开文件夹"));
+            pages::DrawFolderTop(c, path_name(p), -1, T("A opens the folder", "按 A 打开文件夹"));
         }
         else
         {
@@ -1047,7 +1047,7 @@ void GbaBrowser::DrawPickTop()
     }
     if (_topShot >= 0)
     {
-        char shot[GBA_PATH_MAX];
+        char shot[FILE_PATH_MAX];
         int count = ScreenshotCount(p, shot, sizeof(shot), _topShot);
         int w = 0, h = 0;
         if (_topShot < count && loadBmp(shot, w, h))
@@ -1060,7 +1060,7 @@ void GbaBrowser::DrawPickTop()
     }
 
     pages::GameInfo g = {};
-    g.name = gbaPath_name(p);
+    g.name = path_name(p);
     char title[13] = "", code[5] = "", size[16] = "", badge[8];
     FILINFO info;
     bool exists = f_stat(p, &info) == FR_OK;
@@ -1072,7 +1072,7 @@ void GbaBrowser::DrawPickTop()
     {
         gbaFormatSize(size, sizeof(size), (u32)info.fsize);
         g.size = size;
-        if (!strcasecmp(gbaPath_ext(p), "gba"))
+        if (!strcasecmp(path_ext(p), "gba"))
         {
             // the ROM header: title and game code
             FIL fil;
@@ -1112,12 +1112,12 @@ GbaBrowser::PickResult GbaBrowser::Pick(char* path, int pathSize)
     if (!pane.available)
         return PICK_CANCEL;
     // start in the folder of the game picked before, on it
-    char start[GBA_PATH_MAX] = "";
+    char start[FILE_PATH_MAX] = "";
     if (path[0] && !strncmp(path, "gba:/", 5))
     {
         mini_snprintf(pane.path, sizeof(pane.path), "%s", path);
-        mini_snprintf(start, sizeof(start), "%s", gbaPath_name(path));
-        if (!gbaPath_up(pane.path))
+        mini_snprintf(start, sizeof(start), "%s", path_name(path));
+        if (!path_up(pane.path))
             strcpy(pane.path, "gba:/");
     }
     pane.cursor = 0;
@@ -1133,7 +1133,7 @@ GbaBrowser::PickResult GbaBrowser::Pick(char* path, int pathSize)
     TopChanged(2);
     Transition(1);
 
-    char selected[GBA_PATH_MAX];
+    char selected[FILE_PATH_MAX];
     while (true)
     {
         int moved = _list.Animate();
@@ -1271,7 +1271,7 @@ GbaBrowser::PickResult GbaBrowser::Pick(char* path, int pathSize)
         const char* p = PickSelectedPath(selected, sizeof(selected));
         if (!p)
             continue;
-        if (!gbaPath_exists(p))
+        if (!path_exists(p))
         {
             Alert(T("Not on the card any more", "卡上已经没有这个文件"), p, AlertKind::Warning);
             _redraw = true;

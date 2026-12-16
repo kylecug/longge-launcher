@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <malloc.h>
 #include "rtcIpc.h"
-#include "GbaFiles.h"
+#include "fileOps/FileOps.h"
 
 // ---------------------------------------------------------------------------
 // File dates: the DS clock (FatFs asks for it when it writes)
@@ -32,7 +32,7 @@ extern "C" DWORD get_fattime(void)
 // ---------------------------------------------------------------------------
 // Paths
 
-void gbaPath_join(char* dst, int dstSize, const char* dir, const char* name)
+void path_join(char* dst, int dstSize, const char* dir, const char* name)
 {
     int length = strlen(dir);
     if (length >= dstSize)
@@ -47,7 +47,7 @@ void gbaPath_join(char* dst, int dstSize, const char* dir, const char* name)
     dst[length + nameLength] = 0;
 }
 
-bool gbaPath_up(char* path)
+bool path_up(char* path)
 {
     char* root = strchr(path, ':');
     root = root ? root + 1 : path; // the '/' after the volume
@@ -68,15 +68,15 @@ bool gbaPath_up(char* path)
     return true;
 }
 
-const char* gbaPath_name(const char* path)
+const char* path_name(const char* path)
 {
     const char* slash = strrchr(path, '/');
     return slash ? slash + 1 : path;
 }
 
-const char* gbaPath_ext(const char* path)
+const char* path_ext(const char* path)
 {
-    const char* name = gbaPath_name(path);
+    const char* name = path_name(path);
     const char* dot = strrchr(name, '.');
     return dot && dot != name ? dot + 1 : "";
 }
@@ -86,7 +86,7 @@ static int lowerAscii(int c)
     return c >= 'A' && c <= 'Z' ? c + 32 : c;
 }
 
-int gbaPath_compare(const char* a, const char* b)
+int path_compare(const char* a, const char* b)
 {
     while (*a && *b)
     {
@@ -124,7 +124,7 @@ int gbaPath_compare(const char* a, const char* b)
     return (u8)*a - (u8)*b;
 }
 
-bool gbaPath_exists(const char* path)
+bool path_exists(const char* path)
 {
     FILINFO info;
     return f_stat(path, &info) == FR_OK;
@@ -133,32 +133,32 @@ bool gbaPath_exists(const char* path)
 // ---------------------------------------------------------------------------
 // Folder lists
 
-GbaDirList::GbaDirList()
+DirList::DirList()
 {
-    _entries = (GbaDirEntry*)malloc(sizeof(GbaDirEntry) * kMaxEntries);
+    _entries = (DirEntry*)malloc(sizeof(DirEntry) * kMaxEntries);
     _pool = (char*)malloc(kPoolSize);
 }
 
-GbaDirList::~GbaDirList()
+DirList::~DirList()
 {
     free(_entries);
     free(_pool);
 }
 
-static GbaDirList* sSortList;
+static DirList* sSortList;
 
 static int compareEntries(const void* a, const void* b)
 {
-    const GbaDirEntry* ea = (const GbaDirEntry*)a;
-    const GbaDirEntry* eb = (const GbaDirEntry*)b;
+    const DirEntry* ea = (const DirEntry*)a;
+    const DirEntry* eb = (const DirEntry*)b;
     if (ea->dir != eb->dir)
         return ea->dir ? -1 : 1;
     int index = ea - &sSortList->At(0);
     int indexB = eb - &sSortList->At(0);
-    return gbaPath_compare(sSortList->Name(index), sSortList->Name(indexB));
+    return path_compare(sSortList->Name(index), sSortList->Name(indexB));
 }
 
-bool GbaDirList::Load(const char* path, const char* const* extensions, bool showHidden)
+bool DirList::Load(const char* path, const char* const* extensions, bool showHidden)
 {
     _count = 0;
     _poolUsed = 0;
@@ -177,7 +177,7 @@ bool GbaDirList::Load(const char* path, const char* const* extensions, bool show
         bool isDir = (info.fattrib & AM_DIR) != 0;
         if (!isDir && extensions)
         {
-            const char* ext = gbaPath_ext(info.fname);
+            const char* ext = path_ext(info.fname);
             bool keep = false;
             for (int i = 0; extensions[i]; i++)
             {
@@ -196,7 +196,7 @@ bool GbaDirList::Load(const char* path, const char* const* extensions, bool show
             _truncated = true;
             break;
         }
-        GbaDirEntry& entry = _entries[_count++];
+        DirEntry& entry = _entries[_count++];
         entry.nameOffset = _poolUsed;
         entry.size = (u32)info.fsize;
         entry.dir = isDir;
@@ -207,11 +207,11 @@ bool GbaDirList::Load(const char* path, const char* const* extensions, bool show
     f_closedir(&dir);
 
     sSortList = this;
-    qsort(_entries, _count, sizeof(GbaDirEntry), compareEntries);
+    qsort(_entries, _count, sizeof(DirEntry), compareEntries);
     return true;
 }
 
-bool GbaDirList::LoadLines(const char* file, const char* prefix, const char* skip)
+bool DirList::LoadLines(const char* file, const char* prefix, const char* skip)
 {
     _count = 0;
     _poolUsed = 0;
@@ -222,7 +222,7 @@ bool GbaDirList::LoadLines(const char* file, const char* prefix, const char* ski
     if (f_open(&fil, file, FA_READ) != FR_OK)
         return false;
     static char sChunk[1024];
-    char line[GBA_PATH_MAX];
+    char line[FILE_PATH_MAX];
     int lineLength = 0;
     int prefixLength = strlen(prefix);
     int skipLength = skip ? strlen(skip) : 0;
@@ -257,7 +257,7 @@ bool GbaDirList::LoadLines(const char* file, const char* prefix, const char* ski
                     done = true;
                     break;
                 }
-                GbaDirEntry& entry = _entries[_count++];
+                DirEntry& entry = _entries[_count++];
                 entry.nameOffset = _poolUsed;
                 entry.size = 0;
                 entry.dir = false;
@@ -273,15 +273,15 @@ bool GbaDirList::LoadLines(const char* file, const char* prefix, const char* ski
     return true;
 }
 
-void GbaDirList::Remove(int i)
+void DirList::Remove(int i)
 {
     if (i < 0 || i >= _count)
         return;
-    memmove(&_entries[i], &_entries[i + 1], (_count - i - 1) * sizeof(GbaDirEntry));
+    memmove(&_entries[i], &_entries[i + 1], (_count - i - 1) * sizeof(DirEntry));
     _count--;
 }
 
-int GbaDirList::MarkedCount() const
+int DirList::MarkedCount() const
 {
     int count = 0;
     for (int i = 0; i < _count; i++)
@@ -289,13 +289,13 @@ int GbaDirList::MarkedCount() const
     return count;
 }
 
-void GbaDirList::ClearMarks()
+void DirList::ClearMarks()
 {
     for (int i = 0; i < _count; i++)
         _entries[i].marked = false;
 }
 
-int GbaDirList::Find(const char* name) const
+int DirList::Find(const char* name) const
 {
     for (int i = 0; i < _count; i++)
         if (!strcmp(Name(i), name))
@@ -357,41 +357,41 @@ static void setDate(const char* path, WORD date, WORD time)
     f_utime(path, &sDate);
 }
 
-GbaFileResult gbaFiles_copyFile(const char* source, const char* target, IGbaFileProgress* progress,
+FileResult fileOps_copyFile(const char* source, const char* target, IFileProgress* progress,
     int item, int items)
 {
     if (!ensureBuffers())
-        return GbaFileResult::ReadError;
+        return FileResult::ReadError;
     StatResult sourceInfo = statPath(source);
     if (!sourceInfo.found)
-        return GbaFileResult::NotFound;
+        return FileResult::NotFound;
 
     FIL in, out;
     if (f_open(&in, source, FA_READ) != FR_OK)
-        return GbaFileResult::ReadError;
+        return FileResult::ReadError;
     if (f_open(&out, target, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
     {
         f_close(&in);
-        return GbaFileResult::WriteError;
+        return FileResult::WriteError;
     }
 
-    const char* name = gbaPath_name(source);
+    const char* name = path_name(source);
     u32 total = (u32)f_size(&in);
     u32 done = 0;
     u32 sum = 0;
-    GbaFileResult result = GbaFileResult::Ok;
-    while (result == GbaFileResult::Ok && done < total)
+    FileResult result = FileResult::Ok;
+    while (result == FileResult::Ok && done < total)
     {
         if (progress && !progress->Progress(name, done, total, item, items))
         {
-            result = GbaFileResult::Cancelled;
+            result = FileResult::Cancelled;
             break;
         }
         UINT chunk = total - done > COPY_BUFFER_SIZE ? COPY_BUFFER_SIZE : total - done;
         UINT got = 0;
         if (f_read(&in, sCopyBuffer, chunk, &got) != FR_OK || got != chunk)
         {
-            result = GbaFileResult::ReadError;
+            result = FileResult::ReadError;
             break;
         }
         for (UINT i = 0; i < chunk; i++)
@@ -402,28 +402,28 @@ GbaFileResult gbaFiles_copyFile(const char* source, const char* target, IGbaFile
         {
             // the GBA card's own write check fails as a disk error
             result = isGbaVolume(target) && res == FR_DISK_ERR
-                ? GbaFileResult::VerifyError : GbaFileResult::WriteError;
+                ? FileResult::VerifyError : FileResult::WriteError;
             break;
         }
         if (put != chunk)
         {
-            result = GbaFileResult::NoSpace;
+            result = FileResult::NoSpace;
             break;
         }
         done += chunk;
     }
     f_close(&in);
-    if (f_close(&out) != FR_OK && result == GbaFileResult::Ok)
-        result = GbaFileResult::WriteError;
+    if (f_close(&out) != FR_OK && result == FileResult::Ok)
+        result = FileResult::WriteError;
 
     // The GBA card checks each sector as it is written; the DS card's driver
     // doesn't, so the file is read back here.
-    if (result == GbaFileResult::Ok && !isGbaVolume(target))
+    if (result == FileResult::Ok && !isGbaVolume(target))
     {
         u32 check = 0;
         u32 read = 0;
         if (f_open(&out, target, FA_READ) != FR_OK)
-            result = GbaFileResult::VerifyError;
+            result = FileResult::VerifyError;
         else
         {
             while (read < total)
@@ -437,12 +437,12 @@ GbaFileResult gbaFiles_copyFile(const char* source, const char* target, IGbaFile
                 read += chunk;
             }
             if (read != total || check != sum || f_size(&out) != total)
-                result = GbaFileResult::VerifyError;
+                result = FileResult::VerifyError;
             f_close(&out);
         }
     }
 
-    if (result != GbaFileResult::Ok)
+    if (result != FileResult::Ok)
     {
         f_unlink(target); // no half files
         return result;
@@ -451,171 +451,372 @@ GbaFileResult gbaFiles_copyFile(const char* source, const char* target, IGbaFile
     setDate(target, sourceInfo.date, sourceInfo.time);
     if (progress)
         progress->Progress(name, total, total, item, items);
-    return GbaFileResult::Ok;
+    return FileResult::Ok;
 }
 
-static GbaFileResult copyFolder(const char* source, const char* target, const StatResult& info,
-    IGbaFileProgress& progress, int item, int items);
+static FileResult copyFolder(const char* source, const char* target, const StatResult& info,
+    IFileProgress& progress, int item, int items);
 
-static GbaFileResult copyInto(const char* source, const char* targetDir, IGbaFileProgress& progress,
+static FileResult copyInto(const char* source, const char* targetDir, IFileProgress& progress,
     int item, int items)
 {
     StatResult info = statPath(source);
     if (!info.found)
-        return GbaFileResult::NotFound;
-    char* target = (char*)malloc(GBA_PATH_MAX);
+        return FileResult::NotFound;
+    char* target = (char*)malloc(FILE_PATH_MAX);
     if (!target)
-        return GbaFileResult::ReadError;
-    gbaPath_join(target, GBA_PATH_MAX, targetDir, gbaPath_name(source));
+        return FileResult::ReadError;
+    path_join(target, FILE_PATH_MAX, targetDir, path_name(source));
     bool isDir = (info.attrib & AM_DIR) != 0;
 
-    GbaFileResult result = GbaFileResult::Ok;
+    FileResult result = FileResult::Ok;
     bool skip = false;
     StatResult existing = statPath(target);
     if (existing.found)
     {
         bool existingDir = (existing.attrib & AM_DIR) != 0;
         if (existingDir != isDir)
-            result = GbaFileResult::Exists; // a file and a folder of the same name
+            result = FileResult::Exists; // a file and a folder of the same name
         else if (!isDir)
         {
-            GbaConflict answer = progress.Conflict(target, false);
-            if (answer == GbaConflict::Skip)
+            FileConflict answer = progress.Conflict(target, false);
+            if (answer == FileConflict::Skip)
                 skip = true;
-            else if (answer == GbaConflict::Cancel)
-                result = GbaFileResult::Cancelled;
+            else if (answer == FileConflict::Cancel)
+                result = FileResult::Cancelled;
         }
     }
 
-    if (result == GbaFileResult::Ok && !skip)
+    if (result == FileResult::Ok && !skip)
     {
         result = isDir ? copyFolder(source, target, info, progress, item, items)
-            : gbaFiles_copyFile(source, target, &progress, item, items);
+            : fileOps_copyFile(source, target, &progress, item, items);
     }
     free(target);
     return result;
 }
 
-static GbaFileResult copyFolder(const char* source, const char* target, const StatResult& info,
-    IGbaFileProgress& progress, int item, int items)
+static FileResult copyFolder(const char* source, const char* target, const StatResult& info,
+    IFileProgress& progress, int item, int items)
 {
 
     // a folder: made (or merged into), then everything in it (read straight
     // from the folder: no list, so no limit on how many)
-    if (f_mkdir(target) != FR_OK && !gbaPath_exists(target))
-        return GbaFileResult::WriteError;
+    if (f_mkdir(target) != FR_OK && !path_exists(target))
+        return FileResult::WriteError;
     DIR dir;
     if (f_opendir(&dir, source) != FR_OK)
-        return GbaFileResult::ReadError;
-    GbaFileResult result = GbaFileResult::Ok;
+        return FileResult::ReadError;
+    FileResult result = FileResult::Ok;
     FILINFO* child = (FILINFO*)malloc(sizeof(FILINFO));
-    char* childPath = (char*)malloc(GBA_PATH_MAX);
+    char* childPath = (char*)malloc(FILE_PATH_MAX);
     if (!child || !childPath)
-        result = GbaFileResult::ReadError;
-    while (result == GbaFileResult::Ok)
+        result = FileResult::ReadError;
+    while (result == FileResult::Ok)
     {
         if (f_readdir(&dir, child) != FR_OK)
         {
-            result = GbaFileResult::ReadError;
+            result = FileResult::ReadError;
             break;
         }
         if (!child->fname[0])
             break;
-        gbaPath_join(childPath, GBA_PATH_MAX, source, child->fname);
+        path_join(childPath, FILE_PATH_MAX, source, child->fname);
         result = copyInto(childPath, target, progress, item, items);
     }
     f_closedir(&dir);
     free(child);
     free(childPath);
-    if (result == GbaFileResult::Ok)
+    if (result == FileResult::Ok)
     {
         setDate(target, info.date, info.time);
     }
     return result;
 }
 
-GbaFileResult gbaFiles_copy(const char* source, const char* targetDir, IGbaFileProgress& progress,
+FileResult fileOps_copy(const char* source, const char* targetDir, IFileProgress& progress,
     int item, int items)
 {
     // a folder into itself (same card) would never end
     int length = strlen(source);
     if (!strncmp(targetDir, source, length) && (targetDir[length] == 0 || targetDir[length] == '/'))
-        return GbaFileResult::Exists;
+        return FileResult::Exists;
     return copyInto(source, targetDir, progress, item, items);
 }
 
-GbaDeleteError gGbaDeleteError;
+DeleteError gDeleteError;
 
-static GbaFileResult deleteFailed(int step, FRESULT res, GbaFileResult result)
+static FileResult deleteFailed(int step, FRESULT res, FileResult result)
 {
-    gGbaDeleteError.step = step;
-    gGbaDeleteError.fresult = res;
+    gDeleteError.step = step;
+    gDeleteError.fresult = res;
     return result;
 }
 
-GbaFileResult gbaFiles_delete(const char* path, IGbaFileProgress& progress, int item, int items)
+FileResult fileOps_delete(const char* path, IFileProgress& progress, int item, int items)
 {
     static FILINFO sInfo;
     FRESULT res = f_stat(path, &sInfo);
     if (res != FR_OK)
-        return deleteFailed(GBA_DEL_STAT, res, GbaFileResult::NotFound);
+        return deleteFailed(DEL_STAT, res, FileResult::NotFound);
     BYTE attrib = sInfo.fattrib;
-    gGbaDeleteError.attrib = attrib;
-    if (!progress.Progress(gbaPath_name(path), 0, 1, item, items))
-        return GbaFileResult::Cancelled;
+    gDeleteError.attrib = attrib;
+    if (!progress.Progress(path_name(path), 0, 1, item, items))
+        return FileResult::Cancelled;
     if (attrib & AM_RDO)
     {
         res = f_chmod(path, 0, AM_RDO);
         if (res != FR_OK)
-            return deleteFailed(GBA_DEL_CHMOD, res, GbaFileResult::WriteError);
+            return deleteFailed(DEL_CHMOD, res, FileResult::WriteError);
     }
     if (attrib & AM_DIR)
     {
         // the first entry, again and again, until the folder is empty: a
         // folder isn't read on while things in it are deleted
         FILINFO* child = (FILINFO*)malloc(sizeof(FILINFO));
-        char* childPath = (char*)malloc(GBA_PATH_MAX);
-        GbaFileResult result = child && childPath ? GbaFileResult::Ok : GbaFileResult::ReadError;
-        while (result == GbaFileResult::Ok)
+        char* childPath = (char*)malloc(FILE_PATH_MAX);
+        FileResult result = child && childPath ? FileResult::Ok : FileResult::ReadError;
+        while (result == FileResult::Ok)
         {
             DIR dir;
             res = f_opendir(&dir, path);
             if (res != FR_OK)
             {
-                result = deleteFailed(GBA_DEL_OPENDIR, res, GbaFileResult::ReadError);
+                result = deleteFailed(DEL_OPENDIR, res, FileResult::ReadError);
                 break;
             }
             res = f_readdir(&dir, child);
             f_closedir(&dir);
             if (res != FR_OK)
             {
-                result = deleteFailed(GBA_DEL_READDIR, res, GbaFileResult::ReadError);
+                result = deleteFailed(DEL_READDIR, res, FileResult::ReadError);
                 break;
             }
             if (!child->fname[0])
                 break;
-            gbaPath_join(childPath, GBA_PATH_MAX, path, child->fname);
-            result = gbaFiles_delete(childPath, progress, item, items);
+            path_join(childPath, FILE_PATH_MAX, path, child->fname);
+            result = fileOps_delete(childPath, progress, item, items);
         }
         free(child);
         free(childPath);
-        if (result != GbaFileResult::Ok)
+        if (result != FileResult::Ok)
             return result;
     }
     res = f_unlink(path);
     if (res != FR_OK)
-        return deleteFailed(GBA_DEL_UNLINK, res, GbaFileResult::WriteError);
+        return deleteFailed(DEL_UNLINK, res, FileResult::WriteError);
     // and it must really be gone (read from the card again)
     res = f_stat(path, &sInfo);
     if (res != FR_NO_FILE)
-        return deleteFailed(GBA_DEL_STILL_THERE, res, GbaFileResult::VerifyError);
-    gGbaDeleteError = {};
-    return GbaFileResult::Ok;
+        return deleteFailed(DEL_STILL_THERE, res, FileResult::VerifyError);
+    gDeleteError = {};
+    return FileResult::Ok;
 }
 
-void gbaFiles_mkdirs(const char* path)
+// ---------------------------------------------------------------------------
+// Properties, rename, new folder and move
+
+bool fileOps_stat(const char* path, FileStat& stat)
 {
-    char partial[GBA_PATH_MAX];
+    static FILINFO sInfo;
+    stat = FileStat();
+    // a volume's root has no entry of its own
+    const char* colon = strchr(path, ':');
+    const char* rest = colon ? colon + 1 : path;
+    if (rest[0] == 0 || (rest[0] == '/' && rest[1] == 0))
+    {
+        stat.found = true;
+        stat.isDir = true;
+        return true;
+    }
+    if (f_stat(path, &sInfo) != FR_OK)
+        return false;
+    stat.found = true;
+    stat.isDir = (sInfo.fattrib & AM_DIR) != 0;
+    stat.readOnly = (sInfo.fattrib & AM_RDO) != 0;
+    stat.hidden = (sInfo.fattrib & AM_HID) != 0;
+    stat.system = (sInfo.fattrib & AM_SYS) != 0;
+    stat.archive = (sInfo.fattrib & AM_ARC) != 0;
+    stat.size = stat.isDir ? 0 : (u64)sInfo.fsize;
+    stat.year = 1980 + (sInfo.fdate >> 9);
+    stat.month = (sInfo.fdate >> 5) & 15;
+    stat.day = sInfo.fdate & 31;
+    stat.hour = sInfo.ftime >> 11;
+    stat.minute = (sInfo.ftime >> 5) & 63;
+    stat.second = (sInfo.ftime & 31) * 2;
+    return true;
+}
+
+bool fileOps_measure(const char* path, FolderTotals& totals, IFileProgress* progress)
+{
+    // everything this level needs is on the heap, so the folders can go as deep as they like
+    DIR* dir = (DIR*)malloc(sizeof(DIR));
+    FILINFO* child = (FILINFO*)malloc(sizeof(FILINFO));
+    char* childPath = (char*)malloc(FILE_PATH_MAX);
+    bool ok = dir && child && childPath && f_opendir(dir, path) == FR_OK;
+    if (ok)
+    {
+        while (true)
+        {
+            if (f_readdir(dir, child) != FR_OK || !child->fname[0])
+                break;
+            if (progress && !progress->Progress(child->fname, 0, 1, 0, 1))
+            {
+                ok = false;
+                break;
+            }
+            if (child->fattrib & AM_DIR)
+            {
+                totals.folders++;
+                path_join(childPath, FILE_PATH_MAX, path, child->fname);
+                if (!fileOps_measure(childPath, totals, progress))
+                {
+                    ok = false;
+                    break;
+                }
+            }
+            else
+            {
+                totals.files++;
+                totals.bytes += (u64)child->fsize;
+            }
+        }
+        f_closedir(dir);
+    }
+    free(dir);
+    free(child);
+    free(childPath);
+    return ok;
+}
+
+static void volumeOf(const char* path, char* volume, int size)
+{
+    const char* colon = strchr(path, ':');
+    if (!colon || colon - path >= size - 1)
+    {
+        strcpy(volume, "fat");
+        return;
+    }
+    int length = colon - path;
+    for (int i = 0; i < length; i++)
+    {
+        char c = path[i];
+        volume[i] = c >= 'A' && c <= 'Z' ? c + 32 : c;
+    }
+    volume[length] = 0;
+}
+
+bool fileOps_sameVolume(const char* a, const char* b)
+{
+    char va[8], vb[8];
+    volumeOf(a, va, sizeof(va));
+    volumeOf(b, vb, sizeof(vb));
+    return strcmp(va, vb) == 0;
+}
+
+FileResult fileOps_rename(const char* path, const char* newName)
+{
+    if (!newName[0] || strchr(newName, '/') || !strcmp(newName, ".") || !strcmp(newName, ".."))
+        return FileResult::WriteError;
+    char* target = (char*)malloc(FILE_PATH_MAX);
+    if (!target)
+        return FileResult::WriteError;
+    strncpy(target, path, FILE_PATH_MAX - 1);
+    target[FILE_PATH_MAX - 1] = 0;
+    FileResult result = FileResult::Ok;
+    if (!path_up(target))
+        result = FileResult::NotFound;
+    else
+    {
+        path_join(target, FILE_PATH_MAX, target, newName);
+        if (!strcmp(target, path))
+            result = FileResult::Ok;
+        else if (path_exists(target))
+            result = FileResult::Exists;
+        else if (f_rename(path, target) != FR_OK)
+            result = FileResult::WriteError;
+        else if (!path_exists(target) || path_exists(path))
+            result = FileResult::VerifyError;
+    }
+    free(target);
+    return result;
+}
+
+FileResult fileOps_makeDir(const char* dir, const char* name)
+{
+    if (!name[0] || strchr(name, '/'))
+        return FileResult::WriteError;
+    char* target = (char*)malloc(FILE_PATH_MAX);
+    if (!target)
+        return FileResult::WriteError;
+    path_join(target, FILE_PATH_MAX, dir, name);
+    FileResult result = FileResult::Ok;
+    if (path_exists(target))
+        result = FileResult::Exists;
+    else if (f_mkdir(target) != FR_OK)
+        result = FileResult::WriteError;
+    else if (!path_exists(target))
+        result = FileResult::VerifyError;
+    free(target);
+    return result;
+}
+
+FileResult fileOps_move(const char* source, const char* targetDir, IFileProgress& progress,
+    int item, int items)
+{
+    // a folder into itself would never end
+    int length = strlen(source);
+    if (!strncmp(targetDir, source, length) && (targetDir[length] == 0 || targetDir[length] == '/'))
+        return FileResult::Exists;
+    if (!fileOps_sameVolume(source, targetDir))
+    {
+        FileResult result = fileOps_copy(source, targetDir, progress, item, items);
+        if (result != FileResult::Ok)
+            return result;
+        // only a whole copy (every file was read back) lets the original go
+        return fileOps_delete(source, progress, item, items);
+    }
+    char* target = (char*)malloc(FILE_PATH_MAX);
+    if (!target)
+        return FileResult::WriteError;
+    path_join(target, FILE_PATH_MAX, targetDir, path_name(source));
+    FileResult result = FileResult::Ok;
+    if (!strcmp(target, source))
+        result = FileResult::Ok; // already there
+    else if (path_exists(target))
+    {
+        // a file may be replaced when the user says so; a folder never is
+        FileStat existing, moving;
+        fileOps_stat(target, existing);
+        fileOps_stat(source, moving);
+        if (existing.isDir || moving.isDir)
+            result = FileResult::Exists;
+        else
+        {
+            FileConflict answer = progress.Conflict(target, false);
+            if (answer == FileConflict::Cancel)
+                result = FileResult::Cancelled;
+            else if (answer == FileConflict::Overwrite)
+            {
+                if (f_unlink(target) != FR_OK || f_rename(source, target) != FR_OK)
+                    result = FileResult::WriteError;
+            }
+        }
+    }
+    else if (!progress.Progress(path_name(source), 0, 1, item, items))
+        result = FileResult::Cancelled;
+    else if (f_rename(source, target) != FR_OK)
+        result = FileResult::WriteError;
+    if (result == FileResult::Ok && strcmp(target, source) != 0 && fileOps_sameVolume(source, target)
+        && path_exists(source) && !path_exists(target))
+        result = FileResult::VerifyError;
+    free(target);
+    return result;
+}
+
+void fileOps_mkdirs(const char* path)
+{
+    char partial[FILE_PATH_MAX];
     int length = strlen(path);
     if (length >= (int)sizeof(partial))
         return;

@@ -235,7 +235,7 @@ static bool verify(u32 offset, const u8* src, u32 size)
 }
 
 GbaFwUpdateResult gbaFw_writeMain(const u8* image, u32 mainSize, const GbaFlashInfo& flash,
-    IGbaFileProgress* progress, const char* const* stepNames)
+    IFileProgress* progress, const char* const* stepNames)
 {
     const u8* main = image + GBA_FW_RESCUE_OFFSET;
     const u32 base = GBA_FW_RESCUE_OFFSET;
@@ -300,7 +300,7 @@ GbaFwUpdateResult gbaFw_writeMain(const u8* image, u32 mainSize, const GbaFlashI
     return result;
 }
 
-GbaFwFlashCheck gbaFw_checkFlash(IGbaFileProgress* progress)
+GbaFwFlashCheck gbaFw_checkFlash(IFileProgress* progress)
 {
     GbaFwFlashCheck check;
     u8* header = (u8*)malloc(512);
@@ -345,28 +345,28 @@ GbaFwFlashCheck gbaFw_checkFlash(IGbaFileProgress* progress)
     return check;
 }
 
-GbaFileResult gbaFlash_backup(u32 size, char* path, int pathSize, IGbaFileProgress* progress)
+FileResult gbaFlash_backup(u32 size, char* path, int pathSize, IFileProgress* progress)
 {
-    gbaFiles_mkdirs(GBA_FW_BACKUP_DIR);
+    fileOps_mkdirs(GBA_FW_BACKUP_DIR);
     char stamp[32];
     gbaSaves_timeStamp(stamp, sizeof(stamp));
     mini_snprintf(path, pathSize, "%s/%s flash %uK.bin", GBA_FW_BACKUP_DIR, stamp, (unsigned)(size / 1024));
     u8* chunk = (u8*)malloc(32 * 1024);
     if (!chunk)
-        return GbaFileResult::ReadError;
+        return FileResult::ReadError;
     FIL fil;
     if (f_open(&fil, path, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
     {
         free(chunk);
-        return GbaFileResult::WriteError;
+        return FileResult::WriteError;
     }
-    GbaFileResult result = GbaFileResult::Ok;
+    FileResult result = FileResult::Ok;
     u32 sum = 0;
-    for (u32 off = 0; off < size && result == GbaFileResult::Ok; off += 32 * 1024)
+    for (u32 off = 0; off < size && result == FileResult::Ok; off += 32 * 1024)
     {
-        if (progress && !progress->Progress(gbaPath_name(path), off, size, 0, 1))
+        if (progress && !progress->Progress(path_name(path), off, size, 0, 1))
         {
-            result = GbaFileResult::Cancelled;
+            result = FileResult::Cancelled;
             break;
         }
         u32 n = size - off < 32 * 1024 ? size - off : 32 * 1024;
@@ -375,13 +375,13 @@ GbaFileResult gbaFlash_backup(u32 size, char* path, int pathSize, IGbaFileProgre
             sum = sum * 31 + chunk[i];
         UINT written = 0;
         if (f_write(&fil, chunk, n, &written) != FR_OK || written != n)
-            result = GbaFileResult::WriteError;
+            result = FileResult::WriteError;
     }
-    if (f_close(&fil) != FR_OK && result == GbaFileResult::Ok)
-        result = GbaFileResult::WriteError;
+    if (f_close(&fil) != FR_OK && result == FileResult::Ok)
+        result = FileResult::WriteError;
 
     // read the copy back
-    if (result == GbaFileResult::Ok && f_open(&fil, path, FA_READ) == FR_OK)
+    if (result == FileResult::Ok && f_open(&fil, path, FA_READ) == FR_OK)
     {
         u32 check = 0;
         UINT got = 0;
@@ -394,10 +394,10 @@ GbaFileResult gbaFlash_backup(u32 size, char* path, int pathSize, IGbaFileProgre
         }
         f_close(&fil);
         if (check != sum || total != size)
-            result = GbaFileResult::VerifyError;
+            result = FileResult::VerifyError;
     }
     free(chunk);
-    if (result != GbaFileResult::Ok)
+    if (result != FileResult::Ok)
         f_unlink(path);
     else
         gbaSaves_prune(GBA_FW_BACKUP_DIR, 3);

@@ -3,7 +3,7 @@
 #include "services/settings/IAppSettingsService.h"
 #include "gui/font/nitroFont2.h"
 #include "GbaCart.h"
-#include "GbaFiles.h"
+#include "fileOps/FileOps.h"
 #include "fat/ff.h"
 
 /// @brief The GBA slot page: shows the cart and the console, lets the user pick
@@ -53,7 +53,7 @@ private:
     bool _hasUsb = false;
     bool _saveBackup = true;
     bool _sounds = true;
-    char _game[GBA_PATH_MAX] = {}; // "gba:/..." or empty: the firmware's menu
+    char _game[FILE_PATH_MAX] = {}; // "gba:/..." or empty: the firmware's menu
 
     FATFS* _gbaFs = nullptr;
     bool _gbaMounted = false;
@@ -96,7 +96,7 @@ private:
     void CheckFirmware(GbaBrowser& browser);
     void BackupFlash(GbaBrowser& browser);
     void UpdateFirmware(GbaBrowser& browser);
-    int FindFirmwareFiles(char (*paths)[GBA_PATH_MAX], int max);
+    int FindFirmwareFiles(char (*paths)[FILE_PATH_MAX], int max);
     void StartUsb();
     void UsbLoop();
     void SaveSettings();
