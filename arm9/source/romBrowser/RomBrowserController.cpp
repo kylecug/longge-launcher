@@ -1003,7 +1003,7 @@ __attribute__((noinline)) std::unique_ptr<SdFolder> RomBrowserController::Create
         // games of the Supercard's card belong to the GBA page
         if (!entry.favorite || path[0] == 0 || !strncmp(path, "gba:", 4))
             continue;
-        StringUtil::Copy(folder, path, sizeof(folder) / sizeof(folder[0]));
+        StringUtil::Copy(folder, path, 256); // not sizeof: folder is a pointer to the heap buffer
         TCHAR* slash = strrchr(folder, '/');
         if (!slash)
             continue;
