@@ -791,7 +791,7 @@ void RomBrowserController::SetMultiSelect(bool multiSelect)
     _multiSelect = multiSelect;
     if (!multiSelect)
         _marked.clear();
-    PostToast(multiSelect ? "A marks, SELECT for the menu" : "Marks cleared");
+    PostToast(multiSelect ? "A marks, SELECT: menu" : "Marks cleared");
 }
 
 void RomBrowserController::ToggleMark(const char* name)
@@ -1061,7 +1061,7 @@ __attribute__((noinline)) bool RomBrowserController::PrepareVirtualPage(const TC
         int error = 0;
         if (GbaVolume::Mount(error))
             return false; // a real folder, read the usual way
-        PostToast(error < 0 ? "No Supercard in the GBA slot" : "GBA card's SD card failed");
+        PostToast(error < 0 ? "No Supercard found" : "GBA SD card failed");
         // nothing to list: an empty page, with the DS card as the current folder
         f_chdir("fat:/");
         auto files = (FileInfo**)malloc(sizeof(FileInfo*));
