@@ -8,7 +8,7 @@
 
 #pragma GCC optimize("Os")
 
-#define JSON_RESERVED_SIZE  2048
+#define JSON_RESERVED_SIZE  3072
 
 #define KEY_LANGUAGE                 "language"
 #define KEY_ROM_BROWSER_LAYOUT       "romBrowserLayout"
@@ -29,6 +29,16 @@
 #define KEY_SAVE_LOCATION            "saveLocation"
 #define KEY_LAUNCH_TRACKING          "launchTracking"
 #define KEY_EXIT_COMBO               "exitCombo"
+#define KEY_GBA_SLOT                 "gbaSlot"
+// "screen" before Longge DS 0.5 saved the old default (top) on every launch;
+// a new key lets the new default (bottom) apply to those installs too
+#define KEY_GBA_SCREEN               "gbaScreen"
+#define KEY_GBA_BACKLIGHT            "backlight"
+#define KEY_GBA_BORDER               "border"
+#define KEY_GBA_BORDER_INFO          "borderInfo"
+#define KEY_GBA_SAVE_BACKUP          "saveBackup"
+#define KEY_GBA_SOUNDS               "sounds"
+#define KEY_GBA_GAME                 "game"
 #define KEY_FILE_ASSOCIATIONS        "fileAssociations"
 #define KEY_FILE_ASSOCIATIONS_APPLICATION_PATH  "appPath"
 
@@ -258,6 +268,16 @@ static std::unique_ptr<u8[]> writeJson(const AppSettings* appSettings, u32& leng
     // written back as it was read, a typo included, and left out when there was none
     if (appSettings->exitCombo.GetString()[0] != 0)
         json[KEY_EXIT_COMBO] = appSettings->exitCombo.GetString();
+    {
+        auto gbaSlot = json[KEY_GBA_SLOT].to<JsonObject>();
+        gbaSlot[KEY_GBA_SCREEN] = appSettings->gbaScreen;
+        gbaSlot[KEY_GBA_BACKLIGHT] = appSettings->gbaBacklight;
+        gbaSlot[KEY_GBA_BORDER] = appSettings->gbaBorder;
+        gbaSlot[KEY_GBA_BORDER_INFO] = appSettings->gbaBorderInfo;
+        gbaSlot[KEY_GBA_GAME] = appSettings->gbaGame.GetString();
+        gbaSlot[KEY_GBA_SAVE_BACKUP] = appSettings->gbaSaveBackup;
+        gbaSlot[KEY_GBA_SOUNDS] = appSettings->gbaSounds;
+    }
     serializeFileAssociations(json, appSettings);
 
     u32 outputSize = measureJsonPretty(json);
@@ -343,6 +363,18 @@ static void readJson(AppSettings* appSettings, const JsonDocument& json)
         appSettings->exitCombo = exitCombo;
     else
         formatExitCombo(appSettings->exitComboKeys, appSettings->exitCombo);
+
+    {
+        int gbaScreen = json[KEY_GBA_SLOT][KEY_GBA_SCREEN] | -1;
+        appSettings->gbaScreen = (gbaScreen == 0 || gbaScreen == 1) ? (s8)gbaScreen : -1;
+        int gbaBacklight = json[KEY_GBA_SLOT][KEY_GBA_BACKLIGHT] | -1;
+        appSettings->gbaBacklight = (gbaBacklight >= 0 && gbaBacklight <= 3) ? (s8)gbaBacklight : -1;
+        appSettings->gbaBorder = json[KEY_GBA_SLOT][KEY_GBA_BORDER] | appSettings->gbaBorder;
+        appSettings->gbaBorderInfo = json[KEY_GBA_SLOT][KEY_GBA_BORDER_INFO] | appSettings->gbaBorderInfo;
+        appSettings->gbaGame = json[KEY_GBA_SLOT][KEY_GBA_GAME] | appSettings->gbaGame.GetString();
+        appSettings->gbaSaveBackup = json[KEY_GBA_SLOT][KEY_GBA_SAVE_BACKUP] | appSettings->gbaSaveBackup;
+        appSettings->gbaSounds = json[KEY_GBA_SLOT][KEY_GBA_SOUNDS] | appSettings->gbaSounds;
+    }
 
     tryParseFileAssociations(json[KEY_FILE_ASSOCIATIONS], appSettings);
 }

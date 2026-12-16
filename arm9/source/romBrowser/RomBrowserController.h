@@ -118,6 +118,7 @@ public:
     void SetShowHiddenGamesEnabled(bool enabled) override;
     bool IsSelectedHidden() const override;
     void ToggleHiddenOfSelected() override;
+    void GotoGbaSlot() override;
 
     void Update() override;
     /// @brief Starts a game data save that was waiting for the one before it.

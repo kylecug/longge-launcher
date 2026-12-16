@@ -72,7 +72,7 @@ extern "C" void dsisd_readSectors(void* buffer, u32 sector, u32 count)
         return;
     rtos_lockMutex(&sMutex);
     {
-        if ((u32)buffer & 0x1F)
+        if (((u32)buffer & 0x1F) || (u32)buffer < 0x02000000 || (u32)buffer >= 0x02FF0000) // ARM7 can't see DTCM
         {
             LOG_DEBUG("unaligned\n");
             readSectorsNotCacheAligned(buffer, sector, count);
@@ -128,7 +128,7 @@ extern "C" void dsisd_writeSectors(const void* buffer, u32 sector, u32 count)
         return;
     rtos_lockMutex(&sMutex);
     {
-        if ((u32)buffer & 0x1F)
+        if (((u32)buffer & 0x1F) || (u32)buffer < 0x02000000 || (u32)buffer >= 0x02FF0000) // ARM7 can't see DTCM
         {
             LOG_DEBUG("unaligned\n");
             writeSectorsNotCacheAligned(buffer, sector, count);

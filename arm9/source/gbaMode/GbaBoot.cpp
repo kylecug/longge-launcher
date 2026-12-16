@@ -11,7 +11,7 @@
 #include "ipcChannels.h"
 #include "rtcIpc.h"
 #include "VBlank.h"
-#include "GbaText.h"
+#include "gbaSlot/GbaText.h"
 #include "GbaBoot.h"
 
 #define REG_EXMEMCNT_GBA    (*(vu16*)0x04000204)

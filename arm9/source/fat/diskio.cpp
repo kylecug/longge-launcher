@@ -17,12 +17,15 @@
 #include "dldiIpc.h"
 #include "core/semihosting.h"
 #include "core/Environment.h"
+#include <string.h>
+#include "gbaSlot/scsd/scsd.h"
 
 /* Definitions of physical drive number for each drive */
 #define DEV_FAT		0 //dldi
 #define DEV_SD		1 //dsi sd
 #define DEV_PC		2 //image on pc via semihosting
 #define DEV_PC2		3 //image on pc via agb semihosting
+#define DEV_GBA		4 //the Supercard's own SD card, in the GBA slot (Longge DS)
 
 static int sPcFileHandle;
 static rtos_event_t sSemihostingCommandDoneEvent;
@@ -69,6 +72,11 @@ static void gbaIrq(u32 mask)
         sPcFileHandle = sh_openFile("d:\\Emulators\\No$Debugger 3.0\\DSI-1.SD", SH_OPEN_MODE_R_PLUS_B);
         return 0;
     }
+    else if (pdrv == DEV_GBA)
+    {
+        // started by the GBA slot page (scsd_init) before it mounts "gba:"
+        return scsd_isReady() ? 0 : STA_NOINIT;
+    }
     else if (pdrv == DEV_PC2)
     {
         rtos_createEvent(&sSemihostingCommandDoneEvent);
@@ -103,6 +111,10 @@ static void gbaIrq(u32 mask)
     {
         dsisd_readSectors(buff, sector, count);
         return RES_OK;
+    }
+    else if (pdrv == DEV_GBA)
+    {
+        return scsd_readBlocks(buff, sector, count) == SCSD_OK ? RES_OK : RES_ERROR;
     }
     else if (pdrv == DEV_PC)
     {
@@ -155,6 +167,24 @@ static void gbaIrq(u32 mask)
     else if (Environment::IsDsiMode() && pdrv == DEV_SD)
     {
         dsisd_writeSectors(buff, sector, count);
+        return RES_OK;
+    }
+    else if (pdrv == DEV_GBA)
+    {
+        // every write is read back and compared: the write path is new on the NDS
+        if (scsd_writeBlocks(buff, sector, count) != SCSD_OK)
+            return RES_ERROR;
+        static u32 sVerify[512 * 8 / 4];
+        for (UINT done = 0; done < count; )
+        {
+            UINT n = count - done > 8 ? 8 : count - done;
+            if (scsd_readBlocks(sVerify, sector + done, n) != SCSD_OK
+                || memcmp(sVerify, buff + done * 512, n * 512) != 0)
+            {
+                return RES_ERROR;
+            }
+            done += n;
+        }
         return RES_OK;
     }
     else if (pdrv == DEV_PC)

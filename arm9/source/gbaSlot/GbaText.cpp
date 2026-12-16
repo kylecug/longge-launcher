@@ -1,10 +1,10 @@
 #include "common.h"
 #include <string.h>
-#include <stdlib.h>
 #include "GbaText.h"
 
 #define LINE_BUFFER_HEIGHT  24
 
+static u8 sLineBuffer[256 * LINE_BUFFER_HEIGHT];
 
 int gbaText_utf8ToUtf16(const char* src, char16_t* dst, int dstLength)
 {
@@ -41,6 +41,34 @@ int gbaText_utf8ToUtf16(const char* src, char16_t* dst, int dstLength)
     return count;
 }
 
+bool gbaText_canRender(const nft2_header_t* font, const char* utf8)
+{
+    // (the whole page's Chinese is checked at once: several hundred characters)
+    static char16_t text[1024];
+    gbaText_utf8ToUtf16(utf8, text, 1024);
+    const nft2_header_t* fallback = nft2_getFallbackFont();
+    for (int i = 0; text[i]; i++)
+    {
+        if (text[i] <= ' ')
+            continue;
+        if (nft2_findGlyphIdxForCharacter(font, text[i]) != 0)
+            continue;
+        if (fallback && nft2_findGlyphIdxForCharacter(fallback, text[i]) != 0)
+            continue;
+        return false;
+    }
+    return true;
+}
+
+int gbaText_measure(const nft2_header_t* font, const char* utf8)
+{
+    char16_t text[128];
+    gbaText_utf8ToUtf16(utf8, text, 128);
+    u32 width = 0, height = 0;
+    nft2_measureString(font, text, width, height);
+    return (int)width;
+}
+
 u16 gbaMix(u16 a, u16 b, int amount)
 {
     int r = (a & 31) + ((((b & 31) - (a & 31)) * amount) >> 8);
@@ -72,10 +100,7 @@ void gbaText_draw(vu16* fb, int fbHeight, int x, int y, int maxWidth, const char
     if (maxWidth <= 0)
         return;
 
-    // the heap, not .bss: this runs once, just before GBA mode
-    u8* sLineBuffer = (u8*)calloc(256 * LINE_BUFFER_HEIGHT, 1);
-    if (!sLineBuffer)
-        return;
+    memset(sLineBuffer, 0, sizeof(sLineBuffer));
     nft2_string_render_params_t params;
     params.x = 0;
     params.y = 0;
@@ -115,5 +140,4 @@ void gbaText_draw(vu16* fb, int fbHeight, int x, int y, int maxWidth, const char
             line[fx] = alpha >= 15 ? color : gbaMix(line[fx], color, alpha * 256 / 15);
         }
     }
-    free(sLineBuffer);
 }

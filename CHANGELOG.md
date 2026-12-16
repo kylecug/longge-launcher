@@ -4,6 +4,35 @@
 
 ### [Unreleased]
 
+#### Changed
+- Longge DS 0.15: the frame meter is off (UI_FRAME_METER=1 turns it back on), and
+  the GBA border's bottom left no longer shows the handoff debug codes ("DS x W ok C ok"): it
+  says "battery low" when it is, or that the clock didn't reach the cart. 0.14 was checked on
+  hardware (2026-12-15): smooth, and delete works.
+- Longge DS 0.14: the cursor is drawn by the DS's sprite hardware (a soft see-through fill and an
+  antialiased edge, double-buffered in VRAM E), so moving it redraws nothing. Pages are drawn once
+  and kept; a focus change only redraws the hint bar, the top screen waits 3 frames and then
+  redraws only its description band, settings redraw only the row that changed, lists redraw only
+  the list band when they scroll. A frame meter sits at the bottom centre: the longest work time
+  of the last 60 frames in ms (16.7 = a whole frame) and the number of missed frames, red when
+  either is too much. The GBA border shows the date and weekday only (its clock stood still in GBA
+  mode). Delete checks with f_stat that each item is really gone and shows the failing step, the
+  FatFs code and the attributes if not. The delete confirmation fills only the focused button
+  (it used to fill the red Delete button while No was focused, so A quietly cancelled); a
+  cancel says so. Lists stop on whole rows. tools/ui-preview runs the page's UI code on a PC with
+  scripted keys and records a video with the key sounds.
+- Longge DS 0.13: the GBA slot page is rebuilt to look and move like a DS game. Every screen is
+  drawn in RAM and only the rows that changed are copied to the screen in the vertical blank, so
+  nothing flickers; text is cached; the cursor, tabs, toggles and highlights glide; pages slide
+  in; dialogs, menus and the keyboard slide up over a dimmed page; there are key sounds (can be
+  turned off). New layout: a home screen with the game that starts (A or START) and four tiles
+  (Games, Files, Settings, Tools); Settings with toggles and segmented controls; Tools as a list
+  with a help text on the top screen; the game picker with All / Recent / Favourites tabs; the
+  file manager with DS card / GBA card tabs. Everything works on the bottom screen alone, with
+  the keys or the pen; the top screen only shows the clock, details, covers and screenshots.
+  The top screen waits until the cursor rests before it reads covers and screenshots from the
+  SD card. Stand-alone app: B asks before powering off. Compile-only: not run on hardware yet.
+
 #### Added
 - Three modern themes, `modern-night`, `modern-mist` and `modern-handheld` (in `/_pico/themes/`):
   smaller, tighter rows, a card for the highlighted game on the top screen, and an accent colour
@@ -74,6 +103,87 @@
   2D; the menus, cover flow, the short messages and custom themes still draw in 3D and run at
   62 Hz while they show.
 
+- GBA slot page (Longge DS): the GBA button in the app bar opens a page for the cart in the GBA
+  slot. It picks the screen the GBA game shows on, the backlight level (NDS Lite; the original
+  DS only has on and off) and a 256x192 border around the 1:1 picture. The border shows the
+  date, the NDS user name, the time the game started, a low battery warning, and a wish with
+  confetti on the user's birthday; `/_pico/longge/gbaborder.bmp` (256x192, 24 bit) replaces the
+  gradient. With a Longge SC cart, the NDS clock, model, name, birthday and language go to the
+  firmware through a block in the cart's SDRAM, so the game clock starts at the right time.
+  DS mode only; untested on hardware so far.
+- Longge DS as an app of its own: `make longge-ds` builds `LONGGE_DS.nds`, which opens straight
+  on the GBA slot page. Start it from any launcher (DSpico or a DLDI flashcart) to try the GBA
+  slot without replacing `_picoboot.nds`. It keeps its settings in `/_pico/longge/settings.json`,
+  away from the launcher's, and its Back button powers the console off.
+- Longge DS 0.11: firmware tools in the GBA slot page's Tools menu. "Check the firmware" reads
+  the flash's CFI data, the firmware headers at 0 and 0x20000 and the main firmware's checksum
+  (read only). "Copy the flash to the DS card" saves the first 2 MiB to
+  `/_pico/longge/flash/` (the newest 3 are kept, every copy is read back). "Update the firmware"
+  takes a Longge SC `.fw` from `/_pico/longge/` or the GBA card's SD root, checks the file (magic,
+  SuperChis build, whole-file and main checksums, rescue loader), needs the rescue loader already
+  in the cart and a flash with 128 KiB-aligned sectors, asks twice, copies the flash first, then
+  erases and writes only the main firmware at 0x20000 (its header last) and reads it all back.
+  The first 128 KiB (the rescue loader) are never written. Message boxes now wrap long text.
+  Compile-only: not run on hardware yet.
+- Longge DS 0.10: the NDS works on the Supercard's SD card itself (a port of SuperFW's SD driver
+  in `arm9/source/gbaSlot/scsd`, GPLv3, see `licenses/SuperFW-GPLv3.txt`; every write is read
+  back and compared). New on the GBA page:
+  - **Game**: pick a game on the cart's SD card with the bottom screen (tabs All / Recent /
+    Favorites, shared with the firmware's own lists; X stars a game, Y shows its screenshots on
+    the top screen with its cover). Longge SC v0.65 and newer open that game's load window at
+    boot (A starts it); older firmware ignores it. X on the row, or a tap on its left third,
+    goes back to the firmware's menu.
+  - **Save backup** (on by default): before the GBA starts, the game's .sav goes to
+    `/_pico/longge/saves/<game>/<date time>.sav` on the DS card, and a save still waiting in the
+    cart's SRAM (the firmware writes it to the SD card at the next boot) goes there as
+    `<date time> sram.sav`. The newest 10 of each are kept.
+  - **Tools > Files**: a file manager for the DS card and the GBA card side by side (L/R or the
+    tabs). SELECT marks, X copies to the other card, Y opens copy / delete / rename / new
+    folder / mark all. Copies keep the file dates, ask before overwriting, and are checked after
+    writing (read back on the GBA card, a checksum on the DS card); deleting asks twice.
+  - Files written by the NDS get the NDS clock as their date (FatFs `get_fattime`).
+  Only built so far, not run on hardware.
+- Longge DS 0.9: the NDS reads the Supercard SDRAM right. The GBA slot's first access is now
+  10 cycles: with 6 or 8 the NDS read the address left on the bus, with 18 it read ffff (all
+  three measured over USB on a DS Lite; PHI makes no difference). USB mode starts with the same
+  timing. The border's read check should now show 474c.
+- Longge DS 0.8: the USB page shows counts instead of yes/no marks: card interrupts, event
+  reads, events, commands sent, the last raw event, the SD card size, and a once-a-second read
+  of the SD card's first sector (its end should read AA55). 0.7's event, reset and request marks
+  never changed: that part of the code was missing from the commit.
+- Longge DS 0.7: on a real DS Lite 0.6 opened USB but the PC never saw a device, and the stand-alone
+  app drew its page on the top screen (the loader leaves engine A on top). The page now puts
+  engine A on the bottom screen itself. The USB screen shows what the DSpico said (card interrupt,
+  any event, bus reset, a request from the PC, or no answer at all, which points to DSpico firmware
+  without the USB commands), and the ARM7 now also asks for USB events once a frame instead of
+  only on the card interrupt.
+- Longge DS 0.6: USB mode on a DSpico. A USB button on the GBA slot page (shown only when the
+  DLDI driver is the DSpico's) turns the DSpico's USB-C port into a USB drive for its microSD card
+  and a serial port with a small debug monitor: `r8/r16/r32`, `w8/w16/w32`, `sc` (Supercard mode),
+  `ex` (slot timing and PHI), `dump` and `crc`, limited to the GBA slot. `tools/longge_usb.py`
+  talks to it from a PC (`probe` runs the SDRAM read test). The USB stack is TinyUSB
+  (`libs/tinyusb`, MIT) with the DSpico device driver from LNH-team/dspico-usb-examples (zlib),
+  running on the ARM7. The only way out of USB mode is powering off. Compile-tested only.
+- Longge DS 0.5: usable without a top screen. GBA games go to the bottom screen by default (the
+  setting moved to a new key, so installs that saved the old top default get the new one), and
+  the bottom screen's header shows the cart (Longge SC version, no cart, plain cart) and a low
+  battery. The 0.4 probe found 0xFFFF with every PHI setting; the border keeps showing it.
+- Longge DS 0.4 (probe): the handoff works on a real SuperChis, but the NDS reads the cart's SDRAM
+  as 0xFFFF. The border's bottom left now shows the block's first halfword read with the slot's
+  PHI clock off, 4, 8 and 16 MHz (474c is right), to find out whether the NDS can read the cart
+  at all, which the dual-screen picker needs.
+- Longge DS 0.3: the handoff reaches the firmware. On a real SuperChis the NDS reads the cart's
+  SDRAM back wrong although the writes land (the firmware found every halfword as written), and
+  0.2 cleared the block on that bad read back, wiping the handoff itself. The read back is now
+  only shown on the border (matched halfwords, then the first halfword read), never acted on, and
+  the "A to start anyway" stop is gone; the firmware's checksum decides. The cart's version on
+  the border no longer gets cut off.
+- Longge DS 0.2: the border shows how the handoff went, for debugging. Bottom left: the app
+  version, then "W ok C ok" when the block and three test blocks in the cart's SDRAM read back
+  right after writing (W) and again just before the switch (C), or the halfword counts (H of 646,
+  A B C of 256) when something is missing. When writing fails the page waits for A. The start
+  time moved next to the date. The cart's Longge SC version is read from the main firmware's
+  header when the rescue loader is in front.
 - Chinese file names and game titles. The built-in fonts have no Chinese glyphs, so the launcher
   loads `/_pico/fonts/cjk.nft2` from the SD card when it exists and uses it for every character
   the built-in font lacks; with it, a DS game shows its Chinese banner title when it has one. Without
@@ -110,6 +220,15 @@
   step with the sprites. Frames that use 3D are now held at 62 Hz (see Refresh above).
 - The Chinese font is read through a file kept in main memory: the main stack is in DTCM, which
   the ARM7 card driver cannot reach.
+- Longge DS 0.12: copying a file to the DS card failed with "read back does not match" when the
+  file's last sector was partly filled. FatFs keeps a file's sector buffer in its FIL, a FIL on
+  the stack sits in DTCM (0x02FF0000), and the ARM7 that runs DLDI and the DSi SD card can't see
+  DTCM. Buffers there now go through the aligned bounce buffer like unaligned ones. Saves and
+  flash backups are whole sectors and were not hit; settings files may have been.
+- Longge DS 0.12: one press or tap no longer counts twice. A key still held from the press that
+  opened a dialog or the file manager was read as a new press by the next screen, and the touch
+  screen can read "up" for one frame in the middle of a tap. Each screen now starts from the keys
+  as they are, and the pen counts as lifted after 4 frames up.
 - Titles in the file list could come out blank, repeated, mixed up or from the folder just left
   after scrolling fast with L and R or going to the parent folder. From the same cause, holding L
   and Down while pressing B over and over made the folders disappear one by one until the

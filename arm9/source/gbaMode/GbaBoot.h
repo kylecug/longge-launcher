@@ -1,14 +1,7 @@
 #pragma once
 #include "gui/font/nitroFont2.h"
 
-/// @brief What is in the GBA slot.
-struct GbaCartInfo
-{
-    bool present = false;
-    /// @brief The header's title, trimmed ASCII.
-    char title[13] = "";
-    char gameCode[5] = "";
-};
+#include "gbaSlot/GbaCart.h"
 
 /// @brief Whether this console can boot a GBA cart at all: a DS or DS Lite,
 ///        not a DSi or 3DS, which have no GBA slot.

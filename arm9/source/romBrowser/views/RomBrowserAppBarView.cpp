@@ -5,6 +5,7 @@
 #include "backIcon.h"
 #include "settingsIcon.h"
 #include "moreIcon.h"
+#include "gbaIcon.h"
 #include "hGridIcon.h"
 #include "vGridIcon.h"
 #include "bannerListIcon.h"
@@ -19,7 +20,7 @@ RomBrowserAppBarView::RomBrowserAppBarView(
     const IRomBrowserViewFactory* romBrowserViewFactory)
     : _viewModel(viewModel)
 {
-    _appBarView = displayMode.CreateAppBarView(romBrowserViewFactory, 1, 2);
+    _appBarView = displayMode.CreateAppBarView(romBrowserViewFactory, 1, 3);
     AddChildTail(_appBarView.GetPointer());
 
     _appBarView->SetButtonAction(APP_BAR_BUTTON_BACK, [] (IconButtonView* sender, void* arg)
@@ -33,6 +34,10 @@ RomBrowserAppBarView::RomBrowserAppBarView(
     _appBarView->SetButtonAction(APP_BAR_BUTTON_DISPLAY_SETTINGS, [] (IconButtonView* sender, void* arg)
     {
         ((RomBrowserAppBarViewModel*)arg)->ShowDisplaySettings();
+    }, _viewModel);
+    _appBarView->SetButtonAction(APP_BAR_BUTTON_GBA_SLOT, [] (IconButtonView* sender, void* arg)
+    {
+        ((RomBrowserAppBarViewModel*)arg)->GotoGbaSlot();
     }, _viewModel);
 }
 
@@ -54,6 +59,10 @@ void RomBrowserAppBarView::InitVram(const VramContext& vramContext)
         u32 moreIconVramOffset = objVramManager->Alloc(moreIconTilesLen);
         dma_ntrCopy32(3, moreIconTiles, objVramManager->GetVramAddress(moreIconVramOffset), moreIconTilesLen);
         _appBarView->SetButtonIcon(APP_BAR_BUTTON_MENU, moreIconVramOffset);
+
+        u32 gbaIconVramOffset = objVramManager->Alloc(gbaIconTilesLen);
+        dma_ntrCopy32(3, gbaIconTiles, objVramManager->GetVramAddress(gbaIconVramOffset), gbaIconTilesLen);
+        _appBarView->SetButtonIcon(APP_BAR_BUTTON_GBA_SLOT, gbaIconVramOffset);
 
         // u32 settingsIconVramOffset = objVramManager->Alloc(settingsIconTilesLen);
         // dma_ntrCopy32(3, settingsIconTiles, objVramManager->GetVramAddress(settingsIconVramOffset), settingsIconTilesLen);

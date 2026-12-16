@@ -11,6 +11,13 @@ constexpr u16 Rgb15(int r, int g, int b)
 /// @return The number of characters written, without the NUL.
 int gbaText_utf8ToUtf16(const char* src, char16_t* dst, int dstLength);
 
+/// @brief Whether every character of the UTF-8 text has a glyph in the font
+///        or in the fallback font.
+bool gbaText_canRender(const nft2_header_t* font, const char* utf8);
+
+/// @brief Width of the UTF-8 text in pixels.
+int gbaText_measure(const nft2_header_t* font, const char* utf8);
+
 enum class GbaTextAlign { Left, Center, Right };
 
 /// @brief Draws UTF-8 text antialiased onto a 256 px wide 16 bit bitmap.

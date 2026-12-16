@@ -21,6 +21,23 @@
 #define IPC_GBA_SWITCH      (1 << 0)
 /// With IPC_GBA_SWITCH: the GBA picture goes to the bottom screen.
 #define IPC_GBA_BOTTOM      (1 << 2)
+// Longge DS additions: ask for the battery, set the DS Lite backlight with the
+// switch, power off, or start the DSpico USB mode. The battery answer comes back
+// on IPC_CHANNEL_GBA as IPC_GBA_BATTERY_REPLY (plus IPC_GBA_BATTERY_LOW).
+#define IPC_GBA_ASK_BATTERY     (1 << 1)
+/// With IPC_GBA_SWITCH: set the DS Lite backlight level in bits 4 and 5 first.
+#define IPC_GBA_LEVEL_SET       (1 << 3)
+#define IPC_GBA_LEVEL_SHIFT     4
+#define IPC_GBA_BATTERY_REPLY   (1 << 8)
+#define IPC_GBA_BATTERY_LOW     (1 << 9)
+/// Power off at once (nothing to go back to).
+#define IPC_GBA_POWER_OFF       (1 << 10)
+/// Start the DSpico USB mode (drive + debug monitor). The ARM9 must have
+/// handed the GBA slot to the ARM7 and stopped using the SD card.
+#define IPC_GBA_USB_START       (1 << 11)
+
+/// The address of the ARM9 usb_diag_t (common/usbDiag.h), as (address & 0x3FFFFF) >> 2.
+#define IPC_CHANNEL_USB_DIAG    24
 
 // On IPC_CHANNEL_BATTERY the ARM9 asks (any value) and the ARM7 answers with
 // IPC_BATTERY_VALID and a level of 0..15 in the low bits: on a DSi the MCU's

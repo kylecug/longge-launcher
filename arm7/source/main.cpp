@@ -33,6 +33,9 @@
 #include "Arm7State.h"
 #include "mmc/tmio.h"
 #include "touchScreen.h"
+#include "usb/UsbMode.h"
+
+rtos_mutex_t gCardMutex;
 
 static NocashOutputStream sNocashOutputStream;
 static PlainLogger sPlainLogger = PlainLogger(LogLevel::All, std::unique_ptr<IOutputStream>(&sNocashOutputStream));
@@ -235,30 +238,6 @@ static void applyPendingBattery()
     ipc_sendFifoMessage(IPC_CHANNEL_BATTERY, reply);
 }
 
-static void applyPendingGba()
-{
-    u32 screens = sPendingScreens;
-    if (screens != 0)
-    {
-        sPendingScreens = 0;
-        pmic_setTopBacklightEnable((screens & 1) != 0);
-        pmic_setBottomBacklightEnable((screens & 2) != 0);
-    }
-
-    u32 request = sPendingGba;
-    if (request == 0)
-        return;
-    sPendingGba = 0;
-    if ((request & IPC_GBA_SWITCH) && !isDSiMode())
-    {
-        bool bottom = (request & IPC_GBA_BOTTOM) != 0;
-        // only the screen the GBA picture goes to stays lit
-        pmic_setTopBacklightEnable(!bottom);
-        pmic_setBottomBacklightEnable(bottom);
-        sExitMode = ExitMode::GbaMode;
-        sState = Arm7State::ExitRequested;
-    }
-}
 
 static void applyPendingBacklight()
 {
@@ -286,6 +265,63 @@ static void applyPendingBacklight()
             pmic_writeRegister(PMIC_REG_BACKLIGHT,
                 (backlight & ~PMIC_BACKLIGHT_MASK) | (pending - 1));
         }
+    }
+}
+
+static u32 sGbaSwitch = 0;
+
+static void usbDiagIpcHandler(u32 channel, u32 data, void* arg)
+{
+    usbMode_setDiag(data);
+}
+
+static void applyPendingGba()
+{
+    u32 screens = sPendingScreens;
+    if (screens != 0)
+    {
+        sPendingScreens = 0;
+        pmic_setTopBacklightEnable((screens & 1) != 0);
+        pmic_setBottomBacklightEnable((screens & 2) != 0);
+    }
+
+    u32 request = sPendingGba;
+    if (request == 0)
+        return;
+    sPendingGba = 0;
+
+    if (request & IPC_GBA_ASK_BATTERY)
+    {
+        // PMIC register 1, bit 0: battery low (DS and DS Lite alike)
+        bool low = !isDSiMode() && (pmic_readRegister(1) & 1) != 0;
+        ipc_sendFifoMessage(IPC_CHANNEL_GBA, IPC_GBA_BATTERY_REPLY | (low ? IPC_GBA_BATTERY_LOW : 0));
+    }
+
+    if (request & IPC_GBA_USB_START)
+        usbMode_start();
+
+    if (request & IPC_GBA_POWER_OFF)
+    {
+        sExitMode = ExitMode::PowerOff;
+        sState = Arm7State::ExitRequested;
+        return;
+    }
+
+    if ((request & IPC_GBA_SWITCH) && !isDSiMode())
+    {
+        bool bottom = (request & IPC_GBA_BOTTOM) != 0;
+        if ((request & IPC_GBA_LEVEL_SET) && hasPmicBacklightLevels())
+        {
+            u8 backlight = pmic_readRegister(PMIC_REG_BACKLIGHT);
+            pmic_writeRegister(PMIC_REG_BACKLIGHT, (backlight & ~PMIC_BACKLIGHT_MASK)
+                | ((request >> IPC_GBA_LEVEL_SHIFT) & PMIC_BACKLIGHT_MASK));
+        }
+        // only the screen the GBA picture goes to stays lit
+        pmic_setTopBacklightEnable(!bottom);
+        pmic_setBottomBacklightEnable(bottom);
+        sGbaSwitch = request;
+        sExitMode = ExitMode::GbaMode;
+        sState = Arm7State::ExitRequested;
     }
 }
 
@@ -351,6 +387,8 @@ static void initializeArm7()
     rtos_startMainThread();
     ipc_initFifoSystem();
 
+    rtos_createMutex(&gCardMutex);
+
     clearSoundRegisters();
 
     pmic_setAmplifierEnable(true);
@@ -380,6 +418,7 @@ static void initializeArm7()
     ipc_setChannelHandler(IPC_CHANNEL_PMIC, backlightIpcHandler, nullptr);
     ipc_setChannelHandler(IPC_CHANNEL_GBA, gbaIpcHandler, nullptr);
     ipc_setChannelHandler(IPC_CHANNEL_BATTERY, batteryIpcHandler, nullptr);
+    ipc_setChannelHandler(IPC_CHANNEL_USB_DIAG, usbDiagIpcHandler, nullptr);
 
     initializeVCountIrq();
 
@@ -495,6 +534,7 @@ int main()
         applyPendingBacklight();
         applyPendingGba();
         applyPendingBattery();
+        usbMode_poll();
         checkLidSleep();
         updateArm7();
     }

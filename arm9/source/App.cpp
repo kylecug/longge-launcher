@@ -521,6 +521,7 @@ void App::HandleTrigger(RomBrowserStateTrigger trigger, RomBrowserState newState
     {
         case RomBrowserStateTrigger::None:
         case RomBrowserStateTrigger::GotoSettingsScreen:
+        case RomBrowserStateTrigger::GotoGbaSlot:
         {
             break;
         }

@@ -23,6 +23,11 @@ public:
         _romBrowserController->ShowDisplaySettings();
     }
 
+    void GotoGbaSlot()
+    {
+        _romBrowserController->GotoGbaSlot();
+    }
+
     constexpr RomBrowserLayout GetRomBrowserLayout() const
     {
         return _romBrowserController->GetRomBrowserDisplaySettings().layout;

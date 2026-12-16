@@ -35,6 +35,9 @@
 #include "BootKeys.h"
 #include "dsiClock.h"
 #include <nds/arm9/exceptions.h>
+#ifdef LONGGE_APP
+#include "gbaSlot/GbaSlotProcess.h"
+#endif
 
 ProcessManager gProcessManager;
 ILogger* gLogger;
@@ -254,7 +257,12 @@ int main(int argc, char* argv[])
     // optional CJK font for Chinese file names and game titles, the built-in fonts have no such glyphs
     fallbackFont_load("/_pico/fonts/cjk.nft2");
 
+#ifdef LONGGE_APP
+    // the stand-alone Longge DS app opens straight on the GBA slot page
+    gProcessManager.Goto<GbaSlotProcess>();
+#else
     gProcessManager.Goto<App>();
+#endif
     gProcessManager.MainLoop();
     return 0;
 }

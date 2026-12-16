@@ -154,6 +154,8 @@ public:
     ///        list and closes the menu.
     virtual bool IsSelectedHidden() const = 0;
     virtual void ToggleHiddenOfSelected() = 0;
+    /// @brief Leaves for the GBA slot page.
+    virtual void GotoGbaSlot() = 0;
 
     virtual void Update() = 0;
 
