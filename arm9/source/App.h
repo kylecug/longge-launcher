@@ -113,6 +113,8 @@ private:
     /// bottom screen is the boot page - white, with the version - and the
     /// browser is not drawn there.
     bool _splashBottom = true;
+    /// @brief The Longge logo animation played at boot and already held the boot page.
+    bool _introPlayed = false;
 
     std::unique_ptr<ITheme> _theme;
     std::unique_ptr<IThemeBackground> _topBackground;

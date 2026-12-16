@@ -258,3 +258,30 @@ void KeySounds::Update()
         sChime = nullptr;
     }
 }
+
+// A fixed sample played on the chime's channel: the Longge boot and sleep sounds, 8 bit
+// signed samples that live in the binary, so nothing is copied or freed.
+void KeySounds::PlaySample(const void* samples, u32 byteCount, u32 rate)
+{
+    u32 words = byteCount >> 2;
+    if (!samples || words == 0 || rate == 0)
+        return;
+    PlayCmdList& list = sChimeCmdList;
+    list.cmdCount = 2;
+    list.setup.cmd = SND_IPC_CMD_SETUP_CHANNEL;
+    list.setup.channel = CHIME_CHANNEL;
+    list.setup.sourceAddress = samples;
+    list.setup.timer = (u16)-((33513982 + rate) / (rate * 2));
+    list.setup.loopStart = 0;
+    list.setup.length = words;
+    list.setup.control = SOUNDCNT_VOLUME(127) | SOUNDCNT_PAN(64) | SOUNDCNT_MODE_ONCE | SOUNDCNT_FORMAT_PCM8;
+    list.startChannels = ((1u << CHIME_CHANNEL) << 8) | SND_IPC_CMD_START_CHANNELS;
+    DC_FlushRange(samples, words << 2);
+    DC_FlushRange(&list, sizeof(list));
+    ipc_sendFifoMessage(IPC_CHANNEL_SOUND, (u32)&list);
+}
+
+void KeySounds::StopSample()
+{
+    ipc_sendFifoMessage(IPC_CHANNEL_SOUND, ((1u << CHIME_CHANNEL) << 8) | SND_IPC_CMD_STOP_CHANNELS);
+}

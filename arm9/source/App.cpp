@@ -46,6 +46,7 @@
 #include "themes/ThemeFactory.h"
 #include "gui/Gx.h"
 #include "gui/KeySounds.h"
+#include "gui/LonggeAnim.h"
 #include "splashTop.h"
 #include "App.h"
 #include "gbaMode/GbaBoot.h"
@@ -240,8 +241,18 @@ void App::Run()
     _subOam.Apply(GFX_OAM_SUB);
 
     InitVramMapping();
-    DisplaySplashScreen();
+    // The Longge logo animation takes the top screen when the Intro is on; the plain boot
+    // page stays for Intro off and for anything that keeps the animation from running.
+    bool introAnimation = _appSettingsService.GetAppSettings().bootIntro && LonggeAnim::Begin();
+    if (!introAnimation)
+        DisplaySplashScreen();
     ShowSplashVersion();
+    if (introAnimation)
+    {
+        _introPlayed = LonggeAnim::Play();
+        if (!_introPlayed)
+            DisplaySplashScreen();
+    }
     gx_init();
 
     _chipViewVram = ChipView::UploadGraphics(_mainObjVram);
@@ -341,7 +352,7 @@ void App::MainLoop()
     // Intro off: no lingering on the boot page and no chime, the browser comes
     // in as soon as it is ready
     bool intro = _appSettingsService.GetAppSettings().bootIntro;
-    int fadeWaitFrames = intro ? SPLASH_FRAMES : 0;
+    int fadeWaitFrames = intro && !_introPlayed ? SPLASH_FRAMES : 0;
     while (true)
     {
         Update();
@@ -373,7 +384,7 @@ void App::MainLoop()
                 if (_splashBottom)
                 {
                     EndSplashBottom();
-                    if (intro)
+                    if (intro && !_introPlayed)
                         KeySounds::PlayChime();
                 }
                 bool fadeComplete = _fadeAnimator.Update();
@@ -431,6 +442,13 @@ bool App::UpdateScreenSaver()
             }
             if (++_idleFrames >= (u32)minutes * 60 * 60)
             {
+                // the Longge logo first; a key during it is the wake-up, ignored like any other
+                if (LonggeAnim::PlayIdle(KeySounds::IsEnabled()))
+                {
+                    _saverState = SaverState::FadingIn;
+                    _saverFade = 0;
+                    return true;
+                }
                 _saverState = SaverState::FadingOut;
                 _saverFade = 0;
             }
@@ -468,6 +486,8 @@ bool App::UpdateScreenSaver()
         }
         case SaverState::FadingIn:
         {
+            // the top screen is the browser's again before it lights up
+            LonggeAnim::EndIdle();
             _saverFade -= 6;
             if (_saverFade <= 0)
             {

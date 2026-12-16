@@ -27,6 +27,10 @@ public:
     ///        (the Intro setting decides). Its samples are made now, on the heap.
     static void PlayChime();
 
+    /// @brief Plays 8 bit signed mono samples that stay valid, on the chime's channel.
+    static void PlaySample(const void* samples, u32 byteCount, u32 rate);
+    static void StopSample();
+
     /// @brief Frees the chime's samples once it has played. Call once a frame.
     static void Update();
 
