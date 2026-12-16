@@ -8,6 +8,7 @@
 #include "gui/VramContext.h"
 #include "gui/IVramManager.h"
 #include "gui/RoundedQuad.h"
+#include "CornerRadius.h"
 #include "gui/Render2D.h"
 #include "core/math/ColorConverter.h"
 #include "SpriteHighlights.h"
@@ -244,7 +245,7 @@ void DenseListSpriteHighlight::Draw(GraphicsContext& graphicsContext, const Rect
     const auto& scheme = *_scheme;
     const int w = bounds.GetWidth();
     const int h = bounds.GetHeight();
-    const int radius = (h >= 30 ? 7 : (h >= 18 ? 5 : 4)) * _cornerPercent / 100;
+    const int radius = DenseCornerRadius(h, _cornerPercent);
 
     // the canvas reaches 2 px past the row on every side, for the glow
     Geometry geometry;
@@ -310,7 +311,7 @@ void DenseListSpriteHighlight::Draw(GraphicsContext& graphicsContext, const Rect
 void IconGridSpriteHighlight::Draw(GraphicsContext& graphicsContext, const Rectangle& bounds, int visibility)
 {
     const auto& scheme = *_scheme;
-    const int radius = 11 * _cornerPercent / 100;
+    const int radius = GridCornerRadius(_cornerPercent);
 
     // the frame is 52 px about the cell's middle, its glow 58; the list makes
     // the bounds a little bigger as the frame lands, about the same middle

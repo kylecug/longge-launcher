@@ -20,110 +20,18 @@ RomBrowserAppBarView::RomBrowserAppBarView(
     const IRomBrowserViewFactory* romBrowserViewFactory)
     : _viewModel(viewModel)
 {
-    _appBarView = displayMode.CreateAppBarView(romBrowserViewFactory, 1, 3);
-    AddChildTail(_appBarView.GetPointer());
-
-    _appBarView->SetButtonAction(APP_BAR_BUTTON_BACK, [] (IconButtonView* sender, void* arg)
-    {
-        ((RomBrowserAppBarViewModel*)arg)->NavigateUp();
-    }, _viewModel);
-    _appBarView->SetButtonAction(APP_BAR_BUTTON_MENU, [] (IconButtonView* sender, void* arg)
-    {
-        ((RomBrowserAppBarViewModel*)arg)->ShowMenu();
-    }, _viewModel);
-    _appBarView->SetButtonAction(APP_BAR_BUTTON_DISPLAY_SETTINGS, [] (IconButtonView* sender, void* arg)
-    {
-        ((RomBrowserAppBarViewModel*)arg)->ShowDisplaySettings();
-    }, _viewModel);
-    _appBarView->SetButtonAction(APP_BAR_BUTTON_GBA_SLOT, [] (IconButtonView* sender, void* arg)
-    {
-        ((RomBrowserAppBarViewModel*)arg)->GotoGbaSlot();
-    }, _viewModel);
+    // The four icon buttons (back, menu, display settings, GBA slot) are gone: B goes up a
+    // level, Y opens the menu, START has the display settings and the GBA slot page. The
+    // bar is left as an empty container so the focus code around it keeps working.
 }
 
 void RomBrowserAppBarView::InitVram(const VramContext& vramContext)
 {
     ViewContainer::InitVram(vramContext);
-
-    const auto objVramManager = vramContext.GetObjVramManager();
-    if (objVramManager)
-    {
-        u32 backIconVramOffset = objVramManager->Alloc(backIconTilesLen);
-        dma_ntrCopy32(3, backIconTiles, objVramManager->GetVramAddress(backIconVramOffset), backIconTilesLen);
-        _appBarView->SetButtonIcon(APP_BAR_BUTTON_BACK, backIconVramOffset);
-
-        u32 settingsIconVramOffset = objVramManager->Alloc(settingsIconTilesLen);
-        dma_ntrCopy32(3, settingsIconTiles, objVramManager->GetVramAddress(settingsIconVramOffset), settingsIconTilesLen);
-        _appBarView->SetButtonIcon(APP_BAR_BUTTON_DISPLAY_SETTINGS, settingsIconVramOffset);
-
-        u32 moreIconVramOffset = objVramManager->Alloc(moreIconTilesLen);
-        dma_ntrCopy32(3, moreIconTiles, objVramManager->GetVramAddress(moreIconVramOffset), moreIconTilesLen);
-        _appBarView->SetButtonIcon(APP_BAR_BUTTON_MENU, moreIconVramOffset);
-
-        u32 gbaIconVramOffset = objVramManager->Alloc(gbaIconTilesLen);
-        dma_ntrCopy32(3, gbaIconTiles, objVramManager->GetVramAddress(gbaIconVramOffset), gbaIconTilesLen);
-        _appBarView->SetButtonIcon(APP_BAR_BUTTON_GBA_SLOT, gbaIconVramOffset);
-
-        // u32 settingsIconVramOffset = objVramManager->Alloc(settingsIconTilesLen);
-        // dma_ntrCopy32(3, settingsIconTiles, objVramManager->GetVramAddress(settingsIconVramOffset), settingsIconTilesLen);
-        // _appBarView->SetButtonIcon(APP_BAR_BUTTON_SETTINGS, settingsIconVramOffset);
-
-        // u32 recentIconVramOffset = objVramManager->Alloc(recentIconTilesLen);
-        // dma_ntrCopy32(3, recentIconTiles, objVramManager->GetVramAddress(recentIconVramOffset), recentIconTilesLen);
-        // _appBarView->SetButtonIcon(APP_BAR_BUTTON_RECENT, recentIconVramOffset);
-
-        // u32 displaySettingsIconVramOffset;
-        // switch (_viewModel->GetRomBrowserLayout())
-        // {
-        //     case RomBrowserLayout::HorizontalIconGrid:
-        //     default:
-        //     {
-        //         displaySettingsIconVramOffset = objVramManager->Alloc(hGridIconTilesLen);
-        //         dma_ntrCopy32(3, hGridIconTiles, objVramManager->GetVramAddress(displaySettingsIconVramOffset), hGridIconTilesLen);
-        //         break;
-        //     }
-        //     case RomBrowserLayout::VerticalIconGrid:
-        //     {
-        //         displaySettingsIconVramOffset = objVramManager->Alloc(vGridIconTilesLen);
-        //         dma_ntrCopy32(3, vGridIconTiles, objVramManager->GetVramAddress(displaySettingsIconVramOffset), vGridIconTilesLen);
-        //         break;
-        //     }
-        //     case RomBrowserLayout::BannerList:
-        //     {
-        //         displaySettingsIconVramOffset = objVramManager->Alloc(bannerListIconTilesLen);
-        //         dma_ntrCopy32(3, bannerListIconTiles, objVramManager->GetVramAddress(displaySettingsIconVramOffset), bannerListIconTilesLen);
-        //         break;
-        //     }
-        //     case RomBrowserLayout::FileList:
-        //     {
-        //         displaySettingsIconVramOffset = objVramManager->Alloc(listIconTilesLen);
-        //         dma_ntrCopy32(3, listIconTiles, objVramManager->GetVramAddress(displaySettingsIconVramOffset), listIconTilesLen);
-        //         break;
-        //     }
-        //     case RomBrowserLayout::CoverFlow:
-        //     {
-        //         displaySettingsIconVramOffset = objVramManager->Alloc(coverflowIconTilesLen);
-        //         dma_ntrCopy32(3, coverflowIconTiles, objVramManager->GetVramAddress(displaySettingsIconVramOffset), coverflowIconTilesLen);
-        //         break;
-        //     }
-        // }
-        // _appBarView->SetButtonIcon(APP_BAR_BUTTON_DISPLAY_SETTINGS, displaySettingsIconVramOffset);
-    }
 }
 
 SharedPtr<View> RomBrowserAppBarView::MoveFocus(const SharedPtr<View>& currentFocus, FocusMoveDirection direction, View* source)
 {
-    if (!currentFocus)
-    {
-        return nullptr;
-    }
-    if (source == _appBarView.GetPointer())
-    {
-        return View::MoveFocus(currentFocus, direction, source);
-    }
-    else if (source == GetParent())
-    {
-        return _appBarView->MoveFocus(currentFocus, direction, this);
-    }
+    // nothing in the bar to move focus to
     return nullptr;
 }

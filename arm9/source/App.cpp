@@ -1291,6 +1291,11 @@ void App::HandleInput()
     else
     {
         View* focusBefore = _focusManager.GetCurrentFocus().GetPointer();
+        // an empty folder has nothing to focus now that the app bar buttons are gone: B still
+        // has to go up a level
+        if (!focusBefore && _inputRepeater.Triggered(InputKey::B) &&
+            _romBrowserController.GetStateMachine().GetCurrentState() == RomBrowserState::Browser)
+            _romBrowserBottomScreenViewModel.NavigateUp();
         _focusManager.Update(_inputRepeater);
         PlayKeySound(focusBefore);
     }

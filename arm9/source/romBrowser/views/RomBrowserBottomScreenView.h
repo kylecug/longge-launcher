@@ -30,10 +30,8 @@ public:
 
     void Focus(FocusManager& focusManager)
     {
-        if (!_romBrowserView || !_romBrowserView->Focus(focusManager))
-        {
-            _romBrowserAppBarView->Focus(focusManager);
-        }
+        if (_romBrowserView)
+            _romBrowserView->Focus(focusManager);
     }
 
     bool HandleInput(const InputProvider& inputProvider, FocusManager& focusManager) override;

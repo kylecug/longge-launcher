@@ -28,6 +28,7 @@ public:
     bool IsGbaSupported() const { return _romBrowserController->IsGbaSupported(); }
     const char* GetGbaCartTitle() const { return _romBrowserController->GetGbaCartTitle(); }
     void BootGbaCart() { _romBrowserController->RequestGbaBoot(); }
+    void GotoGbaSlot() { _romBrowserController->GotoGbaSlot(); }
     bool IsGbaBottomScreen() const { return _romBrowserController->IsGbaBottomScreen(); }
     void ToggleGbaScreen() { _romBrowserController->SetGbaBottomScreen(!IsGbaBottomScreen()); }
 

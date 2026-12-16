@@ -1,6 +1,7 @@
 #pragma once
 #include "gui/views/SelectionHighlight.h"
 #include "gui/RoundedQuad.h"
+#include "CornerRadius.h"
 #include "themes/material/MaterialColorScheme.h"
 #include "DenseListItemView.h"
 
@@ -24,7 +25,7 @@ public:
         const int y = bounds.GetY();
         const int w = bounds.GetWidth();
         const int h = bounds.GetHeight();
-        const int radius = (h >= 30 ? 7 : (h >= 18 ? 5 : 4)) * _cornerPercent / 100;
+        const int radius = DenseCornerRadius(h, _cornerPercent);
         // fully shown it is opaque; while it fades it turns see-through, with
         // ids of its own so its parts still stack over each other
         const bool fading = visibility < 256;
@@ -118,10 +119,10 @@ public:
         const bool fading = visibility < 256;
         const u32 alpha = fading ? std::max(1, visibility * 31 / 256) : 31;
         // the cell art covers about x - 1 to x + 45; a frame 3 px past it
-        RoundedQuad::Draw(x - 4, y - 4, 52, 52, 11 * _cornerPercent / 100, HIGHLIGHT_DEPTH,
+        RoundedQuad::Draw(x - 4, y - 4, 52, 52, GridCornerRadius(_cornerPercent), HIGHLIGHT_DEPTH,
             scheme.primary, RoundedQuad::Mix(scheme.primary, scheme.mainIconBg, 110),
             alpha, fading ? 4 : 0);
-        RoundedQuad::Draw(x - 7, y - 7, 58, 58, 3 + 11 * _cornerPercent / 100, HIGHLIGHT_DEPTH + 1,
+        RoundedQuad::Draw(x - 7, y - 7, 58, 58, 3 + GridCornerRadius(_cornerPercent), HIGHLIGHT_DEPTH + 1,
             scheme.primary, scheme.primary, std::max<u32>(1, 7 * visibility / 256), 6);
     }
 

@@ -54,7 +54,7 @@ static constexpr SettingsEntry kEntries[] =
     { "Auto start", 1, 1 },
     { "Sounds", 2, 0 },
     { "Hidden", 2, 1 },
-    { "GBA cart", 3, 0 },
+    { "GBA slot", 3, 0 },
     { "GBA on", 3, 1 },
     { "Screen off", 4, 0 },
     { "Intro", 4, 1 }
@@ -69,7 +69,7 @@ static const char* const kNotes[] =
     "Starts the last game at power on. Hold B to skip it.",
     "Soft clicks when you move and press buttons.",
     "Shows the games you hid, so you can unhide them.",
-    nullptr, // the GBA cart's note says what is in the slot
+    nullptr, // the GBA slot's note says what is in the slot
     "Which screen shows GBA games. The other one stays dark.",
     "Darkens both screens when idle. Any key wakes them.",
     "The animated start-up page and its chime."
@@ -125,7 +125,7 @@ GlobalSettingsBottomSheetView::GlobalSettingsBottomSheetView(SharedPtr<GlobalSet
     }
 
     bool hasGbaSlot = _viewModel->IsGbaSupported();
-    _items[ITEM_GBA_CART]->SetEnabled(hasGbaSlot && _viewModel->GetGbaCartTitle() != nullptr);
+    _items[ITEM_GBA_CART]->SetEnabled(hasGbaSlot);
     _items[ITEM_GBA_SCREEN]->SetEnabled(hasGbaSlot);
 
     _noteLabel = Label2DView::CreateShared(NOTE_WIDTH, 16, 64, fontRepository->GetFont(FontType::Medium7_5));
@@ -285,8 +285,9 @@ void GlobalSettingsBottomSheetView::Activate(int index)
             _viewModel->ToggleShowHiddenGames();
             break;
         case ITEM_GBA_CART:
-            if (_viewModel->IsGbaSupported() && _viewModel->GetGbaCartTitle())
-                _viewModel->BootGbaCart();
+            // the GBA slot page: the game, screen, brightness and border, then the cart
+            if (_viewModel->IsGbaSupported())
+                _viewModel->GotoGbaSlot();
             break;
         case ITEM_GBA_SCREEN:
             if (_viewModel->IsGbaSupported())

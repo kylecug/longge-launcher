@@ -15,33 +15,15 @@ public:
 
     Rectangle GetBounds() const override
     {
-        return Rectangle(0, 0, 256, 192);
+        return Rectangle(0, 0, 0, 0);
     }
 
     SharedPtr<View> MoveFocus(const SharedPtr<View>& currentFocus, FocusMoveDirection direction, View* source) override;
 
-    void Focus(FocusManager& focusManager)
-    {
-        _appBarView->Focus(focusManager, 0);
-    }
+    void Focus(FocusManager& focusManager) { }
 
 private:
-    enum AppBarButton
-    {
-        APP_BAR_BUTTON_BACK = 0,
-
-        // Recents, the favorites and completed filters, delete and the panels
-        // that sat behind long presses are all written out in the menu this
-        // button opens: six buttons down to three, one more than upstream.
-        APP_BAR_BUTTON_MENU,
-        APP_BAR_BUTTON_DISPLAY_SETTINGS,
-        // the GBA slot page: screen, brightness, border, then GBA mode
-        APP_BAR_BUTTON_GBA_SLOT,
-        // APP_BAR_BUTTON_SETTINGS
-    };
-
     RomBrowserAppBarViewModel* _viewModel;
-    SharedPtr<AppBarView> _appBarView;
 
     RomBrowserAppBarView(
         RomBrowserAppBarViewModel* viewModel, const RomBrowserDisplayMode& displayMode,
