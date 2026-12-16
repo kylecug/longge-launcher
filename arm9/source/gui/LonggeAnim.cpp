@@ -6,6 +6,7 @@
 #include <libtwl/gfx/gfxPalette.h>
 #include <libtwl/gfx/gfxBackground.h>
 #include <libtwl/sys/sysPower.h>
+#include <nds/input.h>
 #include "VBlank.h"
 #include "KeySounds.h"
 #include "longge_bin.h"
