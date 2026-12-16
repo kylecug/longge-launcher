@@ -4,6 +4,14 @@
 
 ### [Unreleased]
 
+#### Added
+- START, Unknown: lists the files with an extension the launcher does not know, to copy, move, rename or delete them with SELECT (A does nothing on them).
+- The text reader scrolls smoothly: Up and Down glide a line at a time (hold to keep going, the two screens stay one flow), and Auto scroll (was Auto turn) moves the text slowly upward at the chosen seconds per page. Left and Right still turn pages.
+
+#### Fixed
+- The theme selector froze when moving up and down: its file thread had a 4 KB stack, as the main one had before.
+- The Supercard firmware update finds a `.fw` in the DS card root too, not only in `/_pico/longge`.
+
 #### Changed
 - The main screen has pages, switched with L and R and named along the top: Favorites (every favorite game; A opens its folder), NDS SD, GBA SD (the Supercard's SD card; A on a `.gba` opens the GBA slot page with it) and GBA NOR (a placeholder). L and R no longer jump through a long list.
 - SELECT opens the file menu: Multi-select, Select all, Copy, Cut, Paste, Rename, New folder, Delete, Info, Clear marks. Copies are read back and compared, a cut across the two cards copies first and deletes the original only once the copy is whole, and a name that exists already asks. The layout is picked in START, Display.

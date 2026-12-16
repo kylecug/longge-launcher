@@ -24,7 +24,7 @@ std::unique_ptr<const FileInfo*[]> SdFolder::FilterAndSort(
         const FileInfo* file = _files[i];
         bool isHidden = file->GetFileName()[0] == '.' || file->IsHidden();
         auto classification = file->GetFileType()->GetClassification();
-        if (classification == FileTypeClassification::Unknown ||
+        if ((classification == FileTypeClassification::Unknown && !filterSortParams.includeUnknownFiles) ||
             (isHidden && !filterSortParams.includeHiddenFiles))
         {
             continue;

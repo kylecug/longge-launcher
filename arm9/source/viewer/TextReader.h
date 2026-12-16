@@ -72,8 +72,28 @@ private:
 
     // turning
     void Turn(int direction);
-    /// Up and Down: the text moves a line at a time, the two screens one flow.
+    /// Up and Down: the text glides a line at a time, the two screens one flow.
     void ScrollLines(int direction);
+
+    // smooth scrolling: each screen is a 256 row ring the hardware scrolls; a line is drawn
+    // into a ring only when it is about to come into view
+    struct FlowLine
+    {
+        u32 start;
+        u32 end;
+    };
+    void EnterSmooth();
+    /// Back to a still page, at the line nearest the top.
+    void ExitSmooth();
+    void SmoothFrame();
+    void SmoothStep(int direction);
+    bool GenForward();
+    bool GenBack();
+    void DrawFlowLine(int screen, int n);
+    void DrawOverlay();
+    void DrawLineText(const vgfx::Canvas8& canvas, u32 start, u32 end, int y, bool heading);
+    bool IsHeadingAt(u32 start) const;
+    const FlowLine& Flow(int n) const { return _fl[n & 63]; }
     /// The start of the line before the one starting at \p start.
     u32 PrevLineStart(u32 start);
     /// Where the first screen's text starts now: its page, or the line it was scrolled to.
@@ -132,6 +152,22 @@ private:
     u32 _scrollStart = 0;
     u32 _savedOffset = 0;
     bool _dirtyPosition = false;
+
+    bool _smooth = false;
+    FlowLine _fl[64];
+    int _flowC = 0;          // the line at the top of the first screen
+    int _flLo = 0, _flHi = -1;
+    u32 _flNextPos = 0;      // where the line after _flHi starts
+    bool _flLastBlank = true;
+    bool _flEof = false;     // _flHi is the last line of the book
+    bool _flBof = false;     // _flLo is the first
+    bool _flFirstKnown = false;
+    int _flFirstIdx = 0;
+    int _posFx = 0;          // scroll position in 1/256 pixel, line n at n * lineHeight
+    int _targetFx = 0;
+    int _autoAcc = 0;
+    u32 _flPage = 0;
+    bool _layoutLastBlank = true;
     int _idleFrames = 0;
     std::vector<u32> _bookmarks;
 

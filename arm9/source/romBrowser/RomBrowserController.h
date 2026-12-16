@@ -118,6 +118,8 @@ public:
     void SetKeySoundsEnabled(bool enabled) override;
     bool IsShowHiddenGamesEnabled() const override;
     void SetShowHiddenGamesEnabled(bool enabled) override;
+    bool IsShowUnknownFilesEnabled() const override;
+    void SetShowUnknownFilesEnabled(bool enabled) override;
     bool IsSelectedHidden() const override;
     void ToggleHiddenOfSelected() override;
     void GotoGbaSlot() override;

@@ -35,6 +35,7 @@ RomBrowserViewModel::RomBrowserViewModel(IRomBrowserController* romBrowserContro
     filterSortParams.hideSavesFolders = romBrowserController->GetSaveLocation() == SaveLocation::SavesFolder;
     filterSortParams.gameDataService = romBrowserController->GetGameDataService();
     filterSortParams.hideHiddenGames = !romBrowserController->IsShowHiddenGamesEnabled();
+    filterSortParams.includeUnknownFiles = romBrowserController->IsShowUnknownFilesEnabled();
     u64 startTick = gTickCounter.GetValue();
     const auto& sdFolder = romBrowserController->GetSdFolder();
     u32 filteredCount;

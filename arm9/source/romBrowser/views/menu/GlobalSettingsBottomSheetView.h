@@ -23,8 +23,8 @@ public:
     void Focus(FocusManager& focusManager) override;
     void Activate(int index) override;
 
-    /// @brief Rises higher than the default sheet, for its five rows and the note.
-    int GetRestY() const override { return 8; }
+    /// @brief Rises higher than the default sheet, for its six rows and the note.
+    int GetRestY() const override { return 2; }
 
 protected:
     void Close() override;
@@ -38,6 +38,7 @@ private:
         ITEM_AUTO_START,
         ITEM_KEY_SOUNDS,
         ITEM_SHOW_HIDDEN,
+        ITEM_SHOW_UNKNOWN,
         ITEM_GBA_CART,
         ITEM_GBA_SCREEN,
         ITEM_SCREEN_SAVER,

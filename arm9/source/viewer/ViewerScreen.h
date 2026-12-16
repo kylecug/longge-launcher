@@ -34,6 +34,10 @@ public:
     vgfx::Canvas8 Menu() const { return Canvas(_menuBuffer); }
     void SwapLayers() { _front ^= 1; }
 
+    /// Smooth scrolling: the page layer is a 256 row ring that wraps, shown from row \p y.
+    /// Off (the default) it is a plain page.
+    void SetScroll(int y, bool ring) { _scrollY = y; _ring = ring; }
+
     /// Writes the registers for a frame. frontShift and backShift move the two page
     /// layers along the page's own x axis; backVisible shows the back layer.
     /// menuShift moves the menu layer along the page's y axis, menuVisible shows it and
@@ -54,4 +58,6 @@ private:
     u8* _buffers[2] = { nullptr, nullptr };
     u8* _menuBuffer = nullptr;
     int _front = 0;
+    int _scrollY = 0;
+    bool _ring = false;
 };

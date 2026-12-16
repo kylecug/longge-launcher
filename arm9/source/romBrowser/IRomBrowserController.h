@@ -134,6 +134,8 @@ public:
     ///        closes the settings sheet.
     virtual bool IsShowHiddenGamesEnabled() const = 0;
     virtual void SetShowHiddenGamesEnabled(bool enabled) = 0;
+    virtual bool IsShowUnknownFilesEnabled() const = 0;
+    virtual void SetShowUnknownFilesEnabled(bool enabled) = 0;
     /// @brief Whether the console has a GBA slot (DS and DS Lite).
     virtual bool IsGbaSupported() const = 0;
     /// @brief The title of the cart in the GBA slot as found when the settings sheet

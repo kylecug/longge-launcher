@@ -25,14 +25,14 @@
 
 // The same grid as the game menu (see MenuBottomSheetView.cpp).
 #define TITLE_X             20
-#define TITLE_Y             13
+#define TITLE_Y             11
 #define ITEMS_X             16
 #define CELL_WIDTH          112
 // the sheet rises to y 8 (GetRestY): five rows and the note fit under it
-#define ROWS_Y              30
-#define ROW_SPACING         25
+#define ROWS_Y              27
+#define ROW_SPACING         24
 #define NOTE_X              20
-#define NOTE_DY             6
+#define NOTE_DY             2
 #define NOTE_WIDTH          216
 
 namespace
@@ -54,10 +54,11 @@ static constexpr SettingsEntry kEntries[] =
     { "Auto start", 1, 1 },
     { "Sounds", 2, 0 },
     { "Hidden", 2, 1 },
-    { "GBA slot", 3, 0 },
-    { "GBA on", 3, 1 },
-    { "Screen off", 4, 0 },
-    { "Intro", 4, 1 }
+    { "Unknown", 3, 0 },
+    { "GBA slot", 3, 1 },
+    { "GBA on", 4, 0 },
+    { "Screen off", 4, 1 },
+    { "Intro", 5, 0 }
 };
 
 // The line under the grid explains the focused setting.
@@ -69,6 +70,7 @@ static const char* const kNotes[] =
     "Starts the last game at power on. Hold B to skip it.",
     "Soft clicks when you move and press buttons.",
     "Shows the games you hid, so you can unhide them.",
+    "Lists files the launcher can not open too, to manage them with SELECT.",
     nullptr, // the GBA slot's note says what is in the slot
     "Which screen shows GBA games. The other one stays dark.",
     "Darkens both screens when idle. Any key wakes them.",
@@ -142,10 +144,10 @@ void GlobalSettingsBottomSheetView::InitVram(const VramContext& vramContext)
     if (!objVramManager)
         return;
     static const unsigned int* const kTiles[ITEM_COUNT] =
-        { themeIconTiles, listIconTiles, speedIconTiles, autoStartIconTiles, soundIconTiles, hiddenIconTiles,
+        { themeIconTiles, listIconTiles, speedIconTiles, autoStartIconTiles, soundIconTiles, hiddenIconTiles, hiddenIconTiles,
           gbaCartIconTiles, gbaScreenIconTiles, screenSaverIconTiles, introIconTiles };
     static const u32 kTilesLength[ITEM_COUNT] =
-        { themeIconTilesLen, listIconTilesLen, speedIconTilesLen, autoStartIconTilesLen, soundIconTilesLen, hiddenIconTilesLen,
+        { themeIconTilesLen, listIconTilesLen, speedIconTilesLen, autoStartIconTilesLen, soundIconTilesLen, hiddenIconTilesLen, hiddenIconTilesLen,
           gbaCartIconTilesLen, gbaScreenIconTilesLen, screenSaverIconTilesLen, introIconTilesLen };
     auto load = [&] (const unsigned int* tiles, u32 length)
     {
@@ -284,6 +286,9 @@ void GlobalSettingsBottomSheetView::Activate(int index)
         case ITEM_SHOW_HIDDEN:
             _viewModel->ToggleShowHiddenGames();
             break;
+        case ITEM_SHOW_UNKNOWN:
+            _viewModel->ToggleShowUnknownFiles();
+            break;
         case ITEM_GBA_CART:
             // the GBA slot page: the game, screen, brightness and border, then the cart
             if (_viewModel->IsGbaSupported())
@@ -317,6 +322,7 @@ bool GlobalSettingsBottomSheetView::GetToggle(int index) const
         case ITEM_AUTO_START: return _viewModel->IsAutoStartEnabled();
         case ITEM_KEY_SOUNDS: return _viewModel->IsKeySoundsEnabled();
         case ITEM_SHOW_HIDDEN: return _viewModel->IsShowHiddenGamesEnabled();
+        case ITEM_SHOW_UNKNOWN: return _viewModel->IsShowUnknownFilesEnabled();
         case ITEM_SCREEN_SAVER: return _viewModel->GetScreenSaverMinutes() != 0;
         case ITEM_BOOT_INTRO: return _viewModel->IsBootIntroEnabled();
         default: return false;

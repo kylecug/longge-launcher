@@ -24,6 +24,8 @@ public:
 
     bool IsShowHiddenGamesEnabled() const { return _romBrowserController->IsShowHiddenGamesEnabled(); }
     void ToggleShowHiddenGames() { _romBrowserController->SetShowHiddenGamesEnabled(!IsShowHiddenGamesEnabled()); }
+    bool IsShowUnknownFilesEnabled() const { return _romBrowserController->IsShowUnknownFilesEnabled(); }
+    void ToggleShowUnknownFiles() { _romBrowserController->SetShowUnknownFilesEnabled(!IsShowUnknownFilesEnabled()); }
 
     bool IsGbaSupported() const { return _romBrowserController->IsGbaSupported(); }
     const char* GetGbaCartTitle() const { return _romBrowserController->GetGbaCartTitle(); }

@@ -38,7 +38,7 @@ void ViewerScreen::SetLayer(int bg, u8* buffer, int shiftX, int shiftY, bool vis
     (void)visible;
     u32 base = ((u32)buffer & 0x7FFFF) >> 14; // in 16 KB steps from the engine's BG start
     // 256 colour bitmap, 256x256, no wraparound
-    *bgReg(_main, 0x08 + bg * 2) = priority | (1 << 7) | (base << 8) | (1 << 14);
+    *bgReg(_main, 0x08 + bg * 2) = priority | (bg == 3 && _ring ? (1 << 13) : 0) | (1 << 7) | (base << 8) | (1 << 14);
     int pa, pb, pc, pd, x, y;
     switch (_rotation)
     {
@@ -65,7 +65,7 @@ void ViewerScreen::SetLayer(int bg, u8* buffer, int shiftX, int shiftY, bool vis
 
 void ViewerScreen::Apply(int frontShift, int backShift, bool backVisible, int menuShift, bool menuVisible, int darken)
 {
-    SetLayer(3, _buffers[_front], frontShift, 0, true, 1);
+    SetLayer(3, _buffers[_front], frontShift, _ring ? _scrollY : 0, true, 1);
     bool bg2 = false;
     if (menuVisible && _menuBuffer)
     {

@@ -1357,12 +1357,12 @@ void GbaSlotProcess::BackupFlash(GbaBrowser& browser)
 int GbaSlotProcess::FindFirmwareFiles(char (*paths)[FILE_PATH_MAX], int max)
 {
     static FILINFO info;
-    static const char* const kDirs[2] = { GBA_FW_DS_DIR, "gba:/" };
+    static const char* const kDirs[3] = { "fat:/", GBA_FW_DS_DIR, "gba:/" };
     int count = 0;
     bool gba = MountGba();
-    for (int d = 0; d < 2 && count < max; d++)
+    for (int d = 0; d < 3 && count < max; d++)
     {
-        if (d == 1 && !gba)
+        if (d == 2 && !gba)
             break;
         DIR dir;
         if (f_opendir(&dir, kDirs[d]) != FR_OK)
@@ -1450,8 +1450,8 @@ void GbaSlotProcess::UpdateFirmware(GbaBrowser& browser)
     {
         UnmountGba();
         ui::Alert(T("No .fw file", "没找到 .fw 文件"),
-            T("Put it in /_pico/longge on the DS card, or in the GBA card's SD root",
-              "放到 DS 卡的 /_pico/longge 里，或者 GBA 卡 SD 卡的根目录"), ui::AlertKind::Warning);
+            T("Put it in the DS card root or /_pico/longge, or in the GBA card's SD root",
+              "放到 DS 卡的根目录或 /_pico/longge，或者 GBA 卡 SD 卡的根目录"), ui::AlertKind::Warning);
         return;
     }
     ui::SheetItem options[7];

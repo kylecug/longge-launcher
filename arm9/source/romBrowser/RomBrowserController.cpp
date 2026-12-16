@@ -97,6 +97,9 @@ void RomBrowserController::LaunchFile(const FileInfo& fileInfo, const char* game
             return;
         }
     }
+    // a file shown only because "Unknown" is on: nothing opens it, the SELECT menu manages it
+    if (fileInfo.GetFileType()->GetClassification() == FileTypeClassification::Unknown)
+        return;
     _triggerFileInfo = FileInfo(fileInfo);
     StringUtil::Copy(_triggerGameCode, gameCode ? gameCode : "",
         sizeof(_triggerGameCode) / sizeof(_triggerGameCode[0]));
@@ -693,6 +696,22 @@ void RomBrowserController::SetBootIntroEnabled(bool enabled)
 {
     _appSettingsService->GetAppSettings().bootIntro = enabled;
     SaveAppSettingsAsync();
+}
+
+bool RomBrowserController::IsShowUnknownFilesEnabled() const
+{
+    return _appSettingsService->GetAppSettings().showUnknownFiles;
+}
+
+void RomBrowserController::SetShowUnknownFilesEnabled(bool enabled)
+{
+    _appSettingsService->GetAppSettings().showUnknownFiles = enabled;
+    _ioTaskQueue->Enqueue([this] (const vu8& cancelRequested)
+    {
+        _appSettingsService->Save();
+        return TaskResult<void>::Completed();
+    });
+    _stateMachine.Fire(RomBrowserStateTrigger::ChangeDisplayMode);
 }
 
 bool RomBrowserController::IsShowHiddenGamesEnabled() const

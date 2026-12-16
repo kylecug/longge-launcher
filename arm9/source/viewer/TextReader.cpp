@@ -226,6 +226,7 @@ void TextReader::ApplyTheme()
 
 void TextReader::Close()
 {
+    ExitSmooth();
     _input.SetRotation(0);
     SaveBook();
     _renderSource.Close();
@@ -360,7 +361,7 @@ u32 TextReader::Layout(TextSource& src, u32 pos, Line* lines, int& count, bool p
     count = 0;
     u32 size = src.Size();
     bool atPara = PrecededByNewline(src, pos);
-    bool lastBlank = true; // no blank line at the top of a page
+    bool lastBlank = _layoutLastBlank; // no blank line at the top of a page
     while (count < _lines && pos < size)
     {
         u32 len;
@@ -650,25 +651,7 @@ void TextReader::RenderLines(const Canvas8& canvas, u32 start, u32 page, bool fi
             }
         }
         int y = _textTop + i * _lineHeight + (_lineHeight - TextFont::LineHeight()) / 2;
-        int x = _marginX;
-        u32 pos = line.start;
-        u8 ramp = heading ? kRampAccent : kRampText;
-        while (pos < line.end)
-        {
-            u32 len;
-            u16 c = _renderSource.Get(pos, len);
-            if (len == 0)
-                break;
-            pos += len;
-            if (c == '\r' || c == '\n')
-                continue;
-            if (c == '\t')
-            {
-                x += 24;
-                continue;
-            }
-            x += TextFont::DrawChar(canvas, x, y, c, ramp);
-        }
+        DrawLineText(canvas, line.start, line.end, y, heading);
     }
     RenderFooter(canvas, page, first);
 }
@@ -741,6 +724,297 @@ void TextReader::RenderSpread(bool toBack)
     _lastMinute = -1;
 }
 
+void TextReader::DrawLineText(const Canvas8& canvas, u32 start, u32 end, int y, bool heading)
+{
+    int x = _marginX;
+    u32 pos = start;
+    u8 ramp = heading ? kRampAccent : kRampText;
+    while (pos < end)
+    {
+        u32 len;
+        u16 c = _renderSource.Get(pos, len);
+        if (len == 0)
+            break;
+        pos += len;
+        if (c == '\r' || c == '\n')
+            continue;
+        if (c == '\t')
+        {
+            x += 24;
+            continue;
+        }
+        x += TextFont::DrawChar(canvas, x, y, c, ramp);
+    }
+}
+
+bool TextReader::IsHeadingAt(u32 start) const
+{
+    int lo = 0, hi = (int)_chapters.size() - 1;
+    while (lo <= hi)
+    {
+        int mid = (lo + hi) / 2;
+        if (_chapters[mid].offset == start)
+            return true;
+        if (_chapters[mid].offset < start)
+            lo = mid + 1;
+        else
+            hi = mid - 1;
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------- smooth scrolling
+//
+// Line n of the book flow sits at row n * lineHeight. The first screen shows the flow from
+// the scroll position on, the second the lines a screenful further. Each screen's page
+// layer is a ring of 256 rows that the hardware wraps, so scrolling is only a register: a
+// line is drawn once, into the rows of the line that left the ring, when it is one step
+// from coming in.
+
+/// Appends the line after the last one generated. False at the end of the book.
+bool TextReader::GenForward()
+{
+    if (_flEof)
+        return false;
+    u32 size = _renderSource.Size();
+    if (_flNextPos >= size)
+    {
+        _flEof = true;
+        return false;
+    }
+    int savedLines = _lines;
+    _lines = 1;
+    _layoutLastBlank = _flLastBlank;
+    int n = 0;
+    u32 next = Layout(_renderSource, _flNextPos, _lineBuf, n, false, 0);
+    _layoutLastBlank = true;
+    _lines = savedLines;
+    if (n == 0)
+    {
+        _flEof = true;
+        return false;
+    }
+    if (next <= _flNextPos)
+        next = _flNextPos + 1;
+    _flHi++;
+    if (_flHi - _flLo >= 60)
+    {
+        _flLo++;
+        _flBof = false;
+    }
+    _fl[_flHi & 63] = { _lineBuf[0].start, _lineBuf[0].end };
+    _flLastBlank = _lineBuf[0].start == _lineBuf[0].end;
+    _flNextPos = next;
+    if (next >= size)
+        _flEof = true;
+    return true;
+}
+
+/// Puts the line before the first one generated in front. False at the start of the book.
+bool TextReader::GenBack()
+{
+    if (_flBof)
+        return false;
+    u32 first = _fl[_flLo & 63].start;
+    u32 prev = PrevLineStart(first);
+    if (prev >= first)
+    {
+        _flBof = true;
+        _flFirstKnown = true;
+        _flFirstIdx = _flLo;
+        return false;
+    }
+    _flLo--;
+    _fl[_flLo & 63] = { prev, first };
+    return true;
+}
+
+/// Draws line n into the ring of one screen (0: first, 1: second), over what was there.
+void TextReader::DrawFlowLine(int screen, int n)
+{
+    ViewerScreen& s = screen == 0 ? FirstScreen() : SecondScreen();
+    Canvas8 canvas = s.Front();
+    canvas.height = 256;
+    int y = (n * _lineHeight - screen * _lines * _lineHeight + _textTop) & 255;
+    bool valid = n >= _flLo && n <= _flHi;
+    for (int pass = 0; pass < 2; pass++)
+    {
+        int oy = pass == 0 ? y : y - 256;
+        if (pass == 1 && y + _lineHeight <= 256)
+            break;
+        canvas.FillRect(0, oy, canvas.width, _lineHeight, Bg());
+        if (valid)
+        {
+            const FlowLine& line = Flow(n);
+            DrawLineText(canvas, line.start, line.end, oy + (_lineHeight - TextFont::LineHeight()) / 2,
+                IsHeadingAt(line.start));
+        }
+    }
+}
+
+/// The margins and the footers sit on the other layer, still while the text moves under them.
+void TextReader::DrawOverlay()
+{
+    for (int screen = 0; screen < 2; screen++)
+    {
+        ViewerScreen& s = screen == 0 ? FirstScreen() : SecondScreen();
+        Canvas8 back = s.Back();
+        u32* p = (u32*)back.pixels;
+        for (int i = 0; i < 256 * 256 / 4; i++)
+            p[i] = 0;
+        back.FillRect(0, 0, back.width, _textTop, Bg());
+        int end = _textTop + _lines * _lineHeight;
+        back.FillRect(0, end, back.width, back.height - end, Bg());
+        RenderFooter(back, screen == 0 ? _flPage : _flPage + 1, screen == 0);
+    }
+    _lastMinute = -1;
+}
+
+void TextReader::EnterSmooth()
+{
+    if (_smooth)
+        return;
+    FinishSlide();
+    u32 start = CurrentOffset();
+    _flLo = 0;
+    _flHi = -1;
+    _flowC = 0;
+    _flNextPos = start;
+    _flLastBlank = true;
+    _flEof = false;
+    _flBof = false;
+    _flFirstKnown = false;
+    // the line the page starts with comes first, then the lines the screens show
+    for (int i = 0; i < 2 * _lines + 3 && GenForward(); i++) { }
+    if (_flHi < 0)
+        return; // nothing to scroll
+    for (int i = 0; i < 2 && GenBack(); i++) { }
+    // a page start that is not where a line starts the flow (blank line before it): the
+    // first generated line is where the position is
+    _posFx = 0;
+    _targetFx = 0;
+    _autoAcc = 0;
+    _smooth = true;
+    _flPage = PageOfOffset(Flow(_flowC).start);
+    for (int screen = 0; screen < 2; screen++)
+    {
+        Canvas8 canvas = (screen == 0 ? FirstScreen() : SecondScreen()).Front();
+        canvas.height = 256;
+        canvas.Fill(Bg());
+        for (int n = _flowC + screen * _lines - 1; n <= _flowC + screen * _lines + _lines; n++)
+            DrawFlowLine(screen, n);
+    }
+    DrawOverlay();
+}
+
+void TextReader::ExitSmooth()
+{
+    if (!_smooth)
+        return;
+    int lh256 = _lineHeight << 8;
+    int c = (_posFx + lh256 / 2) / lh256;
+    if (_posFx < 0)
+        c = -((-_posFx + lh256 / 2) / lh256);
+    if (c < _flLo) c = _flLo;
+    if (c > _flHi) c = _flHi;
+    u32 start = Flow(c).start;
+    _smooth = false;
+    _top.SetScroll(0, false);
+    _bottom.SetScroll(0, false);
+    EnsureOffset(start);
+    _page = PageOfOffset(start);
+    _scrollStart = start;
+    _scrolled = _page >= _pages.size() || _pages[_page] != start;
+    RenderSpread(false);
+}
+
+/// One line of scroll in \p direction from where the glide is heading.
+void TextReader::ScrollLines(int direction)
+{
+    if (_page >= _pages.size() && !_smooth)
+        return;
+    EnterSmooth();
+    if (!_smooth)
+        return;
+    int lh256 = _lineHeight << 8;
+    int base = _targetFx;
+    int line = base >= 0 ? base / lh256 : -((-base + lh256 - 1) / lh256);
+    int target = direction > 0 ? (line + 1) * lh256 : (base == line * lh256 ? line - 1 : line) * lh256;
+    int limit = _lines * lh256;
+    if (target - _posFx > limit) target = _posFx + limit;
+    if (_posFx - target > limit) target = _posFx - limit;
+    _targetFx = target;
+    _autoFrames = 0;
+    _dirtyPosition = true;
+    _idleFrames = 0;
+}
+
+/// The ring takes the line that is about to come into view, the lines are made ahead.
+void TextReader::SmoothStep(int direction)
+{
+    _flowC += direction;
+    int c = _flowC;
+    while (_flHi < c + 2 * _lines + 1 && GenForward()) { }
+    while (_flLo > c - 2 && GenBack()) { }
+    for (int screen = 0; screen < 2; screen++)
+    {
+        int n = direction > 0 ? c + screen * _lines + _lines : c + screen * _lines - 1;
+        DrawFlowLine(screen, n);
+    }
+    u32 page = PageOfOffset(Flow(c).start);
+    if (page != _flPage)
+    {
+        _flPage = page;
+        DrawOverlay();
+    }
+}
+
+void TextReader::SmoothFrame()
+{
+    int lh256 = _lineHeight << 8;
+    int autoSeconds = kAutoSeconds[_settings.autoTurn];
+    int d = _targetFx - _posFx;
+    if (d == 0 && autoSeconds > 0 && _menuKind == MenuKind::None)
+    {
+        // a page's height over the seconds it is given, a fraction of a row a frame
+        int rate = _lines * lh256 / (autoSeconds * 60);
+        _posFx += rate < 1 ? 1 : rate;
+        _targetFx = _posFx;
+        _dirtyPosition = true;
+        _idleFrames = 0;
+    }
+    else if (d != 0)
+    {
+        int step = d / 4;
+        if (step > 0 && step < 96) step = d < 96 ? d : 96;
+        if (step < 0 && step > -96) step = d > -96 ? d : -96;
+        if (step > 7 * 256) step = 7 * 256;
+        if (step < -7 * 256) step = -7 * 256;
+        _posFx += step;
+    }
+    // lines that came into view
+    int c = _posFx >= 0 ? _posFx / lh256 : -((-_posFx + lh256 - 1) / lh256);
+    // the ends of the book stop it: the last line lands on the bottom of the second screen
+    int minC = _flFirstKnown ? _flFirstIdx : -0x7FFFFFF;
+    int maxC = _flEof ? _flHi - (2 * _lines - 1) : 0x7FFFFFF;
+    if (maxC < _flowC && _flEof)
+        maxC = _flowC;
+    int guard = 0;
+    while (_flowC < c && _flowC < maxC && guard++ < 4)
+        SmoothStep(1);
+    while (_flowC > c && _flowC > minC && guard++ < 8)
+        SmoothStep(-1);
+    int minFx = _flFirstKnown ? _flFirstIdx * lh256 : -0x7FFFFFFF;
+    int maxFx = _flEof ? maxC * lh256 : 0x7FFFFFFF;
+    if (_posFx > maxFx) { _posFx = maxFx; _targetFx = maxFx; }
+    if (_posFx < minFx) { _posFx = minFx; _targetFx = minFx; }
+    if (_targetFx > maxFx) _targetFx = maxFx;
+    if (_targetFx < minFx) _targetFx = minFx;
+    int sy = (_posFx >> 8) & 255;
+    _top.SetScroll(sy, true);
+    _bottom.SetScroll(sy, true);
+}
+
 // ---------------------------------------------------------------- turning
 
 void TextReader::FinishSlide()
@@ -754,6 +1028,8 @@ void TextReader::FinishSlide()
 
 u32 TextReader::CurrentOffset() const
 {
+    if (_smooth)
+        return Flow(_flowC).start;
     if (_scrolled)
         return _scrollStart;
     return _page < _pages.size() ? _pages[_page] : 0;
@@ -784,45 +1060,9 @@ u32 TextReader::PrevLineStart(u32 start)
     return best;
 }
 
-void TextReader::ScrollLines(int direction)
-{
-    FinishSlide();
-    if (_page >= _pages.size())
-        return;
-    u32 start = CurrentOffset();
-    u32 size = _renderSource.Size();
-    int n = 0;
-    u32 next = Layout(_renderSource, start, _lineBuf, n, false, _page);
-    u32 newStart;
-    if (direction > 0)
-    {
-        if (n < 2)
-            return;
-        newStart = _lineBuf[1].start;
-        // the end of the book already shows on the second screen: nothing to scroll to
-        int n2 = 0;
-        u32 next2 = Layout(_renderSource, next, _lineBuf, n2, false, _page + 1);
-        if (next2 >= size && n2 < _lines)
-            return;
-    }
-    else
-    {
-        newStart = PrevLineStart(start);
-        if (newStart >= start)
-            return;
-    }
-    EnsureOffset(newStart);
-    _page = PageOfOffset(newStart);
-    _scrollStart = newStart;
-    _scrolled = _page >= _pages.size() || _pages[_page] != newStart;
-    RenderSpread(false);
-    _autoFrames = 0;
-    _dirtyPosition = true;
-    _idleFrames = 0;
-}
-
 void TextReader::Turn(int direction)
 {
+    ExitSmooth();
     FinishSlide();
     if (_scrolled)
     {
@@ -898,6 +1138,7 @@ void TextReader::Turn(int direction)
 
 void TextReader::JumpToPage(u32 page)
 {
+    ExitSmooth();
     FinishSlide();
     _scrolled = false;
     EnsurePage(page);
@@ -914,6 +1155,7 @@ void TextReader::JumpToPage(u32 page)
 
 void TextReader::Relayout()
 {
+    ExitSmooth();
     u32 offset = _page < _pages.size() ? CurrentOffset() : 0;
     FinishSlide();
     _top.SetRotation((ViewerScreen::Rotation)_settings.rotation);
@@ -961,7 +1203,7 @@ void TextReader::RootRow(void* ctx, int index, char* label, u32 labelSize, char*
             snprintf(value, valueSize, "◀ %d%% ▶", r->_gotoPercent);
             break;
         case 3:
-            StringUtil::Copy(label, zh ? "自动翻页" : "Auto turn", labelSize);
+            StringUtil::Copy(label, zh ? "自动滚动" : "Auto scroll", labelSize);
             StringUtil::Copy(value, (zh ? kAutoZh : kAutoEn)[r->_settings.autoTurn], valueSize);
             break;
         case 4:
@@ -1040,6 +1282,7 @@ void TextReader::BookmarkRow(void* ctx, int index, char* label, u32 labelSize, c
 
 void TextReader::OpenMenu(MenuKind kind)
 {
+    ExitSmooth();
     _menuKind = kind;
     _menuClosing = false;
     switch (kind)
@@ -1397,36 +1640,22 @@ bool TextReader::Update()
         }
     }
 
-    // automatic page turns
+    // automatic reading: the text glides up slowly
     int autoSeconds = kAutoSeconds[_settings.autoTurn];
-    if (autoSeconds > 0 && _menuKind == MenuKind::None)
-    {
-        if (++_autoFrames >= autoSeconds * 60)
-        {
-            _autoFrames = 0;
-            Turn(1);
-        }
-    }
+    if (autoSeconds > 0 && _menuKind == MenuKind::None && _slideFrame < 0 && !_smooth && _page < _pages.size())
+        EnterSmooth();
+    if (_smooth)
+        SmoothFrame();
 
     // the clock in the footer
     Clock::Now now;
     if (_slideFrame < 0 && Clock::Get(now) && now.minute != _lastMinute)
     {
         _lastMinute = now.minute;
-        RenderFooter(FirstScreen().Front(), _page, true);
-    }
-    // progress of the automatic turn: a thin line over the footer
-    if (_slideFrame < 0)
-    {
-        Canvas8 c = SecondScreen().Front();
-        int x0 = _marginX, w = c.width - 2 * _marginX;
-        int y = c.height - 19;
-        if (autoSeconds > 0)
-        {
-            int fill = w * _autoFrames / (autoSeconds * 60);
-            c.FillRect(x0, y, fill, 1, kRampAccent + 12);
-            c.FillRect(x0 + fill, y, w - fill, 1, kRampDim + 4);
-        }
+        if (_smooth)
+            RenderFooter(FirstScreen().Back(), _flPage, true);
+        else
+            RenderFooter(FirstScreen().Front(), _page, true);
     }
 
     // save the place once the reader has stayed on a page for a while
@@ -1495,6 +1724,9 @@ void TextReader::Apply()
         darken = 9 * e / 256;
     }
     bool toast = !menu && _toastFrames > 0;
+    // smooth scrolling keeps the margins and footers on the other layer
+    if (_smooth && _slideFrame < 0)
+        back = true;
     _top.Apply(frontShift, backShift, back, 0, false, 0);
     _bottom.Apply(frontShift, backShift, back && !menu && !toast, menuShift, menu || toast, darken);
 }
