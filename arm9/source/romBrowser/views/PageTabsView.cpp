@@ -53,7 +53,9 @@ void PageTabsView::Update()
             mini_snprintf(_text + used, sizeof(_text) - used, "   %d marked", (int)marked);
         _label->SetText(_text);
     }
-    _label->SetPosition(0, _position.y);
+    // two lines down: the palette of a sprite that starts on the first line is not loaded in
+    // time, which left a row of colored dots there
+    _label->SetPosition(0, _position.y + 2);
     ViewContainer::Update();
 }
 
