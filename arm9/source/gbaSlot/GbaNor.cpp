@@ -1,6 +1,7 @@
 #include "common.h"
 #include <string.h>
 #include <stdlib.h>
+#include <malloc.h>
 #include "GbaCart.h"
 #include "scsd/scsd.h"
 #include "GbaNor.h"
