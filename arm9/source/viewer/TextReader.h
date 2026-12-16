@@ -168,6 +168,9 @@ private:
     int _autoAcc = 0;
     u32 _flPage = 0;
     bool _layoutLastBlank = true;
+    int _layoutInAtPara = -1;     // -1: look at the text before the position
+    bool _layoutOutAtPara = false; // where the last Layout left off: in a paragraph's end
+    bool _flAtPara = true;
     int _idleFrames = 0;
     std::vector<u32> _bookmarks;
 

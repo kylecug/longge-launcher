@@ -360,7 +360,7 @@ u32 TextReader::Layout(TextSource& src, u32 pos, Line* lines, int& count, bool p
 {
     count = 0;
     u32 size = src.Size();
-    bool atPara = PrecededByNewline(src, pos);
+    bool atPara = _layoutInAtPara >= 0 ? _layoutInAtPara != 0 : PrecededByNewline(src, pos);
     bool lastBlank = _layoutLastBlank; // no blank line at the top of a page
     while (count < _lines && pos < size)
     {
@@ -493,6 +493,7 @@ u32 TextReader::Layout(TextSource& src, u32 pos, Line* lines, int& count, bool p
             c = src.Get(pos, len);
         }
     }
+    _layoutOutAtPara = atPara;
     return pos;
 }
 
@@ -785,9 +786,11 @@ bool TextReader::GenForward()
     int savedLines = _lines;
     _lines = 1;
     _layoutLastBlank = _flLastBlank;
+    _layoutInAtPara = _flAtPara ? 1 : 0;
     int n = 0;
     u32 next = Layout(_renderSource, _flNextPos, _lineBuf, n, false, 0);
     _layoutLastBlank = true;
+    _layoutInAtPara = -1;
     _lines = savedLines;
     if (n == 0)
     {
@@ -804,6 +807,7 @@ bool TextReader::GenForward()
     }
     _fl[_flHi & 63] = { _lineBuf[0].start, _lineBuf[0].end };
     _flLastBlank = _lineBuf[0].start == _lineBuf[0].end;
+    _flAtPara = _layoutOutAtPara;
     _flNextPos = next;
     if (next >= size)
         _flEof = true;
@@ -881,6 +885,7 @@ void TextReader::EnterSmooth()
     _flowC = 0;
     _flNextPos = start;
     _flLastBlank = true;
+    _flAtPara = PrecededByNewline(_renderSource, start);
     _flEof = false;
     _flBof = false;
     _flFirstKnown = false;
