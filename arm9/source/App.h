@@ -78,7 +78,9 @@ private:
     // empty-folder probe (issue #6), and 2048 turned out to be tight enough
     // for that recursion to plausibly overrun it on real hardware - see
     // SdFolderFactory.cpp's own stack-usage comments for the accounting.
-    u32 _ioTaskThreadStack[4096 / 4];
+    // 8 KB: the folder navigation (a FILINFO, path buffers, the probe of the subfolders) and the page
+    // code that went into it filled the 4 KB it had, and what the stack ran over depended on the build
+    u32 _ioTaskThreadStack[8192 / 4];
     TaskQueue<32, sizeof(TaskBase) + 32> _bgTaskQueue;
     u32 _bgTaskThreadStack[2048 / 4];
 

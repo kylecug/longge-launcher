@@ -986,13 +986,15 @@ void RomBrowserController::PreviousPage()
     }
 }
 
-std::unique_ptr<SdFolder> RomBrowserController::CreateFavoritesFolder()
+__attribute__((noinline)) std::unique_ptr<SdFolder> RomBrowserController::CreateFavoritesFolder()
 {
     int bufferSize = 8;
     int count = 0;
     auto fileInfos = (FileInfo**)malloc(sizeof(FileInfo*) * bufferSize);
     auto info = std::make_unique<FILINFO>();
-    TCHAR folder[256];
+    // on the heap: this runs on the io thread, whose stack is small
+    auto folderBuffer = std::make_unique<TCHAR[]>(256);
+    TCHAR* folder = folderBuffer.get();
     u32 entryCount = _gameDataService->GetEntryCount();
     for (u32 i = 0; i < entryCount && fileInfos; i++)
     {
@@ -1043,7 +1045,7 @@ std::unique_ptr<SdFolder> RomBrowserController::CreateFavoritesFolder()
     return std::make_unique<SdFolder>(fileInfos, count);
 }
 
-bool RomBrowserController::PrepareVirtualPage(const TCHAR* path)
+__attribute__((noinline)) bool RomBrowserController::PrepareVirtualPage(const TCHAR* path)
 {
     bool favorites = !strncmp(path, "fav:", 4);
     bool nor = !strncmp(path, "nor:", 4);
