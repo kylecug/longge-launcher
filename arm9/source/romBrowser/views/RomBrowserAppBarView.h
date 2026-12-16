@@ -15,7 +15,7 @@ public:
 
     Rectangle GetBounds() const override
     {
-        return Rectangle(0, 0, 0, 0);
+        return Rectangle(0, 0, 256, 16);
     }
 
     SharedPtr<View> MoveFocus(const SharedPtr<View>& currentFocus, FocusMoveDirection direction, View* source) override;

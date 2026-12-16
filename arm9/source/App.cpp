@@ -1288,6 +1288,17 @@ void App::HandleInput()
         // must not launch anything.
         _romBrowserBottomScreenViewModel.LaunchRandomGame();
     }
+    else if (!_dialogPresenter.IsBottomSheetVisible() && !_fadeIn &&
+        _romBrowserController.GetStateMachine().GetCurrentState() == RomBrowserState::Browser &&
+        (_inputRepeater.Triggered(InputKey::L) || _inputRepeater.Triggered(InputKey::R)))
+    {
+        // L and R switch the page of the main screen: favorites, the DS card, the GBA card
+        // and the GBA NOR. They no longer page through a long list.
+        if (_inputRepeater.Triggered(InputKey::L))
+            _romBrowserController.PreviousPage();
+        else
+            _romBrowserController.NextPage();
+    }
     else
     {
         View* focusBefore = _focusManager.GetCurrentFocus().GetPointer();

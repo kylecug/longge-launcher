@@ -1,4 +1,5 @@
 #pragma once
+#include "romBrowser/views/PageTabsView.h"
 #include "gui/Render2D.h"
 #include "MaterialIconGridItemView.h"
 #include "MaterialBannerListItemView.h"
@@ -56,6 +57,11 @@ public:
         int startButtonCount, int endButtonCount) const override
     {
         return MaterialAppBarView::CreateShared(x, y, orientation, startButtonCount, endButtonCount, _materialColorScheme);
+    }
+
+    SharedPtr<View> CreatePageTabsView(RomBrowserAppBarViewModel* viewModel) const override
+    {
+        return PageTabsView::CreateShared(viewModel, _materialColorScheme, _fontRepository);
     }
 
     SharedPtr<BannerView> CreateFileInfoView() const override

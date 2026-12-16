@@ -119,6 +119,11 @@ public:
     bool IsSelectedHidden() const override;
     void ToggleHiddenOfSelected() override;
     void GotoGbaSlot() override;
+    BrowserPage GetPage() const override { return _page; }
+    void SetPage(BrowserPage page) override;
+    void NextPage() override;
+    void PreviousPage() override;
+    bool IsPageAvailable(BrowserPage page) const override;
 
     void Update() override;
     /// @brief Starts a game data save that was waiting for the one before it.
@@ -235,6 +240,20 @@ private:
     std::unique_ptr<SdFolder> _newSdFolder;
     RomBrowserStateMachine _stateMachine;
     TCHAR _navigatePath[256];
+    /// @brief The page of the main screen, and where each of them was left (empty: never
+    ///        left, so its first folder).
+    BrowserPage _page = BrowserPage::NdsSd;
+    TCHAR _pagePaths[(int)BrowserPage::Count][256] = {};
+    /// @brief The folder shown, as the io thread read it after the last navigation.
+    TCHAR _cwdPath[256] = "";
+    /// @brief The GBA card is given back on the next navigation (the GBA page was left).
+    bool _gbaUnmountPending = false;
+    /// @brief The games marked favorite, as a listing of the DS card's root: each one's name is
+    ///        its path from the root.
+    std::unique_ptr<SdFolder> CreateFavoritesFolder();
+    /// @brief The folder or page the navigation is about to read is not a folder of the DS
+    ///        card: "fav:" and "nor:" are listings of their own, "gba:" the Supercard's card.
+    bool PrepareVirtualPage(const TCHAR* path);
     TCHAR* _navigateFileName;
     /// @brief Entry the next listing should land on, when it is not part of
     ///        _navigatePath. Used when going up a folder: the parent listing

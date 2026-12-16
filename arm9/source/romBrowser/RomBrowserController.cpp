@@ -27,6 +27,9 @@
 #include "BootKeys.h"
 #include "RomBrowserController.h"
 #include "viewer/ViewerProcess.h"
+#include "fat/Directory.h"
+#include "fileOps/FileOps.h"
+#include "fileOps/GbaVolume.h"
 
 RomBrowserController::RomBrowserController(
     IAppSettingsService* appSettingsService, IGameDataService* gameDataService,
@@ -52,6 +55,33 @@ void RomBrowserController::NavigateToPath(const TCHAR* name)
 
 void RomBrowserController::LaunchFile(const FileInfo& fileInfo, const char* gameCode)
 {
+    if (_page == BrowserPage::Favorites)
+    {
+        // a favorite is opened in its own folder, where saves, covers and the rest are
+        // found: the list jumps to the folder and lands on the game
+        TCHAR fullPath[256];
+        strlcpy(fullPath, "fat:/", sizeof(fullPath) / sizeof(TCHAR));
+        strlcat(fullPath, fileInfo.GetFileName(), sizeof(fullPath) / sizeof(TCHAR));
+        _pagePaths[(int)BrowserPage::Favorites][0] = 0;
+        _page = BrowserPage::NdsSd;
+        NavigateToPath(fullPath);
+        return;
+    }
+    if (_page == BrowserPage::GbaSd)
+    {
+        const char* ext = strrchr(fileInfo.GetFileName(), '.');
+        if (ext && (!strcasecmp(ext, ".gba") || !strcasecmp(ext, ".gb") || !strcasecmp(ext, ".gbc")))
+        {
+            // the GBA slot page starts what is picked here: it reads the game from the settings
+            TCHAR gamePath[300];
+            path_join(gamePath, sizeof(gamePath) / sizeof(TCHAR), _cwdPath, fileInfo.GetFileName());
+            _appSettingsService->GetAppSettings().gbaGame = gamePath;
+            SaveAppSettingsAsync();
+            GbaVolume::Unmount();
+            GotoGbaSlot();
+            return;
+        }
+    }
     _triggerFileInfo = FileInfo(fileInfo);
     StringUtil::Copy(_triggerGameCode, gameCode ? gameCode : "",
         sizeof(_triggerGameCode) / sizeof(_triggerGameCode[0]));
@@ -522,6 +552,12 @@ void RomBrowserController::HideStatistics()
 
 void RomBrowserController::ShowMenu()
 {
+    // the favorites page is a list of paths: what the menu does is done in the game's folder
+    if (_page == BrowserPage::Favorites || _page == BrowserPage::GbaNor)
+    {
+        PostToast(_page == BrowserPage::Favorites ? "Open the game's folder first" : "Not for NOR games yet");
+        return;
+    }
     _stateMachine.Fire(RomBrowserStateTrigger::ShowMenu);
 }
 
@@ -716,6 +752,168 @@ void RomBrowserController::GotoSettingsScreen()
 void RomBrowserController::GotoGbaSlot()
 {
     _stateMachine.Fire(RomBrowserStateTrigger::GotoGbaSlot);
+}
+
+bool RomBrowserController::IsPageAvailable(BrowserPage page) const
+{
+    if (page == BrowserPage::GbaSd || page == BrowserPage::GbaNor)
+        return IsGbaSupported();
+    return true;
+}
+
+void RomBrowserController::SetPage(BrowserPage page)
+{
+    if (page == _page || !IsPageAvailable(page))
+        return;
+    // only from the list itself: a sheet or a launch in progress keeps its page
+    if (_stateMachine.GetCurrentState() != RomBrowserState::Browser)
+        return;
+    // where the page left is picked up again when it comes back
+    if (_page == BrowserPage::NdsSd || _page == BrowserPage::GbaSd)
+        StringUtil::Copy(_pagePaths[(int)_page], _cwdPath, sizeof(_pagePaths[0]) / sizeof(TCHAR));
+    if (_page == BrowserPage::GbaSd)
+        _gbaUnmountPending = true;
+    _page = page;
+    const TCHAR* target = _pagePaths[(int)page];
+    static const char* const kNames[] = { "Favorites", "NDS SD", "GBA SD", "GBA NOR" };
+    PostToast(kNames[(int)page]);
+    if (target[0] == 0)
+    {
+        switch (page)
+        {
+            case BrowserPage::Favorites: target = "fav:"; break;
+            case BrowserPage::GbaSd: target = "gba:/"; break;
+            case BrowserPage::GbaNor: target = "nor:"; break;
+            default: target = "fat:/"; break;
+        }
+    }
+    NavigateToPath(target);
+}
+
+void RomBrowserController::NextPage()
+{
+    int page = (int)_page;
+    for (int i = 0; i < (int)BrowserPage::Count; i++)
+    {
+        page = (page + 1) % (int)BrowserPage::Count;
+        if (IsPageAvailable((BrowserPage)page))
+        {
+            SetPage((BrowserPage)page);
+            return;
+        }
+    }
+}
+
+void RomBrowserController::PreviousPage()
+{
+    int page = (int)_page;
+    for (int i = 0; i < (int)BrowserPage::Count; i++)
+    {
+        page = (page + (int)BrowserPage::Count - 1) % (int)BrowserPage::Count;
+        if (IsPageAvailable((BrowserPage)page))
+        {
+            SetPage((BrowserPage)page);
+            return;
+        }
+    }
+}
+
+std::unique_ptr<SdFolder> RomBrowserController::CreateFavoritesFolder()
+{
+    int bufferSize = 8;
+    int count = 0;
+    auto fileInfos = (FileInfo**)malloc(sizeof(FileInfo*) * bufferSize);
+    auto info = std::make_unique<FILINFO>();
+    TCHAR folder[256];
+    u32 entryCount = _gameDataService->GetEntryCount();
+    for (u32 i = 0; i < entryCount && fileInfos; i++)
+    {
+        const auto& entry = _gameDataService->GetEntryByIndex(i);
+        const char* path = entry.path.GetString();
+        // games of the Supercard's card belong to the GBA page
+        if (!entry.favorite || path[0] == 0 || !strncmp(path, "gba:", 4))
+            continue;
+        StringUtil::Copy(folder, path, sizeof(folder) / sizeof(folder[0]));
+        TCHAR* slash = strrchr(folder, '/');
+        if (!slash)
+            continue;
+        // "fat:/game.nds" has its folder at the root
+        if (slash == folder || slash[-1] == ':')
+            slash[1] = 0;
+        else
+            *slash = 0;
+        Directory directory;
+        if (directory.Open(folder) != FR_OK)
+            continue;
+        bool found = f_stat(path, info.get()) == FR_OK && !(info->fattrib & AM_DIR);
+        directory.Close();
+        if (!found)
+            continue;
+        // the name is the path from the root: with the root as the current folder, everything
+        // that adds the name to the folder finds the game
+        const char* name = strchr(path, ':');
+        name = name ? name + 1 : path;
+        while (*name == '/')
+            name++;
+        if (count >= bufferSize)
+        {
+            bufferSize *= 2;
+            auto grown = (FileInfo**)realloc(fileInfos, sizeof(FileInfo*) * bufferSize);
+            if (!grown)
+                break;
+            fileInfos = grown;
+        }
+        Directory root;
+        if (root.Open("fat:/") != FR_OK)
+            continue;
+        fileInfos[count++] = new FileInfo(name, _fileTypeProvider.GetFileType(name),
+            FastFileRef(root.GetFatFsDirectory()->obj.fs, info.get()), info->fattrib);
+        root.Close();
+    }
+    if (!fileInfos)
+        return nullptr;
+    return std::make_unique<SdFolder>(fileInfos, count);
+}
+
+bool RomBrowserController::PrepareVirtualPage(const TCHAR* path)
+{
+    bool favorites = !strncmp(path, "fav:", 4);
+    bool nor = !strncmp(path, "nor:", 4);
+    bool gba = !strncmp(path, "gba:", 4);
+    if (_gbaUnmountPending)
+    {
+        _gbaUnmountPending = false;
+        if (!gba)
+            GbaVolume::Unmount();
+    }
+    if (gba)
+    {
+        int error = 0;
+        if (GbaVolume::Mount(error))
+            return false; // a real folder, read the usual way
+        PostToast(error < 0 ? "No Supercard in the GBA slot" : "GBA card's SD card failed");
+        // nothing to list: an empty page, with the DS card as the current folder
+        f_chdir("fat:/");
+        auto files = (FileInfo**)malloc(sizeof(FileInfo*));
+        _newSdFolder = std::make_unique<SdFolder>(files, 0);
+        StringUtil::Copy(_cwdPath, "gba:/", sizeof(_cwdPath) / sizeof(TCHAR));
+        return true;
+    }
+    if (!favorites && !nor)
+        return false;
+    f_chdir("fat:/");
+    if (favorites)
+    {
+        _newSdFolder = CreateFavoritesFolder();
+    }
+    else
+    {
+        // the Supercard's NOR games are listed from a later step on
+        auto files = (FileInfo**)malloc(sizeof(FileInfo*));
+        _newSdFolder = std::make_unique<SdFolder>(files, 0);
+    }
+    StringUtil::Copy(_cwdPath, favorites ? "fav:" : "nor:", sizeof(_cwdPath) / sizeof(TCHAR));
+    return true;
 }
 
 void RomBrowserController::SetRomBrowserDisplaySettings(
@@ -944,6 +1142,12 @@ void RomBrowserController::HandleNavigateTrigger()
 
         u64 startTick = gTickCounter.GetValue();
         _navigateFileName = nullptr;
+        // the favorites, the NOR games and the Supercard's card are pages of their own
+        if (PrepareVirtualPage(_navigatePath))
+        {
+            _bgmService->UpdateBgmForFolder(nullptr);
+            return TaskResult<void>::Completed();
+        }
         // Going up: land on the folder just left instead of the first entry, so
         // stepping out of a folder does not lose the user's place. The current
         // directory is read here, on the IO thread, because that is the thread
@@ -965,7 +1169,11 @@ void RomBrowserController::HandleNavigateTrigger()
                 }
             }
         }
-        if (strcmp(_navigatePath, "/") != 0) // can't f_stat on root dir
+        // can't f_stat on a root dir: "/", "fat:/", "gba:/"
+        const TCHAR* volumeColon = strchr(_navigatePath, ':');
+        bool isRoot = strcmp(_navigatePath, "/") == 0
+            || (volumeColon && (volumeColon[1] == 0 || (volumeColon[1] == '/' && volumeColon[2] == 0)));
+        if (!isRoot)
         {
             FILINFO fileInfo;
             if (f_stat(_navigatePath, &fileInfo) != FR_OK)
@@ -979,6 +1187,7 @@ void RomBrowserController::HandleNavigateTrigger()
             }
         }
         f_chdir(_navigatePath);
+        f_getcwd(_cwdPath, sizeof(_cwdPath) / sizeof(TCHAR));
         SdFolderFactory sdFolderFactory { &_fileTypeProvider };
         _newSdFolder = sdFolderFactory.CreateFromPath(".");
         if (_newSdFolder)

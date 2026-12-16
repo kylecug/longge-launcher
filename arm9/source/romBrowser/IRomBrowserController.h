@@ -1,4 +1,5 @@
 #pragma once
+#include "BrowserPage.h"
 #include "core/SharedPtr.h"
 #include "services/settings/AppSettings.h"
 #include "picoLoader7.h"
@@ -156,6 +157,14 @@ public:
     virtual void ToggleHiddenOfSelected() = 0;
     /// @brief Leaves for the GBA slot page.
     virtual void GotoGbaSlot() = 0;
+
+    /// @brief The page of the main screen shown now, and the page switches L and R make.
+    virtual BrowserPage GetPage() const = 0;
+    virtual void SetPage(BrowserPage page) = 0;
+    virtual void NextPage() = 0;
+    virtual void PreviousPage() = 0;
+    /// @brief The GBA pages exist only on a console with a GBA slot.
+    virtual bool IsPageAvailable(BrowserPage page) const = 0;
 
     virtual void Update() = 0;
 

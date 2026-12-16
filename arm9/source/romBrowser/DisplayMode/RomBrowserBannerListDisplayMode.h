@@ -26,7 +26,7 @@ public:
     {
         int width, height, spacing;
         romBrowserViewFactory->GetBannerListItemSize(width, height, spacing);
-        auto recyclerView = RecyclerView::CreateShared(0, 0, 256, 192, RecyclerView::Mode::VerticalList);
+        auto recyclerView = RecyclerView::CreateShared(0, 16, 256, 192 - 16, RecyclerView::Mode::VerticalList);
         if (_kind == BannerListFileRecyclerAdapter::Kind::Banner)
         {
             recyclerView->SetPadding(0, 3);

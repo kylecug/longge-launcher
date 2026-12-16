@@ -12,6 +12,7 @@ class VramContext;
 class VBlankTextureLoader;
 class RomBrowserViewModel;
 class IThemeFileIconFactory;
+class RomBrowserAppBarViewModel;
 class FileRecyclerAdapter;
 class IRomBrowserItemViewModel;
 class ISelectionHighlight;
@@ -53,6 +54,9 @@ public:
         int startButtonCount, int endButtonCount) const = 0;
 
     virtual SharedPtr<BannerView> CreateFileInfoView() const = 0;
+    /// @brief The strip with the names of the pages along the top of the main screen, or
+    ///        nothing for a theme that has none.
+    virtual SharedPtr<View> CreatePageTabsView(RomBrowserAppBarViewModel* viewModel) const { return nullptr; }
 
     virtual SharedPtr<RecyclerViewBase> CreateCoverFlowRecyclerView() const = 0;
 

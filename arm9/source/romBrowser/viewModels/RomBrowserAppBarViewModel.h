@@ -28,6 +28,9 @@ public:
         _romBrowserController->GotoGbaSlot();
     }
 
+    BrowserPage GetPage() const { return _romBrowserController->GetPage(); }
+    bool IsPageAvailable(BrowserPage page) const { return _romBrowserController->IsPageAvailable(page); }
+
     constexpr RomBrowserLayout GetRomBrowserLayout() const
     {
         return _romBrowserController->GetRomBrowserDisplaySettings().layout;

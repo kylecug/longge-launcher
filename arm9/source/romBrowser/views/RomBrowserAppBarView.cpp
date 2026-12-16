@@ -21,8 +21,12 @@ RomBrowserAppBarView::RomBrowserAppBarView(
     : _viewModel(viewModel)
 {
     // The four icon buttons (back, menu, display settings, GBA slot) are gone: B goes up a
-    // level, Y opens the menu, START has the display settings and the GBA slot page. The
-    // bar is left as an empty container so the focus code around it keeps working.
+    // level, Y opens the menu, START has the display settings and the GBA slot page. What
+    // is left of the bar is the strip with the pages, which L and R move along; it takes no
+    // focus, so the focus code around it keeps working.
+    SharedPtr<View> tabs = romBrowserViewFactory->CreatePageTabsView(_viewModel);
+    if (tabs)
+        AddChildTail(tabs.GetPointer());
 }
 
 void RomBrowserAppBarView::InitVram(const VramContext& vramContext)
