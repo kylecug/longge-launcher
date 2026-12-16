@@ -35,6 +35,8 @@ The `material` type theme is a pure Material Design 3 theme. It will be fully th
 ## Modern type
 The `modern` type has small, tight rows, a card for the highlighted game on the top screen, and an accent colour that follows the icon of the highlighted game. `style` picks one of three looks: `night` (dark), `mist` (light) or `handheld` (warm, like an old handheld). `primaryColor` is only the colour used before an icon has loaded. The three ready-made themes are `modern-night`, `modern-mist` and `modern-handheld`.
 
+`accentFromUserColor` (true or false, default false): with `"accentFollowsIcon": false`, the accent is the favourite colour set in the DS user settings, instead of `primaryColor`. The ready-made `longge` theme uses it: a near-black blue gradient page with a ring around the highlighted row, the look of the Longge DS pages.
+
 ```json
 {
     "type": "modern",

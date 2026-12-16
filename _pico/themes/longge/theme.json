@@ -1,0 +1,27 @@
+{
+    "type": "modern",
+    "style": "night",
+    "name": "龙格 Longge",
+    "description": "近黑深蓝渐变底，强调色跟随 DS 的个人颜色。",
+    "author": "kylecug",
+    "primaryColor": {
+        "r": 48,
+        "g": 186,
+        "b": 243
+    },
+    "accentFollowsIcon": false,
+    "accentFromUserColor": true,
+    "colors": {
+        "background": "#212942",
+        "backgroundBottom": "#081018",
+        "surface": "#313952",
+        "surfaceHigh": "#4A5273",
+        "text": "#F7F7FF",
+        "textDim": "#A5ADC6",
+        "outline": "#5A6384",
+        "topFrom": "#212942",
+        "topTo": "#081018"
+    },
+    "focus": "ring",
+    "cornerPercent": 50
+}

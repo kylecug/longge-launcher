@@ -5,6 +5,7 @@
 ### [Unreleased]
 
 #### Changed
+- Longge theme (`longge`): the near-black blue gradient look of the Longge DS pages, with the accent taken from the DS user's favourite colour (`accentFromUserColor` in `theme.json`, see [Themes.md](docs/Themes.md#modern-type)).
 - Longge DS 0.15: the frame meter is off (UI_FRAME_METER=1 turns it back on), and
   the GBA border's bottom left no longer shows the handoff debug codes ("DS x W ok C ok"): it
   says "battery low" when it is, or that the clock didn't reach the cart. 0.14 was checked on

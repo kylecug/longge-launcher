@@ -1,5 +1,7 @@
 #include "common.h"
+#include <nds/system.h>
 #include "common.h"
+#include <nds/system.h>
 #include <memory>
 #include "fat/File.h"
 #include "json/ArduinoJson.h"
@@ -97,6 +99,28 @@ static int lookupName(const char* text, const char* const* names, int count, int
     return fallback;
 }
 
+// The DS favourite colours, as the DS menu shows them (the Longge theme's accent)
+static Rgb<8, 8, 8> userAccentColor()
+{
+    static const u8 kFavoriteColors[16][3] =
+    {
+        { 0x61, 0x82, 0x9A }, { 0xBA, 0x49, 0x00 }, { 0xFB, 0x00, 0x18 }, { 0xFB, 0x8A, 0xFB },
+        { 0xFB, 0x92, 0x00 }, { 0xF3, 0xE3, 0x00 }, { 0xAA, 0xFB, 0x00 }, { 0x00, 0xFB, 0x00 },
+        { 0x00, 0xA2, 0x38 }, { 0x49, 0xDB, 0x8A }, { 0x30, 0xBA, 0xF3 }, { 0x00, 0x59, 0xF3 },
+        { 0x00, 0x00, 0x92 }, { 0x8A, 0x00, 0xD3 }, { 0xD3, 0x00, 0xEB }, { 0xFB, 0x00, 0x92 }
+    };
+    int index = PersonalData->theme & 15;
+    int r = kFavoriteColors[index][0], g = kFavoriteColors[index][1], b = kFavoriteColors[index][2];
+    // the dark blue and the dark purple are too dark to read on a dark page: lighten them
+    if (r + g + b < 300)
+    {
+        r += (255 - r) * 90 / 256;
+        g += (255 - g) * 90 / 256;
+        b += (255 - b) * 90 / 256;
+    }
+    return Rgb<8, 8, 8>(r, g, b);
+}
+
 static void parseModernLook(const JsonDocument& json, ModernLook& look)
 {
     static const char* const kStyles[] = { "night", "mist", "handheld" };
@@ -170,7 +194,10 @@ static std::unique_ptr<ThemeInfo> fromJson(const TCHAR* folderName, const JsonDo
         json[KEY_NAME] | "",
         json[KEY_DESCRIPTION] | "",
         json[KEY_AUTHOR] | "",
-        parseColor(json[KEY_PRIMARY_COLOR], Rgb<8, 8, 8>(0xFF, 0xFF, 0xFF)),
+        // "accentFromUserColor": the accent is the DS user's favourite colour, not primaryColor
+        (json["accentFromUserColor"] | false)
+            ? userAccentColor()
+            : parseColor(json[KEY_PRIMARY_COLOR], Rgb<8, 8, 8>(0xFF, 0xFF, 0xFF)),
         // the settings screen goes by this; a modern theme's own look decides it
         themeType == ThemeType::Modern
             ? !look.IsLight()
