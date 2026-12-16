@@ -13,7 +13,11 @@ on:
 jobs:
   pico_launcher:
     runs-on: ubuntu-latest
-    container: skylyrac/blocksds:slim-v1.16.0
+    container:
+      image: ghcr.io/kylecug/longge-build:blocksds-1.16.0
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     name: Build Pico Launcher
     steps:
       - name: Checkout repo
@@ -26,8 +30,6 @@ jobs:
           make longge-ds
       - name: Build the CJK fallback font
         run: |
-          apt-get update
-          apt-get -y --no-upgrade install python3 pcf2bdf xfonts-wqy
           mkdir -p _pico/fonts
           python3 tools/make_cjk_font.py --output _pico/fonts/cjk.nft2
           cp licenses/wqy-bitmap-song.txt _pico/fonts/LICENSE-wqy-bitmap-song.txt
