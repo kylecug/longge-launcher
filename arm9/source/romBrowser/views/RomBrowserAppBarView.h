@@ -24,6 +24,7 @@ public:
 
 private:
     RomBrowserAppBarViewModel* _viewModel;
+    SharedPtr<View> _tabs;
 
     RomBrowserAppBarView(
         RomBrowserAppBarViewModel* viewModel, const RomBrowserDisplayMode& displayMode,

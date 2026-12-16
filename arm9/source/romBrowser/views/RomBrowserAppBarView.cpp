@@ -24,9 +24,11 @@ RomBrowserAppBarView::RomBrowserAppBarView(
     // level, Y opens the menu, START has the display settings and the GBA slot page. What
     // is left of the bar is the strip with the pages, which L and R move along; it takes no
     // focus, so the focus code around it keeps working.
-    SharedPtr<View> tabs = romBrowserViewFactory->CreatePageTabsView(_viewModel);
-    if (tabs)
-        AddChildTail(tabs.GetPointer());
+    // The children of a container are not owned by it: the strip is kept here, or it would be
+    // freed at the end of this constructor and the container would hold a dangling child.
+    _tabs = romBrowserViewFactory->CreatePageTabsView(_viewModel);
+    if (_tabs)
+        AddChildTail(_tabs.GetPointer());
 }
 
 void RomBrowserAppBarView::InitVram(const VramContext& vramContext)
