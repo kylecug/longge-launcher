@@ -20,6 +20,18 @@
 #include "GbaVolume.h"
 #include "FileOpsProcess.h"
 
+// Both engines show one 256x192 16 bit bitmap on BG3 (mode 5), as the GBA slot pages do
+#define REG_DISPCNT_A       (*(vu32*)0x04000000)
+#define REG_DISPCNT_B       (*(vu32*)0x04001000)
+#define REG_BG3CNT_A        (*(vu16*)0x0400000E)
+#define REG_BG3CNT_B        (*(vu16*)0x0400100E)
+#define REG_BLDCNT_A        (*(vu16*)0x04000050)
+#define REG_BLDCNT_B        (*(vu16*)0x04001050)
+#define REG_MASTER_BRIGHT_A (*(vu16*)0x0400006C)
+#define REG_MASTER_BRIGHT_B (*(vu16*)0x0400106C)
+#define DISPCNT_BITMAP_BG3  (0x10000 | 5 | (1 << 11))
+#define BG3CNT_BMP16_256    ((1 << 14) | (1 << 7) | (1 << 2))
+
 FileActionRequest gFileActionRequest;
 FileClipboard gFileClipboard;
 FileResume gFileResume;
@@ -65,7 +77,7 @@ namespace
     }
 
     /// @brief Progress with the cancel key, and the answers to "it exists already".
-    class Progress : public IFileProgress
+    class OpProgress : public IFileProgress
     {
     public:
         const char* operation = "";
@@ -147,7 +159,7 @@ namespace
 
     void doPaste(const FileActionRequest& request)
     {
-        Progress progress;
+        OpProgress progress;
         progress.operation = request.cut ? ui::T("Moving", "正在移动") : ui::T("Copying", "正在复制");
         int items = (int)request.items.size();
         FileResult last = FileResult::Ok;
@@ -187,7 +199,7 @@ namespace
         if (!ui::Confirm(ui::T("Delete for good?", "确定永久删除？"), title, ui::T("Delete", "删除"),
             ui::T("Cancel", "取消"), true))
             return;
-        Progress progress;
+        OpProgress progress;
         progress.operation = ui::T("Deleting", "正在删除");
         FileResult last = FileResult::Ok;
         int failed = 0;
@@ -254,7 +266,7 @@ namespace
         if (stat.isDir)
         {
             FolderTotals totals;
-            Progress progress;
+            OpProgress progress;
             progress.operation = ui::T("Counting", "正在统计");
             bool whole = fileOps_measure(path, totals, &progress);
             ui::EndPanel();
