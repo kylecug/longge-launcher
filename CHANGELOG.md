@@ -4,6 +4,8 @@
 
 ### [Unreleased]
 
+### [enhanced-v1.12.0]
+
 #### Added
 - START, Unknown: lists the files with an extension the launcher does not know, to copy, move, rename or delete them with SELECT (A does nothing on them).
 - The text reader scrolls smoothly: Up and Down glide a line at a time (hold to keep going, the two screens stay one flow), and Auto scroll (was Auto turn) moves the text slowly upward at the chosen seconds per page. Left and Right still turn pages.
