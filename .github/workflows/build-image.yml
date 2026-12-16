@@ -18,8 +18,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build
-        run: docker build -t ghcr.io/${{ github.repository_owner }}/longge-build:blocksds-1.16.0 docker
+        run: export DOCKER_CONFIG=$(mktemp -d) && docker build -t ghcr.io/${{ github.repository_owner }}/longge-build:blocksds-1.16.0 docker
       - name: Push
         run: |
+          export DOCKER_CONFIG=$(mktemp -d)
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker push ghcr.io/${{ github.repository_owner }}/longge-build:blocksds-1.16.0
