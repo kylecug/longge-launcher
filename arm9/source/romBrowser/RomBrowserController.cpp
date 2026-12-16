@@ -30,6 +30,8 @@
 #include "fat/Directory.h"
 #include "fileOps/FileOps.h"
 #include "fileOps/GbaVolume.h"
+#include "gbaSlot/GbaNor.h"
+#include "FileType/Nor/NorFileType.h"
 #include "fileOps/FileOpsProcess.h"
 #include "services/process/ProcessManager.h"
 
@@ -67,6 +69,17 @@ void RomBrowserController::LaunchFile(const FileInfo& fileInfo, const char* game
         _pagePaths[(int)BrowserPage::Favorites][0] = 0;
         _page = BrowserPage::NdsSd;
         NavigateToPath(fullPath);
+        return;
+    }
+    if (_page == BrowserPage::GbaNor)
+    {
+        // the GBA slot page starts it: the firmware finds the game in its NOR by this name
+        TCHAR gamePath[300];
+        strlcpy(gamePath, "nor:", sizeof(gamePath) / sizeof(TCHAR));
+        strlcat(gamePath, fileInfo.GetFileName(), sizeof(gamePath) / sizeof(TCHAR));
+        _appSettingsService->GetAppSettings().gbaGame = gamePath;
+        SaveAppSettingsAsync();
+        GotoGbaSlot();
         return;
     }
     if (_page == BrowserPage::GbaSd)
@@ -557,7 +570,7 @@ void RomBrowserController::ShowMenu()
     // the favorites page is a list of paths: what the menu does is done in the game's folder
     if (_page == BrowserPage::Favorites || _page == BrowserPage::GbaNor)
     {
-        PostToast(_page == BrowserPage::Favorites ? "Open the game's folder first" : "Not for NOR games yet");
+        PostToast(_page == BrowserPage::Favorites ? "Open the game's folder first" : "NOR games: write or delete on the cart");
         return;
     }
     _stateMachine.Fire(RomBrowserStateTrigger::ShowMenu);
@@ -1045,6 +1058,29 @@ __attribute__((noinline)) std::unique_ptr<SdFolder> RomBrowserController::Create
     return std::make_unique<SdFolder>(fileInfos, count);
 }
 
+__attribute__((noinline)) std::unique_ptr<SdFolder> RomBrowserController::CreateNorFolder()
+{
+    // on the heap: this runs on the io thread, whose stack is small
+    auto games = std::make_unique<std::vector<GbaNorGame>>();
+    int error = GbaNor::Load(*games);
+    if (error != 0)
+        PostToast(error == -1 ? "No Supercard found" : error == -2 ? "No NOR games on the cart" : "NOR table unreadable");
+    auto fileInfos = (FileInfo**)malloc(sizeof(FileInfo*) * (games->size() + 1));
+    int count = 0;
+    if (fileInfos)
+    {
+        // nothing on the card stands behind these entries
+        auto none = std::make_unique<FILINFO>();
+        memset(none.get(), 0, sizeof(FILINFO));
+        for (const auto& game : *games)
+        {
+            fileInfos[count++] = new FileInfo(game.name, &NorFileType::sInstance,
+                FastFileRef(nullptr, none.get()), 0);
+        }
+    }
+    return std::make_unique<SdFolder>(fileInfos, count);
+}
+
 __attribute__((noinline)) bool RomBrowserController::PrepareVirtualPage(const TCHAR* path)
 {
     bool favorites = !strncmp(path, "fav:", 4);
@@ -1078,9 +1114,7 @@ __attribute__((noinline)) bool RomBrowserController::PrepareVirtualPage(const TC
     }
     else
     {
-        // the Supercard's NOR games are listed from a later step on
-        auto files = (FileInfo**)malloc(sizeof(FileInfo*));
-        _newSdFolder = std::make_unique<SdFolder>(files, 0);
+        _newSdFolder = CreateNorFolder();
     }
     StringUtil::Copy(_cwdPath, favorites ? "fav:" : "nor:", sizeof(_cwdPath) / sizeof(TCHAR));
     return true;

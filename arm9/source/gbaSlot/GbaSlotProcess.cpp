@@ -60,6 +60,8 @@ extern u8 gDldiStub[];
 
 // the first Longge SC that opens the game picked here
 #define LONGGE_LAUNCH_VERSION 65
+// the first Longge SC that opens a NOR game picked here
+#define LONGGE_NOR_LAUNCH_VERSION 67
 
 // The DS favourite colours, as the DS menu shows them
 static const u8 kFavoriteColors[16][3] =
@@ -183,7 +185,8 @@ void GbaSlotProcess::Run()
     _saveBackup = appSettings.gbaSaveBackup;
     _sounds = appSettings.gbaSounds;
     copyUtf8(_game, sizeof(_game), appSettings.gbaGame.GetString());
-    if (strncmp(_game, "gba:/", 5))
+    // a game of the Supercard's card ("gba:/...") or of its NOR flash ("nor:<name>")
+    if (strncmp(_game, "gba:/", 5) && strncmp(_game, "nor:", 4))
         _game[0] = 0;
 
     int theme = PersonalData->theme & 15;
@@ -1145,8 +1148,17 @@ void GbaSlotProcess::BuildHandoff(t_lg_handoff& h, const Clock& clock, int batte
         copyUtf8(rows[n++], 48, row);
     }
 
-    // the game picked here: the firmware opens it at once (v0.65 on)
-    if (_game[0] && _cart.longgeVersion >= LONGGE_LAUNCH_VERSION)
+    // the game picked here: the firmware opens it at once (v0.65 on; a NOR game from v0.67 on)
+    if (_game[0] && !strncmp(_game, "nor:", 4))
+    {
+        if (_cart.longgeVersion >= LONGGE_NOR_LAUNCH_VERSION)
+        {
+            copyUtf8(h.launch_path, sizeof(h.launch_path), "NOR:");
+            int used = strlen(h.launch_path);
+            copyUtf8(h.launch_path + used, sizeof(h.launch_path) - used, _game + 4);
+        }
+    }
+    else if (_game[0] && _cart.longgeVersion >= LONGGE_LAUNCH_VERSION)
         copyUtf8(h.launch_path, sizeof(h.launch_path), _game + 4); // without "gba:"
 
     h.checksum = lgh_checksum((const volatile uint32_t*)&h, sizeof(h) / 4);
@@ -1556,11 +1568,20 @@ void GbaSlotProcess::Launch()
         return;
     }
 
+    if (!strncmp(_game, "nor:", 4) && _cart.longgeVersion < LONGGE_NOR_LAUNCH_VERSION)
+    {
+        ui::Play(ui::Sfx::Error);
+        ui::Alert(T("Firmware too old", "固件版本太旧"),
+            T("Starting a NOR game from here needs Longge SC v0.67", "从这里启动 NOR 游戏需要 Longge SC v0.67"),
+            ui::AlertKind::Warning);
+        return;
+    }
+
     _changed = true; // keep what was used, also the defaults
     SaveSettings();
 
     // the picked game's save to the DS card first, while the SD card is still ours
-    if (_cart.superFw && _game[0] && _saveBackup)
+    if (_cart.superFw && _game[0] && _saveBackup && !strncmp(_game, "gba:", 4))
     {
         ui::Busy(T("Backing up the save", "正在备份存档"), path_name(_game));
         bool ok = MountGba();

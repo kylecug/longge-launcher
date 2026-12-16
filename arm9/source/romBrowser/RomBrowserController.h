@@ -273,6 +273,8 @@ private:
     /// @brief The games marked favorite, as a listing of the DS card's root: each one's name is
     ///        its path from the root.
     std::unique_ptr<SdFolder> CreateFavoritesFolder();
+    /// @brief The games of the Supercard's NOR flash, listed from the firmware's table.
+    std::unique_ptr<SdFolder> CreateNorFolder();
     /// @brief The folder or page the navigation is about to read is not a folder of the DS
     ///        card: "fav:" and "nor:" are listings of their own, "gba:" the Supercard's card.
     bool PrepareVirtualPage(const TCHAR* path);
