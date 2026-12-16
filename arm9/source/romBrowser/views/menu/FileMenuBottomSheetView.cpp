@@ -49,7 +49,7 @@ namespace
 // In the order of FileMenuBottomSheetView::Item.
 static constexpr SettingsEntry kEntries[] =
 {
-    { "Multi-select", 0, 0 },
+    { "Select", 0, 0 },
     { "Select all", 0, 1 },
     { "Copy", 1, 0 },
     { "Cut", 1, 1 },
@@ -58,13 +58,13 @@ static constexpr SettingsEntry kEntries[] =
     { "New folder", 3, 0 },
     { "Delete", 3, 1 },
     { "Info", 4, 0 },
-    { "Clear marks", 4, 1 }
+    { "Clear", 4, 1 }
 };
 
 // The line under the grid explains the focused entry.
 static const char* const kNotes[] =
 {
-    "Then A marks and unmarks items, nothing opens.",
+    "On: A marks and unmarks items, nothing opens.",
     "Marks everything in this folder.",
     "Copies the marked items, or the highlighted one.",
     "Like Copy, but the originals go once pasted.",
@@ -73,7 +73,7 @@ static const char* const kNotes[] =
     "Makes a folder here.",
     "Deletes the marked items, or the highlighted one.",
     "Size, date and what a folder holds.",
-    "Unmarks everything."
+    "Unmarks everything that is marked."
 };
 
 bool FileMenuBottomSheetView::IsEnabled(int index) const
