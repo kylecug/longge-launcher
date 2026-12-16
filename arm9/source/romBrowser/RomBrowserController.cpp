@@ -1075,7 +1075,7 @@ __attribute__((noinline)) std::unique_ptr<SdFolder> RomBrowserController::Create
         for (const auto& game : *games)
         {
             fileInfos[count++] = new FileInfo(game.name, &NorFileType::sInstance,
-                FastFileRef(nullptr, none.get()), 0);
+                FastFileRef((FATFS*)nullptr, none.get()), 0);
         }
     }
     return std::make_unique<SdFolder>(fileInfos, count);
