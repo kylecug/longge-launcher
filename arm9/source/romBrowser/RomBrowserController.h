@@ -5,6 +5,8 @@
 #include "viewModels/RomBrowserViewModel.h"
 #include "RomBrowserStateMachine.h"
 #include "core/task/TaskQueue.h"
+#include <string>
+#include <vector>
 #include "IRomBrowserController.h"
 #include "CoverRepository.h"
 #include "IconRepository.h"
@@ -124,6 +126,20 @@ public:
     void NextPage() override;
     void PreviousPage() override;
     bool IsPageAvailable(BrowserPage page) const override;
+    void ShowFileMenu() override;
+    void HideFileMenu() override;
+    bool CanUseFileMenu() const override;
+    bool IsMultiSelect() const override { return _multiSelect; }
+    void SetMultiSelect(bool multiSelect) override;
+    void ToggleMark(const char* name) override;
+    void MarkAll() override;
+    void ClearMarks() override;
+    u32 GetMarkedCount() const override { return (u32)_marked.size(); }
+    u32 GetTargetCount() const override;
+    bool IsTargetAGame() const override;
+    void CopyToClipboard(bool cut) override;
+    u32 GetClipboardCount() const override { return (u32)gFileClipboard.items.size(); }
+    void RunFileAction(FileAction action) override;
 
     void Update() override;
     /// @brief Starts a game data save that was waiting for the one before it.
@@ -246,6 +262,12 @@ private:
     TCHAR _pagePaths[(int)BrowserPage::Count][256] = {};
     /// @brief The folder shown, as the io thread read it after the last navigation.
     TCHAR _cwdPath[256] = "";
+    /// @brief Marked items (names in the folder shown) and whether A marks instead of opening.
+    std::vector<std::string> _marked;
+    bool _multiSelect = false;
+    /// @brief The full paths an action is about.
+    std::vector<std::string> GetTargetPaths() const;
+    const FileInfo* GetSelectedItem() const;
     /// @brief The GBA card is given back on the next navigation (the GBA page was left).
     bool _gbaUnmountPending = false;
     /// @brief The games marked favorite, as a listing of the DS card's root: each one's name is

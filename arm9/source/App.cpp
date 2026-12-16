@@ -36,6 +36,7 @@
 #include "romBrowser/views/deleteconfirm/DeleteConfirmBottomSheetView.h"
 #include "romBrowser/views/menu/MenuBottomSheetView.h"
 #include "romBrowser/views/menu/GlobalSettingsBottomSheetView.h"
+#include "romBrowser/views/menu/FileMenuBottomSheetView.h"
 #include "gui/FrameRate.h"
 #include "romBrowser/views/about/AboutBottomSheetView.h"
 #include "romBrowser/views/savepicker/SavePickerBottomSheetView.h"
@@ -616,6 +617,16 @@ void App::HandleTrigger(RomBrowserStateTrigger trigger, RomBrowserState newState
             HandleHideMenuTrigger();
             break;
         }
+        case RomBrowserStateTrigger::ShowFileMenu:
+        {
+            HandleShowFileMenuTrigger();
+            break;
+        }
+        case RomBrowserStateTrigger::HideFileMenu:
+        {
+            HandleHideMenuTrigger();
+            break;
+        }
         case RomBrowserStateTrigger::HideMenu:
         {
             HandleHideMenuTrigger();
@@ -688,6 +699,14 @@ void App::HandleShowGlobalSettingsTrigger()
 {
     auto viewModel = SharedPtr<GlobalSettingsViewModel>::MakeShared(&_romBrowserController);
     auto dialog = GlobalSettingsBottomSheetView::CreateShared(
+        std::move(viewModel), &_theme->GetMaterialColorScheme(), _theme->GetFontRepository());
+    _dialogPresenter.ShowDialog(std::move(dialog));
+}
+
+void App::HandleShowFileMenuTrigger()
+{
+    auto viewModel = SharedPtr<FileMenuViewModel>::MakeShared(&_romBrowserController);
+    auto dialog = FileMenuBottomSheetView::CreateShared(
         std::move(viewModel), &_theme->GetMaterialColorScheme(), _theme->GetFontRepository());
     _dialogPresenter.ShowDialog(std::move(dialog));
 }
@@ -832,7 +851,8 @@ void App::HandleHideSavePickerTrigger()
 void App::CloseSheetIfLeavingMenu()
 {
     auto previousState = _romBrowserController.GetStateMachine().GetPreviousState();
-    if (previousState == RomBrowserState::Menu || previousState == RomBrowserState::GlobalSettings)
+    if (previousState == RomBrowserState::Menu || previousState == RomBrowserState::GlobalSettings
+        || previousState == RomBrowserState::FileMenu)
         _dialogPresenter.CloseDialog();
 }
 
@@ -1252,8 +1272,9 @@ void App::HandleInput()
         _romBrowserController.ShowGlobalSettings();
     }
 
-    // SELECT on its own, let go without A, moves to the next layout. SELECT + A
-    // stays the random game, so a press of A while it is held spends the press.
+    // SELECT on its own, let go without A, opens the file menu (marking, copy, paste, delete,
+    // rename, ...). SELECT + A stays the random game, so a press of A while it is held spends
+    // the press. The layout is picked in the display sheet (START, Display).
     if (_inputRepeater.Triggered(InputKey::Select))
         _selectChordUsed = false;
     if (_inputRepeater.Current(InputKey::Select) && _inputRepeater.Triggered(InputKey::A))
@@ -1261,9 +1282,7 @@ void App::HandleInput()
     if (_inputRepeater.Released(InputKey::Select) && !_selectChordUsed && !_fadeIn &&
         _romBrowserController.GetStateMachine().GetCurrentState() == RomBrowserState::Browser)
     {
-        const char* layoutName = _romBrowserController.CycleLayout();
-        if (_toast)
-            _toast->Show(layoutName);
+        _romBrowserController.ShowFileMenu();
     }
 
     if (!_inputRepeater.Current(InputKey::Start))

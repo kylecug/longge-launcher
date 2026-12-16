@@ -1,5 +1,6 @@
 #pragma once
 #include "BrowserPage.h"
+#include "fileOps/FileAction.h"
 #include "core/SharedPtr.h"
 #include "services/settings/AppSettings.h"
 #include "picoLoader7.h"
@@ -165,6 +166,26 @@ public:
     virtual void PreviousPage() = 0;
     /// @brief The GBA pages exist only on a console with a GBA slot.
     virtual bool IsPageAvailable(BrowserPage page) const = 0;
+
+    /// @brief SELECT's file menu and what it does. The marks belong to the folder shown;
+    ///        with none marked the highlighted item is what an action is about.
+    virtual void ShowFileMenu() = 0;
+    virtual void HideFileMenu() = 0;
+    /// @brief Whether the page is a folder of a card (the others are lists).
+    virtual bool CanUseFileMenu() const = 0;
+    virtual bool IsMultiSelect() const = 0;
+    virtual void SetMultiSelect(bool multiSelect) = 0;
+    virtual void ToggleMark(const char* name) = 0;
+    virtual void MarkAll() = 0;
+    virtual void ClearMarks() = 0;
+    virtual u32 GetMarkedCount() const = 0;
+    /// @brief The items an action would be about now: the marked ones, else the highlighted one.
+    virtual u32 GetTargetCount() const = 0;
+    virtual bool IsTargetAGame() const = 0;
+    virtual void CopyToClipboard(bool cut) = 0;
+    virtual u32 GetClipboardCount() const = 0;
+    /// @brief Hands the screens to FileOpsProcess for the action, which gives them back.
+    virtual void RunFileAction(FileAction action) = 0;
 
     virtual void Update() = 0;
 

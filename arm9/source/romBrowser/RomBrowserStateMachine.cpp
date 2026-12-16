@@ -29,6 +29,15 @@ bool RomBrowserStateMachine::FireDirect(RomBrowserStateTrigger trigger)
             .Trigger(RomBrowserStateTrigger::ShowSavePicker).GoesTo(RomBrowserState::SavePicker)
             .Trigger(RomBrowserStateTrigger::GotoSettingsScreen).GoesTo(RomBrowserState::GoingToSettingsScreen)
             .Trigger(RomBrowserStateTrigger::ShowGlobalSettings).GoesTo(RomBrowserState::GlobalSettings)
+            .Trigger(RomBrowserStateTrigger::ShowFileMenu).GoesTo(RomBrowserState::FileMenu)
+        // SELECT's file menu: what is picked from it is done by the sheet itself, by the delete
+        // sheet of a game, by the game's info, or by a process of its own for the dialogs.
+        .In(RomBrowserState::FileMenu)
+            .Trigger(RomBrowserStateTrigger::HideFileMenu).GoesTo(RomBrowserState::Browser)
+            .Trigger(RomBrowserStateTrigger::ChangeDisplayMode).GoesTo(RomBrowserState::Browser)
+            .Trigger(RomBrowserStateTrigger::ShowDeleteConfirm).GoesTo(RomBrowserState::DeleteConfirm)
+            .Trigger(RomBrowserStateTrigger::ShowGameInfo).GoesTo(RomBrowserState::GameInfo)
+            .Trigger(RomBrowserStateTrigger::GotoGbaSlot).GoesTo(RomBrowserState::GoingToSettingsScreen)
         // START's settings sheet hands over to the theme screen or the display sheet.
         .In(RomBrowserState::GlobalSettings)
             .Trigger(RomBrowserStateTrigger::HideGlobalSettings).GoesTo(RomBrowserState::Browser)

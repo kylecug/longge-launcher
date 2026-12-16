@@ -10,6 +10,12 @@ void RomBrowserItemViewModel::Activate()
     {
         auto& fileInfoManager = _romBrowserController->GetRomBrowserViewModel()->GetFileInfoManager();
         const auto& item = fileInfoManager.GetItem(_index);
+        if (_romBrowserController->IsMultiSelect())
+        {
+            // marking: A picks and drops items, nothing opens
+            _romBrowserController->ToggleMark(item.GetFileName());
+            return;
+        }
         if (item.GetFileType()->GetClassification() == FileTypeClassification::Folder)
         {
             _romBrowserController->NavigateToPath(item.GetFileName());

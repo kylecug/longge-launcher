@@ -173,6 +173,7 @@ private:
     void HandleShowGameInfoTrigger();
     void HandleHideGameInfoTrigger();
     void HandleShowGlobalSettingsTrigger();
+    void HandleShowFileMenuTrigger();
     void HandleShowDisplaySettingsTrigger();
     void HandleHideDisplaySettingsTrigger();
     void HandleShowRecentsTrigger();

@@ -10,6 +10,7 @@
 #include "settings/SettingsProcess.h"
 #include "viewer/ViewerProcess.h"
 #include "gbaSlot/GbaSlotProcess.h"
+#include "fileOps/FileOpsProcess.h"
 #include "ProcessFactory.h"
 
 namespace di = boost::di;
@@ -48,3 +49,4 @@ REGISTER_PROCESS(PicoLoaderProcess);
 REGISTER_PROCESS(SettingsProcess);
 REGISTER_PROCESS(ViewerProcess);
 REGISTER_PROCESS(GbaSlotProcess);
+REGISTER_PROCESS(FileOpsProcess);

@@ -16,5 +16,6 @@ enum class RomBrowserState
     Menu,
     About,
     SavePicker,
-    GlobalSettings
+    GlobalSettings,
+    FileMenu
 };

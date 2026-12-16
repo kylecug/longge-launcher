@@ -25,6 +25,10 @@ private:
     RomBrowserAppBarViewModel* _viewModel;
     const MaterialColorScheme* _materialColorScheme;
     SharedPtr<Label2DView> _labels[(int)BrowserPage::Count];
+    /// @brief How many items are marked, at the right end while marking.
+    SharedPtr<Label2DView> _markLabel;
+    char _markText[16] = "";
+    int _markedShown = -1;
 
     PageTabsView(RomBrowserAppBarViewModel* viewModel, const MaterialColorScheme* materialColorScheme,
         const IFontRepository* fontRepository);

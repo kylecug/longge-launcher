@@ -29,6 +29,8 @@ public:
     }
 
     BrowserPage GetPage() const { return _romBrowserController->GetPage(); }
+    bool IsMultiSelect() const { return _romBrowserController->IsMultiSelect(); }
+    u32 GetMarkedCount() const { return _romBrowserController->GetMarkedCount(); }
     bool IsPageAvailable(BrowserPage page) const { return _romBrowserController->IsPageAvailable(page); }
 
     constexpr RomBrowserLayout GetRomBrowserLayout() const

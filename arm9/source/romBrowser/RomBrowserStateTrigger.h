@@ -29,5 +29,7 @@ enum class RomBrowserStateTrigger
     ShowSavePicker,
     HideSavePicker,
     ShowGlobalSettings,
-    HideGlobalSettings
+    HideGlobalSettings,
+    ShowFileMenu,
+    HideFileMenu
 };

@@ -30,6 +30,8 @@
 #include "fat/Directory.h"
 #include "fileOps/FileOps.h"
 #include "fileOps/GbaVolume.h"
+#include "fileOps/FileOpsProcess.h"
+#include "services/process/ProcessManager.h"
 
 RomBrowserController::RomBrowserController(
     IAppSettingsService* appSettingsService, IGameDataService* gameDataService,
@@ -754,6 +756,172 @@ void RomBrowserController::GotoGbaSlot()
     _stateMachine.Fire(RomBrowserStateTrigger::GotoGbaSlot);
 }
 
+const FileInfo* RomBrowserController::GetSelectedItem() const
+{
+    if (!_romBrowserViewModel.IsValid())
+        return nullptr;
+    int selectedItem = _romBrowserViewModel->GetSelectedItem();
+    if (selectedItem < 0)
+        return nullptr;
+    return &_romBrowserViewModel->GetFileInfoManager().GetItem(selectedItem);
+}
+
+bool RomBrowserController::CanUseFileMenu() const
+{
+    return _page == BrowserPage::NdsSd || _page == BrowserPage::GbaSd;
+}
+
+void RomBrowserController::ShowFileMenu()
+{
+    if (!CanUseFileMenu())
+    {
+        PostToast(_page == BrowserPage::Favorites ? "Open the game's folder first" : "Not for this page");
+        return;
+    }
+    _stateMachine.Fire(RomBrowserStateTrigger::ShowFileMenu);
+}
+
+void RomBrowserController::HideFileMenu()
+{
+    _stateMachine.Fire(RomBrowserStateTrigger::HideFileMenu);
+}
+
+void RomBrowserController::SetMultiSelect(bool multiSelect)
+{
+    _multiSelect = multiSelect;
+    if (!multiSelect)
+        _marked.clear();
+    PostToast(multiSelect ? "A marks, SELECT for the menu" : "Marks cleared");
+}
+
+void RomBrowserController::ToggleMark(const char* name)
+{
+    for (size_t i = 0; i < _marked.size(); i++)
+    {
+        if (_marked[i] == name)
+        {
+            _marked.erase(_marked.begin() + i);
+            char text[48];
+            mini_snprintf(text, sizeof(text), "Unmarked: %d", (int)_marked.size());
+            PostToast(text);
+            return;
+        }
+    }
+    _marked.push_back(name);
+    char text[48];
+    mini_snprintf(text, sizeof(text), "Marked: %d", (int)_marked.size());
+    PostToast(text);
+}
+
+void RomBrowserController::MarkAll()
+{
+    if (!_romBrowserViewModel.IsValid())
+        return;
+    _marked.clear();
+    auto& manager = _romBrowserViewModel->GetFileInfoManager();
+    for (u32 i = 0; i < manager.GetItemCount(); i++)
+        _marked.push_back(manager.GetItem(i).GetFileName());
+    char text[48];
+    mini_snprintf(text, sizeof(text), "Marked: %d", (int)_marked.size());
+    PostToast(text);
+}
+
+void RomBrowserController::ClearMarks()
+{
+    _marked.clear();
+    PostToast("Marks cleared");
+}
+
+std::vector<std::string> RomBrowserController::GetTargetPaths() const
+{
+    std::vector<std::string> paths;
+    char path[300];
+    if (!_marked.empty())
+    {
+        for (const auto& name : _marked)
+        {
+            path_join(path, sizeof(path), _cwdPath, name.c_str());
+            paths.push_back(path);
+        }
+    }
+    else if (const FileInfo* item = GetSelectedItem())
+    {
+        path_join(path, sizeof(path), _cwdPath, item->GetFileName());
+        paths.push_back(path);
+    }
+    return paths;
+}
+
+u32 RomBrowserController::GetTargetCount() const
+{
+    if (!_marked.empty())
+        return (u32)_marked.size();
+    return GetSelectedItem() ? 1 : 0;
+}
+
+bool RomBrowserController::IsTargetAGame() const
+{
+    return _marked.empty() && GetSelectedGame() != nullptr;
+}
+
+void RomBrowserController::CopyToClipboard(bool cut)
+{
+    auto paths = GetTargetPaths();
+    if (paths.empty())
+    {
+        PostToast("Nothing selected");
+        return;
+    }
+    gFileClipboard.items = paths;
+    gFileClipboard.cut = cut;
+    char text[48];
+    mini_snprintf(text, sizeof(text), cut ? "Cut: %d" : "Copied: %d", (int)paths.size());
+    PostToast(text);
+    _marked.clear();
+}
+
+void RomBrowserController::RunFileAction(FileAction action)
+{
+    FileActionRequest request;
+    request.action = action;
+    switch (action)
+    {
+        case FileAction::Paste:
+            if (gFileClipboard.items.empty())
+            {
+                PostToast("Nothing to paste");
+                return;
+            }
+            request.items = gFileClipboard.items;
+            request.cut = gFileClipboard.cut;
+            request.targetDir = _cwdPath;
+            break;
+        case FileAction::NewFolder:
+            request.targetDir = _cwdPath;
+            break;
+        default:
+            request.items = GetTargetPaths();
+            if (request.items.empty())
+            {
+                PostToast("Nothing selected");
+                return;
+            }
+            // a rename and an info are about one item
+            if ((action == FileAction::Rename || action == FileAction::Info) && request.items.size() > 1)
+                request.items.resize(1);
+            break;
+    }
+    gFileActionRequest = request;
+    gFileResume.valid = true;
+    gFileResume.page = _page;
+    gFileResume.path = _cwdPath;
+    _marked.clear();
+    _multiSelect = false;
+    // the settings are saved, since the launcher starts again when the process is done
+    _appSettingsService->Save();
+    gProcessManager.Goto<FileOpsProcess>();
+}
+
 bool RomBrowserController::IsPageAvailable(BrowserPage page) const
 {
     if (page == BrowserPage::GbaSd || page == BrowserPage::GbaNor)
@@ -987,7 +1155,15 @@ void RomBrowserController::Update()
                 _autoStartPending = _appSettingsService->GetAppSettings().autoStart &&
                     strlen(lastUsed.GetString()) != 0 && !BootKeys::IsHeld(1 << 1);
             }
-            if (strlen(lastUsed.GetString()) != 0)
+            if (gFileResume.valid)
+            {
+                // back from a file action: the page and the folder it was started in
+                gFileResume.valid = false;
+                _autoStartPending = false;
+                _page = gFileResume.page;
+                NavigateToPath(gFileResume.path.c_str());
+            }
+            else if (strlen(lastUsed.GetString()) != 0)
             {
                 NavigateToPath(lastUsed.GetString());
             }
@@ -1279,6 +1455,8 @@ void RomBrowserController::HandleFolderLoadDoneTrigger()
 {
     LOG_DEBUG("RomBrowserStateTrigger::FolderLoadDone\n");
     _romBrowserViewModel.Reset();
+    // marks belong to the folder they were made in
+    _marked.clear();
     _sdFolder = std::move(_newSdFolder);
     _romBrowserViewModel = SharedPtr<RomBrowserViewModel>::MakeShared(this, _navigateFileName);
     BackfillFavoritePaths();
