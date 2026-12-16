@@ -42,4 +42,29 @@ namespace Render2D
     {
         return ColorConverter::ToXBGR555(Rgb<5, 5, 5>(color));
     }
+
+    /// @brief One 8 bit channel as 5 bits for one of two alternating frames. The console has
+    ///        15 bit colors, so a smooth gradient bands; the two frames round the low three
+    ///        bits the other way (the first frame lifts it from a quarter step, the second
+    ///        from three quarters), and the eye averages them: every shade in between shows
+    ///        as a mix, the way the GBA border already does it.
+    static inline int DitherChannel(int value, int phase)
+    {
+        int level = value >> 3;
+        int rest = value & 7;
+        level += phase ? (rest >= 6) : (rest >= 2);
+        return level > 31 ? 31 : level;
+    }
+
+    static inline Rgb<5, 5, 5> ToRgb5Dithered(const Rgb<8, 8, 8>& color, int phase)
+    {
+        return Rgb<5, 5, 5>(DitherChannel(color.r, phase), DitherChannel(color.g, phase),
+            DitherChannel(color.b, phase));
+    }
+
+    /// @brief ToPalette for the given frame of the two (see DitherChannel).
+    static inline u16 ToPaletteDithered(const Rgb<8, 8, 8>& color, int phase)
+    {
+        return ColorConverter::ToXBGR555(ToRgb5Dithered(color, phase));
+    }
 }

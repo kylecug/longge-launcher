@@ -13,6 +13,9 @@ namespace Background2D
     /// @brief The table in use, 16 colors a line, or null for none. Main
     ///        memory, flushed from the cache, since a dma reads it.
     inline const u16* volatile sTable = nullptr;
+    /// @brief The same colors rounded the other way (see Render2D::DitherChannel), used on the
+    ///        frames the first table is not: null for a plain table.
+    inline const u16* volatile sTableAlt = nullptr;
 
     /// @brief Counts the vblanks, so a table is only written again once the
     ///        dma has let go of it.

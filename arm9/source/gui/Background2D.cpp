@@ -9,7 +9,7 @@ void Background2D::VBlankIrq()
     sVBlankCount++;
     // stopping an hblank dma is safe during vblank
     dma_ntrStopDirect(0);
-    const u16* table = sTable;
+    const u16* table = ((sVBlankCount & 1) && sTableAlt) ? sTableAlt : sTable;
     if (!table)
         return;
     // line 0's colors go straight in; the dma writes each next line's in the
