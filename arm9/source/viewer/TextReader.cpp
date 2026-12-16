@@ -156,7 +156,7 @@ void TextReader::SaveBook()
     if (file.Open(_bookFile, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
         return;
     static char buf[1024];
-    u32 offset = _page < _pages.size() ? _pages[_page] : _savedOffset;
+    u32 offset = _page < _pages.size() ? CurrentOffset() : _savedOffset;
     int n = snprintf(buf, sizeof(buf), "pos=%u\nenc=%d\n", (unsigned)offset, _encodingChoice);
     for (u32 bm : _bookmarks)
     {
@@ -195,11 +195,15 @@ bool TextReader::Open(const char* path)
     ApplyTheme();
     _top.SetRotation((ViewerScreen::Rotation)_settings.rotation);
     _bottom.SetRotation((ViewerScreen::Rotation)_settings.rotation);
+    _input.SetRotation(_settings.rotation);
     ConfigureLayout();
     ResetIndex();
     if (!EnsureOffset(_savedOffset))
         _savedOffset = 0;
     _page = PageOfOffset(_savedOffset);
+    // a place saved between pages (it was scrolled to) comes back exactly there
+    _scrollStart = _savedOffset;
+    _scrolled = _page < _pages.size() && _pages[_page] != _savedOffset;
     EnsurePage(_page + 1);
     RenderSpread(false);
     return true;
@@ -222,6 +226,7 @@ void TextReader::ApplyTheme()
 
 void TextReader::Close()
 {
+    _input.SetRotation(0);
     SaveBook();
     _renderSource.Close();
     _indexSource.Close();
@@ -618,8 +623,15 @@ void TextReader::RenderPage(const Canvas8& canvas, u32 page, bool first)
             RenderEnd(canvas);
         return;
     }
+    RenderLines(canvas, _pages[page], page, first);
+}
+
+/// A screen of text from \p start; \p page is what the footer counts and where headings are looked for.
+void TextReader::RenderLines(const Canvas8& canvas, u32 start, u32 page, bool first)
+{
+    canvas.Fill(Bg());
     int n;
-    Layout(_renderSource, _pages[page], _lineBuf, n, false, page);
+    Layout(_renderSource, start, _lineBuf, n, false, page);
     int chapter = ChapterOfPage(page);
     for (int i = 0; i < n; i++)
     {
@@ -627,8 +639,8 @@ void TextReader::RenderPage(const Canvas8& canvas, u32 page, bool first)
         bool heading = chapter >= 0 && _chapters[chapter].offset == line.start;
         if (!heading)
         {
-            // a heading further up the page
-            for (int k = chapter - 1; k >= 0 && _chapters[k].page == page; k--)
+            // a heading further up the page, or one of the page before when scrolled
+            for (int k = chapter - 1; k >= 0 && _chapters[k].page + 1 >= page; k--)
             {
                 if (_chapters[k].offset == line.start)
                 {
@@ -711,6 +723,19 @@ void TextReader::RenderSpread(bool toBack)
     EnsurePage(_page + 1);
     ViewerScreen& first = FirstScreen();
     ViewerScreen& second = SecondScreen();
+    if (_scrolled)
+    {
+        // scrolled by lines: the second screen goes on where the first one ends
+        int n = 0;
+        u32 next = Layout(_renderSource, _scrollStart, _lineBuf, n, false, _page);
+        RenderLines(toBack ? first.Back() : first.Front(), _scrollStart, _page, true);
+        if (next >= _renderSource.Size())
+            RenderPage(toBack ? second.Back() : second.Front(), _pages.size(), false);
+        else
+            RenderLines(toBack ? second.Back() : second.Front(), next, _page + 1, false);
+        _lastMinute = -1;
+        return;
+    }
     RenderPage(toBack ? first.Back() : first.Front(), _page, true);
     RenderPage(toBack ? second.Back() : second.Front(), _page + 1, false);
     _lastMinute = -1;
@@ -727,9 +752,119 @@ void TextReader::FinishSlide()
     _slideFrame = -1;
 }
 
+u32 TextReader::CurrentOffset() const
+{
+    if (_scrolled)
+        return _scrollStart;
+    return _page < _pages.size() ? _pages[_page] : 0;
+}
+
+u32 TextReader::PrevLineStart(u32 start)
+{
+    if (_pages.empty())
+        return start;
+    u32 page = PageOfOffset(start);
+    int n = 0;
+    if (_pages[page] == start)
+    {
+        // the first line of a page: the one before is the last of the page before
+        if (page == 0)
+            return start;
+        page--;
+        Layout(_renderSource, _pages[page], _lineBuf, n, false, page);
+        return n > 0 ? _lineBuf[n - 1].start : start;
+    }
+    Layout(_renderSource, _pages[page], _lineBuf, n, false, page);
+    u32 best = start;
+    for (int i = 0; i < n; i++)
+    {
+        if (_lineBuf[i].start < start)
+            best = _lineBuf[i].start;
+    }
+    return best;
+}
+
+void TextReader::ScrollLines(int direction)
+{
+    FinishSlide();
+    if (_page >= _pages.size())
+        return;
+    u32 start = CurrentOffset();
+    u32 size = _renderSource.Size();
+    int n = 0;
+    u32 next = Layout(_renderSource, start, _lineBuf, n, false, _page);
+    u32 newStart;
+    if (direction > 0)
+    {
+        if (n < 2)
+            return;
+        newStart = _lineBuf[1].start;
+        // the end of the book already shows on the second screen: nothing to scroll to
+        int n2 = 0;
+        u32 next2 = Layout(_renderSource, next, _lineBuf, n2, false, _page + 1);
+        if (next2 >= size && n2 < _lines)
+            return;
+    }
+    else
+    {
+        newStart = PrevLineStart(start);
+        if (newStart >= start)
+            return;
+    }
+    EnsureOffset(newStart);
+    _page = PageOfOffset(newStart);
+    _scrollStart = newStart;
+    _scrolled = _page >= _pages.size() || _pages[_page] != newStart;
+    RenderSpread(false);
+    _autoFrames = 0;
+    _dirtyPosition = true;
+    _idleFrames = 0;
+}
+
 void TextReader::Turn(int direction)
 {
     FinishSlide();
+    if (_scrolled)
+    {
+        // between pages: the next spread starts where the second screen ends, the one before
+        // two screens of lines back from here
+        u32 newStart;
+        if (direction > 0)
+        {
+            int n = 0, n2 = 0;
+            u32 next = Layout(_renderSource, _scrollStart, _lineBuf, n, false, _page);
+            u32 next2 = Layout(_renderSource, next, _lineBuf, n2, false, _page + 1);
+            if (next >= _renderSource.Size() || next2 >= _renderSource.Size())
+                return; // the end is showing
+            newStart = next2;
+        }
+        else
+        {
+            newStart = _scrollStart;
+            for (int i = 0; i < 2 * _lines; i++)
+            {
+                u32 previous = PrevLineStart(newStart);
+                if (previous >= newStart)
+                    break;
+                newStart = previous;
+            }
+            if (newStart >= _scrollStart)
+                return;
+        }
+        EnsureOffset(newStart);
+        _page = PageOfOffset(newStart);
+        _scrollStart = newStart;
+        _scrolled = _page >= _pages.size() || _pages[_page] != newStart;
+        RenderSpread(true);
+        _slideDir = direction;
+        _slideFrame = 0;
+        _autoFrames = 0;
+        _toastFrames = 0;
+        KeySounds::Play(KeySounds::Sound::Move);
+        _dirtyPosition = true;
+        _idleFrames = 0;
+        return;
+    }
     u32 target;
     if (direction > 0)
     {
@@ -764,6 +899,7 @@ void TextReader::Turn(int direction)
 void TextReader::JumpToPage(u32 page)
 {
     FinishSlide();
+    _scrolled = false;
     EnsurePage(page);
     if (page >= _pages.size())
         page = _pages.empty() ? 0 : _pages.size() - 1;
@@ -778,14 +914,17 @@ void TextReader::JumpToPage(u32 page)
 
 void TextReader::Relayout()
 {
-    u32 offset = _page < _pages.size() ? _pages[_page] : 0;
+    u32 offset = _page < _pages.size() ? CurrentOffset() : 0;
     FinishSlide();
     _top.SetRotation((ViewerScreen::Rotation)_settings.rotation);
     _bottom.SetRotation((ViewerScreen::Rotation)_settings.rotation);
+    _input.SetRotation(_settings.rotation);
     ConfigureLayout();
     ResetIndex();
     EnsureOffset(offset);
     _page = PageOfOffset(offset);
+    _scrollStart = offset;
+    _scrolled = _page < _pages.size() && _pages[_page] != offset;
     RenderSpread(false);
 }
 
@@ -908,7 +1047,7 @@ void TextReader::OpenMenu(MenuKind kind)
         case MenuKind::Root:
         {
             u32 size = _renderSource.Size() ? _renderSource.Size() : 1;
-            _gotoPercent = (int)((u64)(_page < _pages.size() ? _pages[_page] : 0) * 100 / size);
+            _gotoPercent = (int)((u64)(_page < _pages.size() ? CurrentOffset() : 0) * 100 / size);
             _menu.Open(T("阅读菜单", "Reader"), T("B 返回", "B back"), 10, RootRow, this, _menu.IsOpen() ? _menu.GetSelected() : 0);
             break;
         }
@@ -1077,7 +1216,7 @@ void TextReader::HandleMenu()
                 int sel = _menu.GetSelected();
                 if (sel == 0)
                 {
-                    u32 offset = _pages[_page];
+                    u32 offset = CurrentOffset();
                     bool exists = false;
                     for (u32 b : _bookmarks)
                         exists |= b == offset;
@@ -1234,10 +1373,16 @@ bool TextReader::Update()
         }
         if (down & (ViewerInput::Y | ViewerInput::X | ViewerInput::Start | ViewerInput::Select))
             OpenMenu(MenuKind::Root);
-        else if (rep & (ViewerInput::A | ViewerInput::Right | ViewerInput::Down | ViewerInput::R))
+        // Left and Right turn the page, Up and Down move the text a line; the directions are the
+        // page's own (ViewerInput maps them when the console is held turned)
+        else if (rep & (ViewerInput::A | ViewerInput::Right | ViewerInput::R))
             Turn(1);
-        else if (rep & (ViewerInput::Left | ViewerInput::Up | ViewerInput::L))
+        else if (rep & (ViewerInput::Left | ViewerInput::L))
             Turn(-1);
+        else if (rep & ViewerInput::Down)
+            ScrollLines(1);
+        else if (rep & ViewerInput::Up)
+            ScrollLines(-1);
         else if (_input.TouchDown())
         {
             Point p = _bottom.ToPage(_input.TouchPos());

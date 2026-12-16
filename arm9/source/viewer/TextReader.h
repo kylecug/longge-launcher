@@ -66,11 +66,18 @@ private:
     void RenderFooter(const vgfx::Canvas8& canvas, u32 page, bool first);
     void RenderEnd(const vgfx::Canvas8& canvas);
     void RenderSpread(bool toBack);
+    void RenderLines(const vgfx::Canvas8& canvas, u32 start, u32 page, bool first);
     ViewerScreen& FirstScreen() { return _settings.rotation == 2 ? _bottom : _top; }
     ViewerScreen& SecondScreen() { return _settings.rotation == 2 ? _top : _bottom; }
 
     // turning
     void Turn(int direction);
+    /// Up and Down: the text moves a line at a time, the two screens one flow.
+    void ScrollLines(int direction);
+    /// The start of the line before the one starting at \p start.
+    u32 PrevLineStart(u32 start);
+    /// Where the first screen's text starts now: its page, or the line it was scrolled to.
+    u32 CurrentOffset() const;
     void JumpToPage(u32 page);
     void FinishSlide();
 
@@ -120,6 +127,9 @@ private:
     Line _lineBuf[24];
 
     u32 _page = 0;            // page on the first screen
+    /// Scrolled by lines: the first screen starts at _scrollStart, not at its page.
+    bool _scrolled = false;
+    u32 _scrollStart = 0;
     u32 _savedOffset = 0;
     bool _dirtyPosition = false;
     int _idleFrames = 0;

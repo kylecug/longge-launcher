@@ -15,9 +15,13 @@ public:
         Repeatable = Right | Left | Up | Down | R | L
     };
 
+    /// Which way the page is turned (ViewerScreen::Rotation as a number: 0 none, 1 left,
+    /// 2 right): the directions then mean what they do on the page, not on the console.
+    void SetRotation(int rotation) { _rotation = rotation; }
+
     void Sample()
     {
-        u32 now = (u32)_pad.Sample() & 0xFFF;
+        u32 now = Remap((u32)_pad.Sample() & 0xFFF);
         _down = now & ~_held;
         _held = now;
         _repeat = _down;
@@ -60,6 +64,34 @@ public:
     void SwallowHeld() { _held = 0xFFF; }
 
 private:
+    /// A console turned a quarter to the left has its Up toward the page's left, its Right
+    /// toward the page's top; turned to the right, its Up is toward the page's right and its
+    /// Right toward the page's bottom.
+    u32 Remap(u32 keys) const
+    {
+        if (_rotation == 0)
+            return keys;
+        constexpr u32 kDirections = Right | Left | Up | Down;
+        u32 mapped = keys & ~kDirections;
+        auto has = [keys] (u32 key) { return (keys & key) != 0; };
+        if (_rotation == 1)
+        {
+            if (has(Down)) mapped |= Right;
+            if (has(Up)) mapped |= Left;
+            if (has(Right)) mapped |= Up;
+            if (has(Left)) mapped |= Down;
+        }
+        else
+        {
+            if (has(Up)) mapped |= Right;
+            if (has(Down)) mapped |= Left;
+            if (has(Right)) mapped |= Down;
+            if (has(Left)) mapped |= Up;
+        }
+        return mapped;
+    }
+
+    int _rotation = 0;
     PadInputSource _pad;
     TouchInputSource _touch;
     u32 _held = 0xFFF;
