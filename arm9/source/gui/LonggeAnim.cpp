@@ -9,8 +9,8 @@
 #include "VBlank.h"
 #include "KeySounds.h"
 #include "longge_bin.h"
-#include "longge-boot_snd.h"
-#include "longge-sleep_snd.h"
+#include "longge-boot_bin.h"
+#include "longge-sleep_bin.h"
 #include "LonggeAnim.h"
 
 // The artwork is the one of the Longge SuperFW (tools/longge/gen.py there): "span rows"
@@ -360,7 +360,7 @@ bool LonggeAnim::Play()
         return false;
     }
     Run run { header, page, false, (u32)(~REG_KEYINPUT & 0x3FF), false, false };
-    KeySounds::PlaySample(longge_boot_snd, longge_boot_snd_size & ~3u, kSoundRate);
+    KeySounds::PlaySample(longge_boot_bin, longge_boot_bin_size & ~3u, kSoundRate);
     animate(run);
     bool reduced = reduceToBootPage(page);
     free(page);
@@ -402,7 +402,7 @@ bool LonggeAnim::PlayIdle(bool sound)
 
     Run run { header, page, true, 0, false, false };
     if (sound)
-        KeySounds::PlaySample(longge_sleep_snd, longge_sleep_snd_size & ~3u, kSoundRate);
+        KeySounds::PlaySample(longge_sleep_bin, longge_sleep_bin_size & ~3u, kSoundRate);
     bool aborted = animate(run);
     free(page);
     if (aborted)
