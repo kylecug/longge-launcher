@@ -68,8 +68,9 @@ private:
     void RenderEnd(const vgfx::Canvas8& canvas);
     void RenderSpread(bool toBack);
     void RenderLines(const vgfx::Canvas8& canvas, u32 start, u32 page, bool first);
-    ViewerScreen& FirstScreen() { return _settings.rotation == 2 ? _bottom : _top; }
-    ViewerScreen& SecondScreen() { return _settings.rotation == 2 ? _top : _bottom; }
+    // turned right or upside down, the touch screen comes first
+    ViewerScreen& FirstScreen() { return _settings.rotation >= 2 ? _bottom : _top; }
+    ViewerScreen& SecondScreen() { return _settings.rotation >= 2 ? _top : _bottom; }
 
     // turning
     void Turn(int direction);

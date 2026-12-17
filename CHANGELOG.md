@@ -4,7 +4,15 @@
 
 ### [Unreleased]
 
-### [enhanced-v2.0.0-a7]
+### [enhanced-v0.2.8]
+
+The classic interface's versions are numbered 0.2.x (they were 2.0.0-a1 to -a7).
+
+#### Changed
+- Every panel is a classic window now: recently played, favorites, statistics, about (with the keys), the save picker and the save backups, the delete question (取消 first) and the cheats (A on and off, into a category and back with B, X every cheat off). The old bottom sheets are removed.
+- Text reader: a fourth orientation, upside down (阅读方向: 正常, 向左转, 向右转, 倒置); the keys and the touch screen follow it.
+
+### [enhanced-v0.2.7]
 
 #### Added
 - Information panel right of the list (START, 界面, 信息面板, on by default), as the firmware's cover panel: the selected item's icon at full size, its title over up to three lines, the game code, play time, launches and the favorite and completed marks. Everything a player needs is on the bottom screen; the top screen only repeats it.
@@ -13,29 +21,29 @@
 - Text reader, as the firmware's: its eight page colours (日间, 夜间, 羊皮纸, 书页, 护眼, 无背光屏, 终端, 樱花) and one that follows the interface's theme; four line spacings (the firmware's -1, 0, +2, +4 on the font); full screen (全屏阅读, no footer); auto scroll at 5, 10, 20 or 30 seconds a page.
 - The START and SELECT bottom sheets and the old list view are removed (the classic windows replaced them).
 
-### [enhanced-v2.0.0-a6]
+### [enhanced-v0.2.6]
 
 #### Changed
 - The top screen and the sheets still drawn the old way take the classic theme's colours. A new theme picked in START shows on the main screen at once and everywhere once the settings close (the launcher starts again).
 - The Longge intro plays only when the console starts, not when the launcher comes back from a file operation or starts again for a new font or theme.
 
-### [enhanced-v2.0.0-a5]
+### [enhanced-v0.2.5]
 
 #### Added
 - START, 界面, 字体大小: the font's pixel size. The fonts are `/_pico/fonts/<N>px.nft2` (10px and 12px come with the launcher; any other size put there can be picked) and the screens are laid out from the font's measured height: a list row is the font's height and 4, as many rows as fit. Picking a size starts the launcher again with it.
 
-### [enhanced-v2.0.0-a4]
+### [enhanced-v0.2.4]
 
 #### Changed
 - Every text is Fusion Pixel 12px now: the four built-in Noto Sans JP fonts are gone, a small Latin Fusion Pixel (8 KB) is built in instead, and `_pico/fonts/cjk.nft2` (Fusion Pixel 2026.11.10) is used for all text when it is there. It has GB2312 in the simplified forms and the JIS X 0208 characters GB2312 lacks in the Japanese forms (11268 characters, 835 KB of memory).
 
-### [enhanced-v2.0.0-a2]
+### [enhanced-v0.2.2]
 
 #### Changed
 - START, SELECT and Y open windows in the firmware's style instead of the bottom sheets: a strip with tabs (START: 界面 / 系统 / GBA, L/R) or a title, rows with a gliding highlight, a strip with the keys; the page behind darkens. START has the firmware's 20 colour themes (主题颜色), sort, hidden and unknown files, key sounds, refresh rate, auto start, screen saver, the intro, backlight, the GBA slot and its screen.
 - The font is Fusion Pixel 12px, the firmware's font (`_pico/fonts/cjk.nft2`, also the CJK fallback of the rest of the launcher; it replaces WenQuanYi).
 
-### [enhanced-v2.0.0-a1]
+### [enhanced-v0.2.1]
 
 #### Changed
 - New main screen in the style of the Longge SC firmware's classic menu: a glossy top bar with folder tabs for the pages (the open one is a tab in the page colour) and the path, the list with 16x16 icons and a glossy selection bar that glides, and a glossy footer with the keys and the clock; messages show in the footer. A new folder or page slides in and fades over the page. Drawn with two tiled backgrounds and a few sprites (no 3D), so it moves at any refresh rate. Colours: the firmware's Midnight theme for now. The bottom sheets (START, SELECT, Y) are still the old ones; they come next.

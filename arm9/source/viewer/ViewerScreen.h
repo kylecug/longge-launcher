@@ -16,15 +16,17 @@ public:
     {
         None,   // console held normally
         Left,   // turned a quarter to the left: top screen on the left, touch screen on the right
-        Right   // turned a quarter to the right: touch screen on the left
+        Right,  // turned a quarter to the right: touch screen on the left
+        UpsideDown // turned half round: the touch screen on top
     };
 
     void Init(bool mainEngine);
     void SetRotation(Rotation rotation);
     Rotation GetRotation() const { return _rotation; }
 
-    int Width() const { return _rotation == Rotation::None ? 256 : 192; }
-    int Height() const { return _rotation == Rotation::None ? 192 : 256; }
+    bool IsUpright() const { return _rotation == Rotation::None || _rotation == Rotation::UpsideDown; }
+    int Width() const { return IsUpright() ? 256 : 192; }
+    int Height() const { return IsUpright() ? 192 : 256; }
 
     /// The page shown now.
     vgfx::Canvas8 Front() const { return Canvas(_buffers[_front]); }

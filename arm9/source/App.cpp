@@ -31,17 +31,9 @@
 #include "picoLoaderBootstrap.h"
 #include "romBrowser/DisplayMode/RomBrowserDisplayModeFactory.h"
 #include "romBrowser/Theme/Material/MaterialThemeFileIconFactory.h"
-#include "romBrowser/views/NdsGameDetailsBottomSheetView.h"
-#include "romBrowser/views/cheats/CheatsBottomSheetView.h"
-#include "romBrowser/views/recents/RecentsBottomSheetView.h"
-#include "romBrowser/views/statistics/StatisticsBottomSheetView.h"
 #include "romBrowser/viewModels/DeleteConfirmViewModel.h"
 #include "romBrowser/views/deleteconfirm/DeleteConfirmBottomSheetView.h"
-#include "romBrowser/views/menu/MenuBottomSheetView.h"
 #include "gui/FrameRate.h"
-#include "romBrowser/views/about/AboutBottomSheetView.h"
-#include "romBrowser/views/savepicker/SavePickerBottomSheetView.h"
-#include "romBrowser/views/DisplaySettingsBottomSheetView.h"
 #include "bgm/AudioStreamPlayer.h"
 #include "bgm/BgmService.h"
 #include "themes/ThemeInfoFactory.h"
@@ -685,17 +677,9 @@ void App::HandleTrigger(RomBrowserStateTrigger trigger, RomBrowserState newState
 
 void App::HandleShowGameInfoTrigger()
 {
-    // auto gameInfoDialog = std::make_unique<NdsGameDetailsBottomSheetView>(
-    //     &_romBrowserController, &_theme->GetMaterialColorScheme(), _theme->GetFontRepository());
-    // gameInfoDialog->SetGraphics(_chipViewVram);
-    // _dialogPresenter.ShowDialog(std::move(gameInfoDialog));
-
-    // the menu's Cheats entry hands over to the cheats sheet
+    // the classic screen opens its own window for this state (classicUi/ClassicPopup.cpp)
     CloseSheetIfLeavingMenu();
-    auto cheatsViewModel = SharedPtr<CheatsViewModel>::MakeShared(_romBrowserController.GetTriggerFileInfo(), &_romBrowserController);
-    auto cheatsDialog = CheatsBottomSheetView::CreateShared(
-        std::move(cheatsViewModel), &_theme->GetMaterialColorScheme(), _theme->GetFontRepository(), &_focusManager);
-    _dialogPresenter.ShowDialog(std::move(cheatsDialog));
+
 }
 
 void App::HandleHideGameInfoTrigger()
@@ -719,13 +703,8 @@ void App::HandleShowFileMenuTrigger()
 
 void App::HandleShowDisplaySettingsTrigger()
 {
-    // the settings sheet hands over to the display sheet
-    if (_romBrowserController.GetStateMachine().GetPreviousState() == RomBrowserState::GlobalSettings)
-        _dialogPresenter.CloseDialog();
-    auto displaySettingsDialog = DisplaySettingsBottomSheetView::CreateShared(
-        &_displaySettingsBottomSheetViewModel, &_theme->GetMaterialColorScheme(), _theme->GetFontRepository());
-    displaySettingsDialog->SetGraphics(_iconButtonViewVram);
-    _dialogPresenter.ShowDialog(std::move(displaySettingsDialog));
+    // the display settings are in the classic START window now
+
 }
 
 void App::HandleHideDisplaySettingsTrigger()
@@ -737,12 +716,9 @@ void App::HandleHideDisplaySettingsTrigger()
 
 void App::HandleShowRecentsTrigger()
 {
+    // the classic screen opens its own window for this state (classicUi/ClassicPopup.cpp)
     CloseSheetIfLeavingMenu();
-    auto recentsViewModel = SharedPtr<RecentsViewModel>::MakeShared(
-        &_romBrowserController, GameListKind::Recents);
-    auto recentsDialog = RecentsBottomSheetView::CreateShared(
-        std::move(recentsViewModel), &_theme->GetMaterialColorScheme(), _theme->GetFontRepository(), &_focusManager);
-    _dialogPresenter.ShowDialog(std::move(recentsDialog));
+
 }
 
 void App::HandleHideRecentsTrigger()
@@ -754,12 +730,9 @@ void App::HandleHideRecentsTrigger()
 
 void App::HandleShowFavoritesTrigger()
 {
+    // the classic screen opens its own window for this state (classicUi/ClassicPopup.cpp)
     CloseSheetIfLeavingMenu();
-    auto favoritesViewModel = SharedPtr<RecentsViewModel>::MakeShared(
-        &_romBrowserController, GameListKind::Favorites);
-    auto favoritesDialog = RecentsBottomSheetView::CreateShared(
-        std::move(favoritesViewModel), &_theme->GetMaterialColorScheme(), _theme->GetFontRepository(), &_focusManager);
-    _dialogPresenter.ShowDialog(std::move(favoritesDialog));
+
 }
 
 void App::HandleHideFavoritesTrigger()
@@ -771,11 +744,9 @@ void App::HandleHideFavoritesTrigger()
 
 void App::HandleShowStatisticsTrigger()
 {
+    // the classic screen opens its own window for this state (classicUi/ClassicPopup.cpp)
     CloseSheetIfLeavingMenu();
-    auto statisticsViewModel = SharedPtr<StatisticsViewModel>::MakeShared(&_romBrowserController);
-    auto statisticsDialog = StatisticsBottomSheetView::CreateShared(
-        std::move(statisticsViewModel), &_theme->GetMaterialColorScheme(), _theme->GetFontRepository());
-    _dialogPresenter.ShowDialog(std::move(statisticsDialog));
+
 }
 
 void App::HandleHideStatisticsTrigger()
@@ -787,11 +758,9 @@ void App::HandleHideStatisticsTrigger()
 
 void App::HandleShowDeleteConfirmTrigger()
 {
+    // the classic screen opens its own window for this state (classicUi/ClassicPopup.cpp)
     CloseSheetIfLeavingMenu();
-    auto deleteConfirmViewModel = SharedPtr<DeleteConfirmViewModel>::MakeShared(&_romBrowserController);
-    auto deleteConfirmDialog = DeleteConfirmBottomSheetView::CreateShared(
-        std::move(deleteConfirmViewModel), &_theme->GetMaterialColorScheme(), _theme->GetFontRepository());
-    _dialogPresenter.ShowDialog(std::move(deleteConfirmDialog));
+
 }
 
 void App::HandleHideDeleteConfirmTrigger()
@@ -809,11 +778,9 @@ void App::HandleShowMenuTrigger()
 
 void App::HandleShowAboutTrigger()
 {
+    // the classic screen opens its own window for this state (classicUi/ClassicPopup.cpp)
     CloseSheetIfLeavingMenu();
-    auto aboutViewModel = SharedPtr<AboutViewModel>::MakeShared(&_romBrowserController);
-    auto aboutDialog = AboutBottomSheetView::CreateShared(
-        std::move(aboutViewModel), &_theme->GetMaterialColorScheme(), _theme->GetFontRepository());
-    _dialogPresenter.ShowDialog(std::move(aboutDialog));
+
 }
 
 void App::HandleHideAboutTrigger()
@@ -832,12 +799,9 @@ void App::HandleHideMenuTrigger()
 
 void App::HandleShowSavePickerTrigger()
 {
-    // the menu's Save backups entry hands over to the picker
+    // the classic screen opens its own window for this state (classicUi/ClassicPopup.cpp)
     CloseSheetIfLeavingMenu();
-    auto savePickerViewModel = SharedPtr<SavePickerViewModel>::MakeShared(&_romBrowserController);
-    auto savePickerDialog = SavePickerBottomSheetView::CreateShared(
-        std::move(savePickerViewModel), &_theme->GetMaterialColorScheme(), _theme->GetFontRepository());
-    _dialogPresenter.ShowDialog(std::move(savePickerDialog));
+
 }
 
 void App::HandleHideSavePickerTrigger()

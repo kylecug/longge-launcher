@@ -48,6 +48,9 @@ void ViewerScreen::SetLayer(int bg, u8* buffer, int shiftX, int shiftY, bool vis
         case Rotation::Right:
             pa = 0; pb = -256; pc = 256; pd = 0; x = 191 << 8; y = 0;
             break;
+        case Rotation::UpsideDown:
+            pa = -256; pb = 0; pc = 0; pd = -256; x = 255 << 8; y = 191 << 8;
+            break;
         default:
             pa = 256; pb = 0; pc = 0; pd = 256; x = 0; y = 0;
             break;
@@ -100,6 +103,8 @@ Point ViewerScreen::ToPage(Point p) const
             return Point(p.y, 255 - p.x);
         case Rotation::Right:
             return Point(191 - p.y, p.x);
+        case Rotation::UpsideDown:
+            return Point(255 - p.x, 191 - p.y);
         default:
             return p;
     }

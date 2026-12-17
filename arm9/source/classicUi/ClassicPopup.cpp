@@ -17,6 +17,13 @@
 #include "romBrowser/viewModels/MenuViewModel.h"
 #include "romBrowser/viewModels/FileMenuViewModel.h"
 #include "romBrowser/viewModels/GlobalSettingsViewModel.h"
+#include "romBrowser/viewModels/RecentsViewModel.h"
+#include "romBrowser/viewModels/StatisticsViewModel.h"
+#include "romBrowser/viewModels/SavePickerViewModel.h"
+#include "romBrowser/viewModels/DeleteConfirmViewModel.h"
+#include "romBrowser/viewModels/CheatsViewModel.h"
+#include "cheats/CheatEntry.h"
+#include "Version.h"
 #include "services/settings/RomBrowserDisplaySettings.h"
 #include "ClassicColors.h"
 #include "gui/font/FallbackFont.h"
@@ -105,8 +112,27 @@ ClassicBrowserView::Popup ClassicBrowserView::WantedPopup() const
         case RomBrowserState::GlobalSettings: return Popup::Settings;
         case RomBrowserState::FileMenu: return Popup::Files;
         case RomBrowserState::Menu: return Popup::Game;
+        case RomBrowserState::Recents: return Popup::Recents;
+        case RomBrowserState::Favorites: return Popup::Favorites;
+        case RomBrowserState::Statistics: return Popup::Statistics;
+        case RomBrowserState::About: return Popup::About;
+        case RomBrowserState::SavePicker: return Popup::Saves;
+        case RomBrowserState::DeleteConfirm: return Popup::Delete;
+        case RomBrowserState::GameInfo: return Popup::Cheats;
         default: return Popup::None;
     }
+}
+
+void ClassicBrowserView::ResetPopupModels()
+{
+    _menuViewModel.reset();
+    _fileMenuViewModel.reset();
+    _settingsViewModel.reset();
+    _recentsViewModel.reset();
+    _statisticsViewModel.reset();
+    _savesViewModel.reset();
+    _deleteViewModel.reset();
+    _cheatsViewModel.Reset();
 }
 
 void ClassicBrowserView::OpenPopup(Popup popup)
@@ -116,11 +142,30 @@ void ClassicBrowserView::OpenPopup(Popup popup)
     _popupSel = 0;
     _popupTop = 0;
     _popupSelFx = 0;
-    _menuViewModel.reset();
-    _fileMenuViewModel.reset();
-    _settingsViewModel.reset();
+    ResetPopupModels();
+    _winW = 208;
     switch (popup)
     {
+        case Popup::Recents:
+        case Popup::Favorites:
+            _recentsViewModel = std::make_unique<RecentsViewModel>(_controller,
+                popup == Popup::Recents ? GameListKind::Recents : GameListKind::Favorites);
+            break;
+        case Popup::Statistics:
+            _statisticsViewModel = std::make_unique<StatisticsViewModel>(_controller);
+            break;
+        case Popup::Saves:
+            _savesViewModel = std::make_unique<SavePickerViewModel>(_controller);
+            _popupSel = _savesViewModel->GetInitialEntry();
+            break;
+        case Popup::Delete:
+            _deleteViewModel = std::make_unique<DeleteConfirmViewModel>(_controller);
+            _winW = 192;
+            break;
+        case Popup::Cheats:
+            _cheatsViewModel = SharedPtr<CheatsViewModel>::MakeShared(_controller->GetTriggerFileInfo(), _controller);
+            _cheatsShownState = -1;
+            break;
         case Popup::Settings:
             _settingsViewModel = std::make_unique<GlobalSettingsViewModel>(_controller);
             _winW = 208;
@@ -136,6 +181,9 @@ void ClassicBrowserView::OpenPopup(Popup popup)
         default:
             break;
     }
+    if (popup == Popup::Delete)
+        _popupSel = PopupEntryCount() - 1; // Cancel, the safe one
+    _popupSelFx = _popupSel * _popupRowH * 16;
     if (popup == Popup::Settings && sReopenTab >= 0)
     {
         _popupTab = sReopenTab;
@@ -174,7 +222,17 @@ const char* ClassicBrowserView::PopupTitle() const
             &_viewModel->GetFileInfoManager().GetItem(_selected) : nullptr;
         return item ? item->GetFileName() : "菜单";
     }
-    return "设置";
+    switch (_popup)
+    {
+        case Popup::Recents: return "最近玩过";
+        case Popup::Favorites: return "收藏夹";
+        case Popup::Statistics: return "游玩统计";
+        case Popup::About: return "关于";
+        case Popup::Saves: return _savesViewModel && _savesViewModel->IsBackups() ? "存档备份" : "选择存档";
+        case Popup::Delete: return "删除游戏？";
+        case Popup::Cheats: return "金手指";
+        default: return "设置";
+    }
 }
 
 int ClassicBrowserView::PopupEntryCount() const
@@ -187,6 +245,25 @@ int ClassicBrowserView::PopupEntryCount() const
             return 10;
         case Popup::Game:
             return 13;
+        case Popup::Recents:
+        case Popup::Favorites:
+            return _recentsViewModel ? std::max(1, (int)_recentsViewModel->GetItemCount()) : 1;
+        case Popup::Statistics:
+            return _statisticsViewModel ? 6 + (int)_statisticsViewModel->GetTopCount() : 0;
+        case Popup::About:
+            return 11;
+        case Popup::Saves:
+            return _savesViewModel ? (int)_savesViewModel->GetEntryCount() : 0;
+        case Popup::Delete:
+            return 5;
+        case Popup::Cheats:
+        {
+            if (!_cheatsViewModel.IsValid() || _cheatsViewModel->GetState() != CheatsViewModel::State::DisplayCheats)
+                return 1;
+            u32 n = 0;
+            _cheatsViewModel->GetCurrentCheatCategory()->GetSubEntries(n);
+            return std::max(1, (int)n);
+        }
         default:
             return 0;
     }
@@ -196,6 +273,8 @@ void ClassicBrowserView::GetPopupEntry(int index, Entry& e) const
 {
     e.value[0] = 0;
     e.enabled = true;
+    if (GetMorePopupEntry(index, e))
+        return;
     if (_popup == Popup::Settings && _settingsViewModel)
     {
         auto& vm = *_settingsViewModel;
@@ -369,6 +448,8 @@ void ClassicBrowserView::GetPopupEntry(int index, Entry& e) const
 
 void ClassicBrowserView::ActivatePopupEntry(int index, int delta)
 {
+    if (delta == 0 && ActivateMorePopupEntry(index))
+        return;
     Entry e;
     GetPopupEntry(index, e);
     if (!e.enabled)
@@ -512,6 +593,12 @@ void ClassicBrowserView::ClosePopup()
             break;
         case Popup::Files: _controller->HideFileMenu(); break;
         case Popup::Game: _controller->HideMenu(); break;
+        case Popup::Recents: case Popup::Favorites: if (_recentsViewModel) _recentsViewModel->Close(); break;
+        case Popup::Statistics: if (_statisticsViewModel) _statisticsViewModel->Close(); break;
+        case Popup::About: _controller->HideAbout(); break;
+        case Popup::Saves: if (_savesViewModel) _savesViewModel->Close(); break;
+        case Popup::Delete: if (_deleteViewModel) _deleteViewModel->Cancel(); break;
+        case Popup::Cheats: if (_cheatsViewModel.IsValid()) _cheatsViewModel->Close(); break;
         default: break;
     }
 }
@@ -547,6 +634,23 @@ void ClassicBrowserView::PopupMove(FocusMoveDirection direction)
 
 bool ClassicBrowserView::PopupInput(const InputProvider& inputProvider)
 {
+    if (_popup == Popup::Cheats && _cheatsViewModel.IsValid())
+    {
+        if (inputProvider.Triggered(InputKey::B) && _cheatsViewModel->NavigateUp())
+        {
+            _popupSel = 0;
+            _popupTop = 0;
+            _popupSelFx = 0;
+            _popupDrawn = Popup::None;
+            return true;
+        }
+        if (inputProvider.Triggered(InputKey::X))
+        {
+            _cheatsViewModel->DisableAllCheats();
+            _popupDrawn = Popup::None;
+            return true;
+        }
+    }
     if (inputProvider.Triggered(InputKey::B) ||
         (_popup == Popup::Settings && inputProvider.Triggered(InputKey::Start)) ||
         (_popup == Popup::Files && inputProvider.Triggered(InputKey::Select)) ||
@@ -705,7 +809,13 @@ void ClassicBrowserView::DrawPopup()
     canvas.Pixel(0, _winH - 2, 0);
     canvas.Pixel(_winW - 1, _winH - 2, 0);
     cov.Clear();
-    const char* keys = _popup == Popup::Settings ? "L/R 分页  ←→ 修改  B 关闭" : "A 选择  B 关闭";
+    const char* keys = "A 选择  B 关闭";
+    if (_popup == Popup::Settings)
+        keys = "L/R 分页  ←→ 修改  B 关闭";
+    else if (_popup == Popup::Cheats)
+        keys = "A 开关  X 全关  B 返回";
+    else if (_popup == Popup::Statistics || _popup == Popup::About)
+        keys = "B 关闭";
     classic::Utf8To16(keys, text, 64);
     int kw = classic::Measure(_barFont, text);
     classic::Draw(cov, _barFont, text, 0, textY);
@@ -788,15 +898,18 @@ void ClassicBrowserView::UpdatePopup()
     if (!open && _popupAnim == 0)
     {
         _popup = Popup::None;
-        _menuViewModel.reset();
-        _fileMenuViewModel.reset();
-        _settingsViewModel.reset();
+        ResetPopupModels();
         return;
     }
     const int target = _popupSel * _popupRowH * 16;
     if (_popupSelFx != target)
     {
         _popupSelFx = Glide(_popupSelFx, target);
+        _popupDrawn = Popup::None;
+    }
+    if (_popup == Popup::Cheats && _cheatsViewModel.IsValid() && (int)_cheatsViewModel->GetState() != _cheatsShownState)
+    {
+        _cheatsShownState = (int)_cheatsViewModel->GetState();
         _popupDrawn = Popup::None;
     }
     if (_popupDrawn != _popup || _palettesSet == false)
@@ -878,4 +991,209 @@ void ClassicBrowserView::PopupRegisters()
     R_WINOUT = 0x003C | 0x0020;
     R_BLDCNT = 0x00C0 | 0x0001 | 0x0008 | 0x0010 | 0x0020;
     R_BLDY = 7 * eased / 256;
+}
+
+// ---------------------------------------------------------------- the lists and pages of the old sheets
+
+namespace
+{
+    void FileTitle(const char* fileName, char* out, int size)
+    {
+        StringUtil::Copy(out, fileName, size);
+        char* dot = strrchr(out, '.');
+        if (dot && dot != out)
+            *dot = 0;
+    }
+
+    void PlayTimeText(u32 seconds, char* out, int size)
+    {
+        u32 minutes = seconds / 60;
+        if (minutes >= 60)
+            mini_snprintf(out, size, "%u 小时 %u 分", (unsigned)(minutes / 60), (unsigned)(minutes % 60));
+        else
+            mini_snprintf(out, size, "%u 分钟", (unsigned)minutes);
+    }
+}
+
+bool ClassicBrowserView::GetMorePopupEntry(int index, Entry& e) const
+{
+    e.label = e.labelText;
+    switch (_popup)
+    {
+        case Popup::Recents:
+        case Popup::Favorites:
+        {
+            if (!_recentsViewModel || _recentsViewModel->GetItemCount() == 0)
+            {
+                e.label = _popup == Popup::Recents ? "还没有玩过的游戏" : "还没有收藏";
+                e.enabled = false;
+                return true;
+            }
+            const auto& entry = _recentsViewModel->GetItem(index);
+            FileTitle(entry.fileName.GetString(), e.labelText, sizeof(e.labelText));
+            if (entry.playSeconds >= 60)
+            {
+                u32 minutes = entry.playSeconds / 60;
+                mini_snprintf(e.value, sizeof(e.value), "%uh%02um", (unsigned)(minutes / 60), (unsigned)(minutes % 60));
+            }
+            return true;
+        }
+        case Popup::Statistics:
+        {
+            if (!_statisticsViewModel)
+                return true;
+            auto& vm = *_statisticsViewModel;
+            e.enabled = true;
+            switch (index)
+            {
+                case 0: e.label = "这个文件夹的游戏"; mini_snprintf(e.value, sizeof(e.value), "%u", (unsigned)vm.GetFolderGameCount()); break;
+                case 1: e.label = "玩过的游戏"; mini_snprintf(e.value, sizeof(e.value), "%u", (unsigned)vm.GetPlayedCount()); break;
+                case 2: e.label = "收藏"; mini_snprintf(e.value, sizeof(e.value), "%u", (unsigned)vm.GetFavoriteCount()); break;
+                case 3: e.label = "已通关"; mini_snprintf(e.value, sizeof(e.value), "%u", (unsigned)vm.GetCompletedCount()); break;
+                case 4: e.label = "总游玩时间"; PlayTimeText(vm.GetTotalPlaySeconds(), e.value, sizeof(e.value)); break;
+                case 5:
+                    e.label = "最近玩的";
+                    if (vm.GetPlayedCount())
+                        FileTitle(vm.GetLastPlayed().fileName.GetString(), e.value, sizeof(e.value));
+                    break;
+                default:
+                {
+                    const auto& top = vm.GetTopEntry(index - 6);
+                    char name[64];
+                    FileTitle(top.fileName.GetString(), name, sizeof(name));
+                    mini_snprintf(e.labelText, sizeof(e.labelText), "%d. %s", index - 5, name);
+                    mini_snprintf(e.value, sizeof(e.value), "%u 次", (unsigned)top.launchCount);
+                    break;
+                }
+            }
+            return true;
+        }
+        case Popup::About:
+        {
+            static const char* const kKeys[][2] =
+            {
+                { "A", "打开 / 启动" }, { "B", "上一级 / 关闭" }, { "X", "收藏，按住：通关" },
+                { "Y", "游戏菜单" }, { "L R", "切换页" }, { "SELECT", "文件操作" },
+                { "SELECT+A", "随机启动一个游戏" }, { "START", "设置，按住：截图" },
+            };
+            if (index == 0)
+            {
+                e.label = "Pico Launcher";
+                StringUtil::Copy(e.value, "LNH team", sizeof(e.value));
+            }
+            else if (index == 1)
+            {
+                e.label = "Longge 版";
+                FormatLauncherVersion(e.value, sizeof(e.value), false);
+            }
+            else if (index == 2)
+            {
+                e.label = "界面与字体";
+                StringUtil::Copy(e.value, "SuperFW / Fusion", sizeof(e.value));
+            }
+            else
+            {
+                e.label = kKeys[index - 3][0];
+                StringUtil::Copy(e.value, kKeys[index - 3][1], sizeof(e.value));
+            }
+            return true;
+        }
+        case Popup::Saves:
+        {
+            if (!_savesViewModel)
+                return true;
+            _savesViewModel->FormatEntry(index, e.labelText, sizeof(e.labelText));
+            _savesViewModel->FormatDate(index, e.value, sizeof(e.value));
+            return true;
+        }
+        case Popup::Delete:
+        {
+            if (!_deleteViewModel)
+                return true;
+            switch (index)
+            {
+                case 0: StringUtil::Copy(e.labelText, _deleteViewModel->GetNameLine(), sizeof(e.labelText)); e.enabled = false; break;
+                case 1: StringUtil::Copy(e.labelText, _deleteViewModel->GetDetailLine(), sizeof(e.labelText)); e.enabled = false; break;
+                case 2: StringUtil::Copy(e.labelText, _deleteViewModel->GetDetailEndLine(), sizeof(e.labelText)); e.enabled = false; break;
+                case 3: e.label = "删除"; break;
+                case 4: e.label = "取消"; break;
+            }
+            return true;
+        }
+        case Popup::Cheats:
+        {
+            if (!_cheatsViewModel.IsValid())
+                return true;
+            auto state = _cheatsViewModel->GetState();
+            if (state != CheatsViewModel::State::DisplayCheats)
+            {
+                e.label = state == CheatsViewModel::State::Loading ? "正在读取金手指…" : "这个游戏没有金手指";
+                e.enabled = false;
+                return true;
+            }
+            u32 n = 0;
+            const CheatEntry* entries = _cheatsViewModel->GetCurrentCheatCategory()->GetSubEntries(n);
+            if (n == 0 || index >= (int)n)
+            {
+                e.label = "（空）";
+                e.enabled = false;
+                return true;
+            }
+            const CheatEntry& entry = entries[index];
+            StringUtil::Copy(e.labelText, entry.GetName() ? entry.GetName() : "", sizeof(e.labelText));
+            if (entry.IsCheatCategory())
+                StringUtil::Copy(e.value, "▶", sizeof(e.value));
+            else
+                StringUtil::Copy(e.value, entry.GetIsCheatActive() ? "开" : "关", sizeof(e.value));
+            return true;
+        }
+        default:
+            e.label = "";
+            return false;
+    }
+}
+
+bool ClassicBrowserView::ActivateMorePopupEntry(int index)
+{
+    switch (_popup)
+    {
+        case Popup::Recents:
+        case Popup::Favorites:
+            if (_recentsViewModel && _recentsViewModel->GetItemCount())
+                _recentsViewModel->ActivateItem(index);
+            return true;
+        case Popup::Statistics:
+        case Popup::About:
+            return true;
+        case Popup::Saves:
+            if (_savesViewModel)
+                _savesViewModel->ActivateEntry(index);
+            return true;
+        case Popup::Delete:
+            if (_deleteViewModel)
+            {
+                if (index == 3)
+                    _deleteViewModel->Confirm();
+                else if (index == 4)
+                    _deleteViewModel->Cancel();
+            }
+            return true;
+        case Popup::Cheats:
+            if (_cheatsViewModel.IsValid())
+            {
+                u32 before = 0;
+                const CheatEntry* category = _cheatsViewModel->GetCurrentCheatCategory();
+                _cheatsViewModel->ActivateItem(index);
+                if (_cheatsViewModel->GetCurrentCheatCategory() != category)
+                {
+                    _popupSel = 0;
+                    _popupTop = 0;
+                    _popupSelFx = 0;
+                }
+                (void)before;
+            }
+            return true;
+        default:
+            return false;
+    }
 }

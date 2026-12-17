@@ -14,6 +14,11 @@ class FileIcon;
 class MenuViewModel;
 class FileMenuViewModel;
 class GlobalSettingsViewModel;
+class RecentsViewModel;
+class StatisticsViewModel;
+class SavePickerViewModel;
+class DeleteConfirmViewModel;
+class CheatsViewModel;
 
 /// @brief The main screen in the style of the Longge SC firmware's classic menu: a glossy bar
 ///        with folder tabs for the pages and the path, the list, and a glossy footer with the
@@ -63,12 +68,13 @@ public:
 
 private:
     // ---- the windows of START, SELECT and Y (ClassicPopup.cpp)
-    enum class Popup { None, Settings, Files, Game };
+    enum class Popup { None, Settings, Files, Game, Recents, Favorites, Statistics, About, Saves, Delete, Cheats };
 
     struct Entry
     {
         const char* label = "";
         char value[24] = "";
+        char labelText[96] = "";
         bool enabled = true;
     };
 
@@ -86,6 +92,13 @@ private:
     std::unique_ptr<MenuViewModel> _menuViewModel;
     std::unique_ptr<FileMenuViewModel> _fileMenuViewModel;
     std::unique_ptr<GlobalSettingsViewModel> _settingsViewModel;
+    std::unique_ptr<RecentsViewModel> _recentsViewModel;
+    std::unique_ptr<StatisticsViewModel> _statisticsViewModel;
+    std::unique_ptr<SavePickerViewModel> _savesViewModel;
+    std::unique_ptr<DeleteConfirmViewModel> _deleteViewModel;
+    SharedPtr<CheatsViewModel> _cheatsViewModel;
+    int _cheatsShownState = -1;
+    void ResetPopupModels();
 
     Popup WantedPopup() const;
     void UpdatePopup();
@@ -95,6 +108,8 @@ private:
     const char* PopupTitle() const;
     int PopupEntryCount() const;
     void GetPopupEntry(int index, Entry& entry) const;
+    bool GetMorePopupEntry(int index, Entry& entry) const;
+    bool ActivateMorePopupEntry(int index);
     void ActivatePopupEntry(int index, int delta);
     void ClosePopup();
     bool PopupInput(const InputProvider& inputProvider);

@@ -130,7 +130,7 @@ void TextReader::LoadSettings()
     if (!readIni("/_pico/reader/reader.ini", buf, sizeof(buf)))
         return;
     int v;
-    if (iniValue(buf, "rotation", v) && v >= 0 && v <= 2) _settings.rotation = v;
+    if (iniValue(buf, "rotation", v) && v >= 0 && v <= 3) _settings.rotation = v;
     if (iniValue(buf, "spacing", v) && v >= 0 && v <= 3) _settings.spacing = v;
     if (iniValue(buf, "theme", v) && v >= 0 && v < READER_THEMES) _settings.theme = v;
     if (iniValue(buf, "full", v) && v >= 0 && v <= 1) _settings.full = v;
@@ -263,7 +263,7 @@ void TextReader::ConfigureLayout()
 {
     int w = _top.Width();
     int h = _top.Height();
-    _marginX = _settings.rotation ? 10 : 12;
+    _marginX = (_settings.rotation == 1 || _settings.rotation == 2) ? 10 : 12;
     _width = w - 2 * _marginX;
     _lineHeight = TextFont::LineHeight() + 1 + kLineSpace[_settings.spacing];
     int contentH = h - 8 - (_settings.full ? 4 : 20); // top margin and footer (none in full screen)
@@ -1209,8 +1209,8 @@ void TextReader::RootRow(void* ctx, int index, char* label, u32 labelSize, char*
     bool zh = r->_zh;
     static const char* const kAutoZh[] = { "关", "5 秒", "10 秒", "20 秒", "30 秒" };
     static const char* const kAutoEn[] = { "Off", "5 s", "10 s", "20 s", "30 s" };
-    static const char* const kRotZh[] = { "关", "向左转", "向右转" };
-    static const char* const kRotEn[] = { "Off", "Left", "Right" };
+    static const char* const kRotZh[] = { "正常", "向左转", "向右转", "倒置" };
+    static const char* const kRotEn[] = { "Upright", "Left", "Right", "Upside down" };
     static const char* const kSpaceZh[] = { "紧凑", "标准", "宽松", "很宽" };
     static const char* const kSpaceEn[] = { "Compact", "Normal", "Loose", "Wide" };
     static const char* const kThemeZh[] = { "日间", "夜间", "羊皮纸", "书页", "护眼", "无背光屏", "终端", "樱花", "跟随界面" };
@@ -1238,7 +1238,7 @@ void TextReader::RootRow(void* ctx, int index, char* label, u32 labelSize, char*
             StringUtil::Copy(value, (zh ? kAutoZh : kAutoEn)[r->_settings.autoTurn], valueSize);
             break;
         case 4:
-            StringUtil::Copy(label, zh ? "横握阅读" : "Hold sideways", labelSize);
+            StringUtil::Copy(label, zh ? "阅读方向" : "Orientation", labelSize);
             StringUtil::Copy(value, (zh ? kRotZh : kRotEn)[r->_settings.rotation], valueSize);
             break;
         case 5:
@@ -1407,7 +1407,7 @@ void TextReader::ActivateRoot(int row, int delta)
             SaveSettings();
             break;
         case 4:
-            _settings.rotation = (_settings.rotation + (delta < 0 ? 2 : 1)) % 3;
+            _settings.rotation = (_settings.rotation + (delta < 0 ? 3 : 1)) % 4;
             SaveSettings();
             _menuKind = MenuKind::None;
             _menu.Close();
@@ -1673,7 +1673,7 @@ bool TextReader::Update()
         {
             Point p = _bottom.ToPage(_input.TouchPos());
             int w = _bottom.Width();
-            bool bottomIsSecond = _settings.rotation != 2;
+            bool bottomIsSecond = _settings.rotation < 2;
             if (p.x < w * 2 / 5)
                 Turn(bottomIsSecond ? -1 : -1);
             else if (p.x > w * 3 / 5)

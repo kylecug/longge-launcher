@@ -81,6 +81,14 @@ private:
             if (has(Right)) mapped |= Up;
             if (has(Left)) mapped |= Down;
         }
+        else if (_rotation == 3)
+        {
+            // upside down: every direction the other way
+            if (has(Up)) mapped |= Down;
+            if (has(Down)) mapped |= Up;
+            if (has(Left)) mapped |= Right;
+            if (has(Right)) mapped |= Left;
+        }
         else
         {
             if (has(Up)) mapped |= Right;
