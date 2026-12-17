@@ -1,4 +1,5 @@
 #include "common.h"
+#include "classicUi/ClassicColors.h"
 #include "gui/Render2D.h"
 #include <array>
 #include "picoLoaderBootstrap.h"
@@ -714,6 +715,18 @@ bool RomBrowserController::IsBootIntroEnabled() const
 void RomBrowserController::SetBootIntroEnabled(bool enabled)
 {
     _appSettingsService->GetAppSettings().bootIntro = enabled;
+    SaveAppSettingsAsync();
+}
+
+int RomBrowserController::GetClassicTheme() const
+{
+    return _appSettingsService->GetAppSettings().classicTheme;
+}
+
+void RomBrowserController::SetClassicTheme(int index)
+{
+    _appSettingsService->GetAppSettings().classicTheme = index;
+    classic::SetCurrent(index);
     SaveAppSettingsAsync();
 }
 

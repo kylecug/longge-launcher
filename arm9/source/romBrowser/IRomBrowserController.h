@@ -134,6 +134,9 @@ public:
     ///        closes the settings sheet.
     virtual bool IsShowHiddenGamesEnabled() const = 0;
     virtual void SetShowHiddenGamesEnabled(bool enabled) = 0;
+    /// @brief The colours of the classic screen (see classicUi/ClassicColors.h).
+    virtual int GetClassicTheme() const = 0;
+    virtual void SetClassicTheme(int index) = 0;
     virtual bool IsShowUnknownFilesEnabled() const = 0;
     virtual void SetShowUnknownFilesEnabled(bool enabled) = 0;
     /// @brief Whether the console has a GBA slot (DS and DS Lite).

@@ -11,6 +11,9 @@ class RomBrowserViewModel;
 class IThemeFileIconFactory;
 class IFontRepository;
 class FileIcon;
+class MenuViewModel;
+class FileMenuViewModel;
+class GlobalSettingsViewModel;
 
 /// @brief The main screen in the style of the Longge SC firmware's classic menu: a glossy bar
 ///        with folder tabs for the pages and the path, the list, and a glossy footer with the
@@ -61,6 +64,46 @@ public:
     static constexpr int kVisibleRows = (kListBottom - kListTop) / kRowHeight;
 
 private:
+    // ---- the windows of START, SELECT and Y (ClassicPopup.cpp)
+    enum class Popup { None, Settings, Files, Game };
+
+    struct Entry
+    {
+        const char* label = "";
+        char value[24] = "";
+        bool enabled = true;
+    };
+
+    Popup _popup = Popup::None;
+    Popup _popupDrawn = Popup::None;
+    int _popupTab = 0;
+    int _popupSel = 0;
+    int _popupTop = 0;
+    int _popupSelFx = 0;
+    int _popupAnim = 0;                     // 0 closed .. 16 open
+    bool _popupUpload = false;
+    bool _popupMapDirty = false;
+    u8* _win = nullptr;
+    int _winX = 40, _winY = 24, _winW = 208, _winH = 152;
+    std::unique_ptr<MenuViewModel> _menuViewModel;
+    std::unique_ptr<FileMenuViewModel> _fileMenuViewModel;
+    std::unique_ptr<GlobalSettingsViewModel> _settingsViewModel;
+
+    Popup WantedPopup() const;
+    void UpdatePopup();
+    void OpenPopup(Popup popup);
+    int PopupTabCount() const;
+    const char* PopupTabName(int tab) const;
+    const char* PopupTitle() const;
+    int PopupEntryCount() const;
+    void GetPopupEntry(int index, Entry& entry) const;
+    void ActivatePopupEntry(int index, int delta);
+    void ClosePopup();
+    bool PopupInput(const InputProvider& inputProvider);
+    void PopupMove(FocusMoveDirection direction);
+    void DrawPopup();
+    void PopupRegisters();
+
     struct Slot
     {
         int row = -1;                       // the list row drawn in this slot of the ring

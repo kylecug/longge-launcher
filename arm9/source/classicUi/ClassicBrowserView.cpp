@@ -25,6 +25,9 @@
 #include "romBrowser/FileType/InternalFileInfo.h"
 #include "romBrowser/viewModels/RomBrowserViewModel.h"
 #include "romBrowser/viewModels/RomBrowserItemViewModel.h"
+#include "romBrowser/viewModels/MenuViewModel.h"
+#include "romBrowser/viewModels/FileMenuViewModel.h"
+#include "romBrowser/viewModels/GlobalSettingsViewModel.h"
 #include "ClassicColors.h"
 #include "ClassicBrowserView.h"
 
@@ -133,8 +136,11 @@ ClassicBrowserView::ClassicBrowserView(IRomBrowserController* controller,
     const IThemeFileIconFactory* iconFactory, const IFontRepository* fontRepository)
     : _controller(controller), _iconFactory(iconFactory)
 {
-    _rowFont = fontRepository->GetFont(FontType::Medium11);
-    _barFont = fontRepository->GetFont(FontType::Medium11);
+    // Fusion Pixel 12px, the Longge SC firmware's font, from /_pico/fonts/cjk.nft2; without it the
+    // built-in font
+    const nft2_header_t* pixel = nft2_getFallbackFont();
+    _rowFont = pixel ? pixel : fontRepository->GetFont(FontType::Medium11);
+    _barFont = _rowFont;
     _page = (u8*)memalign(32, PAGE_SIZE);
     if (_page)
         memset(_page, 0, PAGE_SIZE);
@@ -147,6 +153,7 @@ ClassicBrowserView::~ClassicBrowserView()
         sToastSink = nullptr;
     ResetSlots();
     free(_page);
+    free(_win);
 }
 
 void ClassicBrowserView::InitVram(const VramContext& vramContext)
@@ -481,6 +488,12 @@ void ClassicBrowserView::Select(int index, bool sound)
 
 void ClassicBrowserView::Move(FocusMoveDirection direction)
 {
+    if (_popup != Popup::None)
+    {
+        if (WantedPopup() == _popup)
+            PopupMove(direction);
+        return;
+    }
     switch (direction)
     {
         case FocusMoveDirection::Up:
@@ -510,6 +523,8 @@ void ClassicBrowserView::Activate()
 
 bool ClassicBrowserView::HandleInput(const InputProvider& inputProvider, FocusManager& focusManager)
 {
+    if (_popup != Popup::None)
+        return WantedPopup() == _popup ? PopupInput(inputProvider) : true;
     if (inputProvider.Triggered(InputKey::A))
     {
         Activate();
@@ -577,6 +592,7 @@ void ClassicBrowserView::HandlePenDown(const Point& touchPoint, FocusManager& fo
 
 void ClassicBrowserView::Update()
 {
+    UpdatePopup();
     // the controller may have moved the selection (a jump to a file, a delete)
     if (_viewModel.IsValid() && _count > 0)
     {
@@ -1006,6 +1022,19 @@ void ClassicBrowserView::VBlank()
     R_BG0HOFS = (u16)(-_slideDx);
     R_BG0VOFS = (u16)(((_scrollFx >> 4) - kListTop) & 255);
 
+    // DISPCNT: window 0, and window 1 while a window of START, SELECT or Y is up
+    vu32& dispcnt = *(vu32*)0x04000000;
+    if (dispcnt & 0x0F00)
+        dispcnt = (dispcnt | 0x2000 | 0x0200) & ~(_popup != Popup::None ? 0 : 0x4000);
+    if (_popup != Popup::None)
+    {
+        dispcnt |= 0x4000;
+        PopupRegisters();
+        _blendRestore = true;
+        return;
+    }
+    PopupRegisters(); // gives BG1 back to the bottom sheets
+
     // the list only inside its area; outside it everything else, with the effects
     R_WIN0H = (0 << 8) | 255;
     R_WIN0V = (kListTop << 8) | kListBottom;
@@ -1026,6 +1055,7 @@ void ClassicBrowserView::VBlank()
         // the bottom sheet's scrim (BG2) over everything else, see DialogPresenter
         R_BLDCNT = 0x3944;
         R_BLDALPHA = 16 << 8;
+        *(vu16*)0x04000054 = 0;
         _blendRestore = false;
     }
 }

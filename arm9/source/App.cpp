@@ -1,4 +1,5 @@
 #include "common.h"
+#include "classicUi/ClassicColors.h"
 #include "gui/Render2D.h"
 #include "gui/Background2D.h"
 #ifndef DIAG_3D_LINES
@@ -270,6 +271,7 @@ void App::Run()
 
     FrameRate::ApplySavedSetting(_appSettingsService.GetAppSettings().refreshLevel);
     Render2D::sEnabled = _appSettingsService.GetAppSettings().romBrowserDisplaySettings.list2D;
+    classic::SetCurrent(_appSettingsService.GetAppSettings().classicTheme);
     KeySounds::Init();
     KeySounds::SetEnabled(_appSettingsService.GetAppSettings().keySounds);
     LoadTheme();
@@ -697,18 +699,14 @@ void App::HandleHideGameInfoTrigger()
 
 void App::HandleShowGlobalSettingsTrigger()
 {
-    auto viewModel = SharedPtr<GlobalSettingsViewModel>::MakeShared(&_romBrowserController);
-    auto dialog = GlobalSettingsBottomSheetView::CreateShared(
-        std::move(viewModel), &_theme->GetMaterialColorScheme(), _theme->GetFontRepository());
-    _dialogPresenter.ShowDialog(std::move(dialog));
+    // the classic screen opens its own window for this state (classicUi/ClassicPopup.cpp)
+
 }
 
 void App::HandleShowFileMenuTrigger()
 {
-    auto viewModel = SharedPtr<FileMenuViewModel>::MakeShared(&_romBrowserController);
-    auto dialog = FileMenuBottomSheetView::CreateShared(
-        std::move(viewModel), &_theme->GetMaterialColorScheme(), _theme->GetFontRepository());
-    _dialogPresenter.ShowDialog(std::move(dialog));
+    // the classic screen opens its own window for this state (classicUi/ClassicPopup.cpp)
+
 }
 
 void App::HandleShowDisplaySettingsTrigger()
@@ -797,11 +795,8 @@ void App::HandleHideDeleteConfirmTrigger()
 
 void App::HandleShowMenuTrigger()
 {
-    auto menuViewModel = SharedPtr<MenuViewModel>::MakeShared(&_romBrowserController);
-    auto menuDialog = MenuBottomSheetView::CreateShared(
-        std::move(menuViewModel), &_theme->GetMaterialColorScheme(), _theme->GetFontRepository());
-    menuDialog->SetGraphics(_iconButtonViewVram);
-    _dialogPresenter.ShowDialog(std::move(menuDialog));
+    // the classic screen opens its own window for this state (classicUi/ClassicPopup.cpp)
+
 }
 
 void App::HandleShowAboutTrigger()

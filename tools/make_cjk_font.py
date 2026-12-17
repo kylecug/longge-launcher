@@ -179,6 +179,9 @@ def main():
     parser.add_argument("--source", help="WenQuanYi 9pt bitmap font (.pcf, .pcf.gz or .bdf), default: the xfonts-wqy package")
     parser.add_argument("--output", default="cjk.nft2")
     parser.add_argument("--check", metavar="FONT", help="only verify an existing .nft2 file")
+    parser.add_argument("--full", action="store_true",
+                        help="also Latin, punctuation, arrows and shapes: a whole font (the classic screen's "
+                             "Fusion Pixel 12px), not only the characters the built-in fonts lack")
     args = parser.parse_args()
     if args.check:
         check(args.check)
@@ -189,6 +192,13 @@ def main():
         sys.exit("no source font found, install xfonts-wqy or pass --source")
     ascent, descent, glyphs = parse_bdf(read_source(source))
     wanted = gb2312_characters()
+    if args.full:
+        wanted.update(range(0x20, 0x7F))        # ASCII
+        wanted.update(range(0xA0, 0x180))       # Latin-1 and Latin Extended-A
+        wanted.update(range(0x2000, 0x2070))    # general punctuation
+        wanted.update(range(0x2190, 0x2200))    # arrows
+        wanted.update(range(0x2500, 0x2800))    # box drawing, blocks, shapes, symbols, dingbats
+        wanted.update(range(0x3000, 0x3040))    # CJK punctuation
     blob, count = build(ascent, descent, glyphs, wanted)
     missing = len([c for c in wanted if c not in glyphs])
     Path(args.output).write_bytes(blob)

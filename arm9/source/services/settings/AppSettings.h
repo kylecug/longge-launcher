@@ -32,6 +32,8 @@ public:
     /// @brief Whether games hidden from the Y menu still show in the list.
     bool showHiddenGames = false;
     bool showUnknownFiles = false;
+    /// @brief The colours of the classic screen: one of the firmware's 20 themes (1: Midnight).
+    int classicTheme = 1;
     /// @brief Which screen shows a GBA cart's picture (DS and DS Lite only).
     bool gbaBottomScreen = true;
     /// @brief Minutes without input before both screens go dark (0 = never).

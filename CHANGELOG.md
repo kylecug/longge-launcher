@@ -4,6 +4,12 @@
 
 ### [Unreleased]
 
+### [enhanced-v2.0.0-a2]
+
+#### Changed
+- START, SELECT and Y open windows in the firmware's style instead of the bottom sheets: a strip with tabs (START: 界面 / 系统 / GBA, L/R) or a title, rows with a gliding highlight, a strip with the keys; the page behind darkens. START has the firmware's 20 colour themes (主题颜色), sort, hidden and unknown files, key sounds, refresh rate, auto start, screen saver, the intro, backlight, the GBA slot and its screen.
+- The font is Fusion Pixel 12px, the firmware's font (`_pico/fonts/cjk.nft2`, also the CJK fallback of the rest of the launcher; it replaces WenQuanYi).
+
 ### [enhanced-v2.0.0-a1]
 
 #### Changed

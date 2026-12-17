@@ -24,6 +24,7 @@
 #define KEY_KEY_SOUNDS               "keySounds"
 #define KEY_SHOW_HIDDEN_GAMES        "showHiddenGames"
 #define KEY_SHOW_UNKNOWN_FILES       "showUnknownFiles"
+#define KEY_CLASSIC_THEME            "classicTheme"
 #define KEY_GBA_BOTTOM_SCREEN        "gbaBottomScreen"
 #define KEY_SCREEN_SAVER_MINUTES     "screenSaverMinutes"
 #define KEY_BOOT_INTRO               "bootIntro"
@@ -262,6 +263,7 @@ static std::unique_ptr<u8[]> writeJson(const AppSettings* appSettings, u32& leng
     json[KEY_KEY_SOUNDS] = appSettings->keySounds;
     json[KEY_SHOW_HIDDEN_GAMES] = appSettings->showHiddenGames;
     json[KEY_SHOW_UNKNOWN_FILES] = appSettings->showUnknownFiles;
+    json[KEY_CLASSIC_THEME] = appSettings->classicTheme;
     json[KEY_GBA_BOTTOM_SCREEN] = appSettings->gbaBottomScreen;
     json[KEY_SCREEN_SAVER_MINUTES] = appSettings->screenSaverMinutes;
     json[KEY_BOOT_INTRO] = appSettings->bootIntro;
@@ -327,6 +329,7 @@ static void readJson(AppSettings* appSettings, const JsonDocument& json)
     appSettings->keySounds = json[KEY_KEY_SOUNDS] | true;
     appSettings->showHiddenGames = json[KEY_SHOW_HIDDEN_GAMES] | false;
     appSettings->showUnknownFiles = json[KEY_SHOW_UNKNOWN_FILES] | false;
+    appSettings->classicTheme = json[KEY_CLASSIC_THEME] | 1;
     appSettings->gbaBottomScreen = json[KEY_GBA_BOTTOM_SCREEN] | true;
     int screenSaver = json[KEY_SCREEN_SAVER_MINUTES] | 0;
     appSettings->screenSaverMinutes = screenSaver == 1 || screenSaver == 3 || screenSaver == 5 ? screenSaver : 0;

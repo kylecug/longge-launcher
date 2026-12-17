@@ -118,6 +118,8 @@ public:
     void SetKeySoundsEnabled(bool enabled) override;
     bool IsShowHiddenGamesEnabled() const override;
     void SetShowHiddenGamesEnabled(bool enabled) override;
+    int GetClassicTheme() const override;
+    void SetClassicTheme(int index) override;
     bool IsShowUnknownFilesEnabled() const override;
     void SetShowUnknownFilesEnabled(bool enabled) override;
     bool IsSelectedHidden() const override;
