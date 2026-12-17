@@ -1,5 +1,6 @@
 #include "common.h"
 #include "classicUi/ClassicColors.h"
+#include "classicUi/ClassicScheme.h"
 #include "gui/font/FallbackFont.h"
 #include "gui/Render2D.h"
 #include "gui/Background2D.h"
@@ -190,6 +191,8 @@ void App::LoadTheme()
     }
     _theme = ThemeFactory().CreateFromThemeInfo(themeInfo.get());
     themeInfo.reset();
+    // the classic theme's colours for everything still drawn from the Material scheme
+    classic::ApplyToScheme(const_cast<MaterialColorScheme&>(_theme->GetMaterialColorScheme()));
     _theme->LoadRomBrowserResources(_mainVramContext, _subVramContext);
     _topBackground = _theme->CreateRomBrowserTopBackground();
     _topBackground->LoadResources(*_theme, _subVramContext);
@@ -249,7 +252,11 @@ void App::Run()
     InitVramMapping();
     // The Longge logo animation takes the top screen when the Intro is on; the plain boot
     // page stays for Intro off and for anything that keeps the animation from running.
-    bool introAnimation = _appSettingsService.GetAppSettings().bootIntro && LonggeAnim::Begin();
+    // only when the console starts: not when the launcher comes back from a file operation or
+    // starts again for a new font or theme
+    static bool sStarted = false;
+    bool introAnimation = !sStarted && _appSettingsService.GetAppSettings().bootIntro && LonggeAnim::Begin();
+    sStarted = true;
     if (!introAnimation)
         DisplaySplashScreen();
     // the font of the size picked in START (Fusion Pixel 10 px, 12 px, ...): the screens measure it

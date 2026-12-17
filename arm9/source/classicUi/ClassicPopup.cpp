@@ -75,6 +75,9 @@ namespace
     // the new screen opens it again where it was
     int sReopenTab = -1;
     int sReopenSel = 0;
+    // a new theme shows on the classic screen at once; the rest takes it when the launcher starts
+    // again, as the settings close
+    bool sThemeChanged = false;
 
     inline int Level4(int c) { return (c + 3) >> 2; }   // 1..15 to 1..4
     inline int Level3(int c) { return (c + 4) / 5; }    // 1..15 to 1..3
@@ -383,6 +386,7 @@ void ClassicBrowserView::ActivatePopupEntry(int index, int delta)
                     _controller->SetClassicTheme((classic::CurrentIndex() + step + classic::kThemeCount) % classic::kThemeCount);
                     _palettesSet = false;
                     _pageKey = 0xFFFFFFFF;
+                    sThemeChanged = true;
                     break;
                 case 1:
                 {
@@ -488,7 +492,15 @@ void ClassicBrowserView::ClosePopup()
 {
     switch (_popup)
     {
-        case Popup::Settings: _controller->HideGlobalSettings(); break;
+        case Popup::Settings:
+            _controller->HideGlobalSettings();
+            if (sThemeChanged)
+            {
+                sThemeChanged = false;
+                _controller->SetFontSize(_controller->GetFontSize()); // saves the settings now
+                gProcessManager.Goto<App>();
+            }
+            break;
         case Popup::Files: _controller->HideFileMenu(); break;
         case Popup::Game: _controller->HideMenu(); break;
         default: break;

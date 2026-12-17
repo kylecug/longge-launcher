@@ -4,6 +4,12 @@
 
 ### [Unreleased]
 
+### [enhanced-v2.0.0-a6]
+
+#### Changed
+- The top screen and the sheets still drawn the old way take the classic theme's colours. A new theme picked in START shows on the main screen at once and everywhere once the settings close (the launcher starts again).
+- The Longge intro plays only when the console starts, not when the launcher comes back from a file operation or starts again for a new font or theme.
+
 ### [enhanced-v2.0.0-a5]
 
 #### Added
