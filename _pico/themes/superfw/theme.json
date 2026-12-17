@@ -1,0 +1,23 @@
+{
+    "type": "modern",
+    "style": "night",
+    "name": "SuperFW 风格",
+    "description": "照 Longge SC 固件菜单：近黑底渐入深蓝，亮面蓝条，选中是实心蓝块。",
+    "author": "kylecug",
+    "primaryColor": { "r": 47, "g": 107, "b": 240 },
+    "accentFollowsIcon": false,
+    "colors": {
+        "background": "#060a18",
+        "backgroundBottom": "#1e3a8a",
+        "surface": "#1e3a8a",
+        "surfaceHigh": "#2a5fdc",
+        "text": "#f2f6ff",
+        "textDim": "#7c8db5",
+        "outline": "#2a5fdc",
+        "topFrom": "#060a18",
+        "topTo": "#1e3a8a"
+    },
+    "focus": "block",
+    "cornerPercent": 60,
+    "accentTint": 40
+}

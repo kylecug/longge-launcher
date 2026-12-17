@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v1.12.3]
+
+#### Added
+- Theme `superfw`: the look of the Longge SC firmware menu (near-black page fading into deep blue, a solid blue block for the selected row), a sample for restyling the rest.
+
 ### [enhanced-v1.12.2]
 
 #### Fixed
