@@ -95,8 +95,14 @@
 #define PANEL_X             (_listRight + 10)
 #define PANEL_ICON_Y        26
 
-#define SLIDE_FRAMES        14
-#define SLIDE_DIST          64
+#define SLIDE_FRAMES        16
+// a new folder or page pushes the old one out: the old list goes on BG1, copied there whole
+// (tiles from 0x18000, map at 0x6800), and both move the width of the list
+#define OLD_TILE_BASE       6
+#define OLD_MAP_BASE        13
+#define R_BG1CNT            (*(vu16*)0x0400000A)
+#define R_BG1HOFS           (*(vu16*)0x04000014)
+#define R_BG1VOFS           (*(vu16*)0x04000016)
 #define TOAST_FRAMES        120
 
 ClassicBrowserView* ClassicBrowserView::sToastSink = nullptr;
@@ -256,6 +262,8 @@ void ClassicBrowserView::ResetSlots()
 
 void ClassicBrowserView::SetViewModel(const SharedPtr<RomBrowserViewModel>& viewModel)
 {
+    // where the old list was scrolled to (the scroll registers can't be read back)
+    const u16 oldVofs = (u16)(((_scrollFx >> 4) - kListTop) & 255);
     ResetSlots();
     _viewModel = viewModel;
     _count = viewModel.IsValid() ? (int)viewModel->GetFileInfoManager().GetItemCount() : 0;
@@ -273,6 +281,14 @@ void ClassicBrowserView::SetViewModel(const SharedPtr<RomBrowserViewModel>& view
     _drawnSelected = -1;
     _marquee = 0;
     _marqueeWait = 0;
+
+    // the old list, as it is on screen, onto BG1, to be pushed out by the new one
+    if (_haveShown)
+    {
+        dma_ntrCopy32(3, (const void*)LIST_TILES, (void*)(0x06000000 + OLD_TILE_BASE * 0x4000), 1024 * 32);
+        dma_ntrCopy32(3, (const void*)LIST_MAP, (void*)(0x06000000 + OLD_MAP_BASE * 0x800), 32 * 32 * 2);
+        _oldVofs = oldVofs;
+    }
 
     // which way it comes in: a later page or a deeper folder from the right
     BrowserPage page = _controller->GetPage();
@@ -601,12 +617,17 @@ void ClassicBrowserView::Update()
 
     if (_slideFrame >= 0)
     {
+        // both lists move together, fast at first and settling (cubic ease out)
+        const int dist = _listRight + 4;
         int r = SLIDE_FRAMES - _slideFrame;
-        _slideDx = _slideDir * SLIDE_DIST * r * r * r / (SLIDE_FRAMES * SLIDE_FRAMES * SLIDE_FRAMES);
+        int left = dist * r * r * r / (SLIDE_FRAMES * SLIDE_FRAMES * SLIDE_FRAMES);
+        _slideDx = _slideDir * left;
+        _oldDx = -_slideDir * (dist - left);
         if (++_slideFrame > SLIDE_FRAMES)
         {
             _slideFrame = -1;
             _slideDx = 0;
+            _oldDx = 0;
         }
     }
 
@@ -1164,21 +1185,24 @@ void ClassicBrowserView::VBlank()
     PopupRegisters(); // gives BG1 back to the bottom sheets
 
     // the list only inside its area; outside it everything else, with the effects
-    R_WIN0H = (0 << 8) | 255;
     R_WIN0V = (kListTop << 8) | kListBottom;
     R_WININ = 0x3F;
-    R_WINOUT = 0x3E;
-
-    // a new folder fades in over the page while it slides
     if (_slideFrame >= 0)
     {
-        int d = std::abs(_slideDx);
-        int eva = 16 - std::min(d * 16 / SLIDE_DIST, 12);
-        R_BLDCNT = 0x0001 | 0x0040 | 0x0800 | 0x1000;
-        R_BLDALPHA = eva | ((16 - eva) << 8);
-        _blendRestore = true;
+        // the push: the old list on BG1 next to the new one, both kept to the list's width
+        R_WIN0H = (u16)((0 << 8) | (_listRight + 2));
+        R_BG1CNT = BGCNT(2, OLD_TILE_BASE, OLD_MAP_BASE);
+        R_BG1HOFS = (u16)(-_oldDx);
+        R_BG1VOFS = _oldVofs;
+        R_WINOUT = 0x3C;
     }
-    else if (_blendRestore)
+    else
+    {
+        R_WIN0H = (0 << 8) | 255;
+        R_WINOUT = 0x3E;
+    }
+
+    if (_blendRestore)
     {
         // the bottom sheet's scrim (BG2) over everything else, see DialogPresenter
         R_BLDCNT = 0x3944;

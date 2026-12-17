@@ -160,6 +160,8 @@ private:
     int _slideFrame = -1;
     int _slideDir = 0;
     int _slideDx = 0;
+    int _oldDx = 0;
+    u16 _oldVofs = 0;
     BrowserPage _lastPage = BrowserPage::NdsSd;
     int _lastPathLength = 0;
     bool _haveShown = false;

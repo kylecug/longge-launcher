@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v0.2.11]
+
+#### Changed
+- Pages (L/R) and folders (A/B) change with a push, as in the firmware: the old list stays while the next one is read, then the new list pushes it out to the side, both moving together (16 frames, easing out). Into a folder or a later page from the right, back from the left.
+
 ### [enhanced-v0.2.10]
 
 #### Fixed

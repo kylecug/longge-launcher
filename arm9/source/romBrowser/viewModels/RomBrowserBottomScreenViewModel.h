@@ -30,6 +30,8 @@ public:
             || state == RomBrowserState::GlobalSettings
             || state == RomBrowserState::FileMenu
             || state == RomBrowserState::Launching
+            // the old list stays while the next folder is read, then is pushed out by it
+            || state == RomBrowserState::LoadingFolder
             || state == RomBrowserState::GoingToSettingsScreen;
     }
 
