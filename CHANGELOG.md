@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v0.2.9]
+
+#### Fixed
+- The information panel showed ".4s" instead of the game code.
+
 ### [enhanced-v0.2.8]
 
 The classic interface's versions are numbered 0.2.x (they were 2.0.0-a1 to -a7).

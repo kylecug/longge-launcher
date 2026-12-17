@@ -896,8 +896,18 @@ void ClassicBrowserView::DrawPage()
         if (manager.IsFileInfoLoaded(_selected))
         {
             const InternalFileInfo* info = manager.GetInternalFileInfo(_selected);
-            if (info && info->GetGameCode())
-                mini_snprintf(code, sizeof(code), "%.4s", info->GetGameCode());
+            const char* gameCode = info ? info->GetGameCode() : nullptr;
+            if (gameCode)
+            {
+                // the four characters of the code (the formatter has no precision)
+                int k = 0;
+                while (k < 4 && gameCode[k] >= 0x20 && gameCode[k] < 0x7F)
+                {
+                    code[k] = gameCode[k];
+                    k++;
+                }
+                code[k] = 0;
+            }
         }
         int n = 0;
         if (code[0])
