@@ -449,6 +449,14 @@ void App::Run()
     _ioTaskQueue.WaitForQueued();
 
     _bgmService.StopBgm();
+    // Leave at 60 Hz: whatever starts next (a game through the loader, the GBA slot, a viewer) must not meet
+    // the shortened frames or a vcount match left armed for the line jumps. The vblank irq is still ours here,
+    // so it brings the rate back (a few frames) before the irqs are taken away. A game started at 75 Hz
+    // showed a white screen on the console.
+    FrameRate::SetLevel(0);
+    for (int i = 0; i < 4; i++)
+        VBlank::Wait();
+    gfx_setVCountMatchIrqEnabled(false);
     rtos_disableIrqMask(RTOS_IRQ_VCOUNT);
     rtos_setIrqFunc(RTOS_IRQ_VCOUNT, nullptr);
 }

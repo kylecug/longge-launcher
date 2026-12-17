@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v0.2.27]
+
+#### Fixed
+- A game started with the refresh rate at 75 Hz (or any level above 60) showed a white screen on the console, and was fine at 60 Hz. The launcher left with the shortened frames and a vcount match still armed for the line jumps. It now goes back to 60 Hz for a few frames and turns the match off before it hands over to the loader, the GBA slot or a viewer.
+
 ### [enhanced-v0.2.26]
 
 #### Fixed
