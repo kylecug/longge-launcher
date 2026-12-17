@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v0.2.20]
+
+#### Fixed
+- The start stuck at "Refresh rate and sounds": the four key sounds were made with a float sine and exponential per sample, which the ARM9 (no FPU) runs in software for seconds. They use a sine table and a per-sample decay in fixed point now, as the start chime does.
+
 ### [enhanced-v0.2.19]
 
 #### Changed
