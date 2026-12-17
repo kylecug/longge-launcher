@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v0.2.18]
+
+#### Fixed
+- The start status line turned the bottom screen black after the animation: it used BG1, which the dialog layer takes over when the graphics start. It is on BG3 now.
+
 ### [enhanced-v0.2.17]
 
 #### Changed

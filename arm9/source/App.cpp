@@ -400,7 +400,7 @@ void App::Run()
     GFX_PLTT_BG_MAIN[0] = ColorConverter::ToGBGR565(Rgb<8, 8, 8>(255, 255, 255));
     GFX_PLTT_BG_MAIN[31] = ColorConverter::ToGBGR565(materialColorScheme.scrim);
     // the boot page keeps the status line until the hand-over (EndSplashBottom)
-    REG_DISPCNT = SPLASH_BOTTOM_DISPCNT | 0x0200;
+    REG_DISPCNT = SPLASH_BOTTOM_DISPCNT | 0x0800;
     REG_BG0HOFS = 0;
     REG_BG0VOFS = 0;
     REG_BG0CNT = 3;

@@ -11,9 +11,10 @@
 #include "BootStatus.h"
 
 #define R_DISPCNT       (*(vu32*)0x04000000)
-#define R_BG1CNT        (*(vu16*)0x0400000A)
-#define R_BG1HOFS       (*(vu16*)0x04000014)
-#define R_BG1VOFS       (*(vu16*)0x04000016)
+#define R_BG3CNT        (*(vu16*)0x0400000E)
+#define R_BG3HOFS       (*(vu16*)0x0400001C)
+#define R_BG3VOFS       (*(vu16*)0x0400001E)
+#define BG3_ON          0x0800
 
 #define TILE_BASE       7                   // 0x1C000
 #define MAP_BASE        15                  // 0x7800
@@ -87,7 +88,7 @@ void BootStatus::Begin()
 void BootStatus::End()
 {
     sOn = false;
-    R_DISPCNT = R_DISPCNT & ~0x0200u;
+    R_DISPCNT = R_DISPCNT & ~(u32)BG3_ON;
 }
 
 void BootStatus::Show(int stepNo, int stepCount, const char* name, const char* detail, int percent)
@@ -146,8 +147,8 @@ void BootStatus::Flush()
     const u32* src = (const u32*)sTiles;
     for (u32 i = 0; i < sizeof(sTiles) / 4; i++)
         dst[i] = src[i];
-    R_BG1CNT = (u16)(0 | (TILE_BASE << 2) | (MAP_BASE << 8));
-    R_BG1HOFS = 0;
-    R_BG1VOFS = 0;
-    R_DISPCNT = R_DISPCNT | 0x0200;
+    R_BG3CNT = (u16)(0 | (TILE_BASE << 2) | (MAP_BASE << 8));
+    R_BG3HOFS = 0;
+    R_BG3VOFS = 0;
+    R_DISPCNT = R_DISPCNT | BG3_ON;
 }

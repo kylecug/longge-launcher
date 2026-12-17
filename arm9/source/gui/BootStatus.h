@@ -4,7 +4,7 @@
 /// @brief What the launcher is doing while it starts, on the bottom screen under the boot page: the
 ///        step and its name, the numbers it is at, a percentage, a bar, and the time so far (English,
 ///        in the built-in font, so it needs nothing from the SD card). Drawn by hand into a
-///        background layer of the main engine (BG1, tiles from 0x1C000, map at 0x7800), which the
+///        background layer of the main engine (BG3, which the dialog layers don't use, tiles from 0x1C000, map at 0x7800), which the
 ///        boot page's hand-over to the browser switches off with the rest of the backgrounds.
 class BootStatus
 {
