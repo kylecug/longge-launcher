@@ -4,6 +4,10 @@
 
 ### [Unreleased]
 
+### [enhanced-v0.2.23]
+
+#### Changed
+- The page and folder push works as SuperFW's does: the new list comes in 64 px from its side in 14 frames (cubic ease out) while it fades in (eva = 16 - min(|dx| * 16 / 64, 12)); nothing of the old list is kept or pushed out any more (it moved a whole screen width before, which showed the most and left the old page behind at times).
 ### [enhanced-v0.2.22]
 
 #### Fixed

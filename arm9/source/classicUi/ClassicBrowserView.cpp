@@ -97,7 +97,9 @@
 #define PANEL_X             (_listRight + 10)
 #define PANEL_ICON_Y        26
 
-#define SLIDE_FRAMES        16
+// SuperFW's push: the new list comes in 64 px from its side in 14 frames (cubic ease out), fading in
+#define SLIDE_FRAMES        14
+#define SLIDE_PX            64
 // a message: a box on BG1 (tiles from 0x1C000, the map with the old list's, 0x6800)
 #define TOAST_TILE_BASE     7
 #define TOAST_Y             152
@@ -270,10 +272,6 @@ void ClassicBrowserView::ResetSlots()
 
 void ClassicBrowserView::SetViewModel(const SharedPtr<RomBrowserViewModel>& viewModel)
 {
-    // where the old list was scrolled to (the scroll registers can't be read back)
-    const u16 oldVofs = (u16)(((_scrollFx >> 4) - kListTop) & 255);
-    const int oldBarY = _count > 0
-        ? std::clamp(kListTop + (_barFx >> 4) - (_scrollFx >> 4), kListTop, kListBottom - _rowH) : -1;
     ResetSlots();
     _viewModel = viewModel;
     _count = viewModel.IsValid() ? (int)viewModel->GetFileInfoManager().GetItemCount() : 0;
@@ -302,19 +300,7 @@ void ClassicBrowserView::SetViewModel(const SharedPtr<RomBrowserViewModel>& view
     const bool changed = page != _lastPage || strncmp(path, _lastPath, sizeof(_lastPath) - 1) != 0;
     if (_haveShown && changed)
     {
-        // the old list, as it is on screen, onto BG1, to be pushed out by the new one
-        dma_ntrCopy32(3, (const void*)LIST_TILES, (void*)(0x06000000 + OLD_TILE_BASE * 0x4000), 1024 * 32);
-        dma_ntrCopy32(3, (const void*)LIST_MAP, (void*)(0x06000000 + OLD_MAP_BASE * 0x800), 32 * 32 * 2);
-        _oldVofs = oldVofs;
-        _oldBarY = oldBarY;
-        // the old list takes the memory the message box lives in (its map, half of its tiles): a
-        // message that is still up is drawn again when the push is over, or the box would show
-        // what is left of the old page
-        if (_toastFrames > 0)
-        {
-            _toastReady = false;
-            _toastDraw = true;
-        }
+        // the new list comes in from its side while it fades in (nothing of the old one is kept)
         if (page != _lastPage)
             _slideDir = (int)page > (int)_lastPage ? 1 : -1;
         else
@@ -651,11 +637,10 @@ void ClassicBrowserView::Update()
     if (_slideFrame >= 0)
     {
         // both lists move together, fast at first and settling (cubic ease out)
-        const int dist = _listRight + 4;
         int r = SLIDE_FRAMES - _slideFrame;
-        int left = dist * r * r * r / (SLIDE_FRAMES * SLIDE_FRAMES * SLIDE_FRAMES);
+        int left = SLIDE_PX * r * r * r / (SLIDE_FRAMES * SLIDE_FRAMES * SLIDE_FRAMES);
         _slideDx = _slideDir * left;
-        _oldDx = -_slideDir * (dist - left);
+        _oldDx = 0;
         if (++_slideFrame > SLIDE_FRAMES)
         {
             _slideFrame = -1;
@@ -1167,17 +1152,6 @@ void ClassicBrowserView::Draw(GraphicsContext& graphicsContext)
                 .WithPalette16(rowPal).WithPriority(3).Build(oams[i]);
         }
     }
-    // the old list's selection bar, pushed out with its list
-    if (_slideFrame >= 0 && _oldBarY >= 0)
-    {
-        u32 rowPal = graphicsContext.GetPaletteManager().AllocRow(DirectPalette(barColors), _oldBarY, _oldBarY + _rowH);
-        auto oams = oamManager.AllocOams(8);
-        for (int i = 0; i < 8; i++)
-        {
-            OamBuilder::OamWithSize<32, 16>(LIST_X + i * 32 + _oldDx, _oldBarY, (_barVramOffset + i * 256) >> 7)
-                .WithPalette16(rowPal).WithPriority(3).Build(oams[i]);
-        }
-    }
     graphicsContext.SetPriority(oldPriority);
 }
 
@@ -1244,27 +1218,13 @@ void ClassicBrowserView::VBlank()
     }
     if (_slideFrame >= 0)
     {
-        // the push: the old list on BG1 next to the new one. A layer is 256 wide and wraps, so
-        // each list is cut to where its own content is: the new one in window 0 (with the
-        // sprites), the old one in window 1, and nothing of either anywhere else
-        auto span = [this] (int shift, u16& reg)
-        {
-            int lo = std::max(0, shift);
-            int hi = std::min(_listRight + 2, shift + _listRight + 2);
-            reg = lo < hi ? (u16)((lo << 8) | hi) : (u16)((255 << 8) | 255);
-        };
-        u16 h0, h1;
-        span(_slideDx, h0);
-        span(_oldDx, h1);
-        R_WIN0H = h0;
-        R_WIN1H = h1;
-        R_WIN1V = (kListTop << 8) | kListBottom;
-        R_WININ = 0x3A39;   // window 0: BG0 BG3 sprites; window 1: BG1 BG3 sprites
-        R_WINOUT = 0x2C;    // elsewhere: the page only, no sprites
-        R_BG1CNT = BGCNT(2, OLD_TILE_BASE, OLD_MAP_BASE);
-        R_BG1HOFS = (u16)(-_oldDx);
-        R_BG1VOFS = _oldVofs;
-        dispcnt |= 0x4000;
+        // the push: the new list in window 0 only (a layer is 256 wide and wraps, so it is cut to where
+        // its own content is), nothing of it or of the sprites anywhere else; it fades in (below)
+        int lo = std::max(0, _slideDx);
+        int hi = std::min(_listRight + 2, _slideDx + _listRight + 2);
+        R_WIN0H = lo < hi ? (u16)((lo << 8) | hi) : (u16)((255 << 8) | 255);
+        R_WININ = 0x3F;
+        R_WINOUT = 0x2C;
     }
     else
     {
@@ -1272,7 +1232,16 @@ void ClassicBrowserView::VBlank()
         R_WINOUT = 0x3E;
     }
 
-    if (_blendRestore)
+    if (_slideFrame >= 0)
+    {
+        // the list fades in: SuperFW's eva = 16 - min(|dx| * 16 / 64, 12), BG0 over the page and the backdrop
+        const int eva = 16 - std::min(std::abs(_slideDx) * 16 / SLIDE_PX, 12);
+        R_BLDCNT = 0x2841;
+        R_BLDALPHA = (u16)(eva | ((16 - eva) << 8));
+        *(vu16*)0x04000054 = 0;
+        _blendRestore = true;
+    }
+    else if (_blendRestore)
     {
         // the bottom sheet's scrim (BG2) over everything else, see DialogPresenter
         R_BLDCNT = 0x3944;
