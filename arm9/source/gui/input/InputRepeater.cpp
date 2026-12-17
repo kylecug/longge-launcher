@@ -7,40 +7,24 @@ void InputRepeater::Update()
     _inputProvider->Update();
     InputKey curKeys = _inputProvider->GetCurrentKeys();
     InputKey repKeys = InputKey::None;
+    // a frame is shorter at a faster refresh rate: the time it adds is 263 lines' worth at 60 Hz, so a held key
+    // repeats at the same speed in real time
+    const u32 elapsed = KeyRepeat::kFrame60 * 263 / FrameRate::Lines();
     if (_state == State::Idle)
     {
         if (static_cast<bool>(curKeys & _repeatMask))
         {
-            _state = State::FirstRepeat;
-            _frameCounter = 0;
+            _state = State::Repeating;
+            _timer.Press();
             repKeys = curKeys & _repeatMask;
         }
     }
-    else if (_state == State::FirstRepeat)
+    else
     {
         if (static_cast<bool>(curKeys & _repeatMask))
         {
-            if (++_frameCounter >= FrameRate::Frames(_firstRepeatDelayFrames))
-            {
-                _state = State::NextRepeat;
-                _frameCounter = 0;
+            if (_timer.Tick(elapsed))
                 repKeys = curKeys & _repeatMask;
-            }
-        }
-        else
-        {
-            _state = State::Idle;
-        }
-    }
-    else if (_state == State::NextRepeat)
-    {
-        if (static_cast<bool>(curKeys & _repeatMask))
-        {
-            if (++_frameCounter >= FrameRate::Frames(_nextRepeatDelayFrames))
-            {
-                _frameCounter = 0;
-                repKeys = curKeys & _repeatMask;
-            }
         }
         else
         {

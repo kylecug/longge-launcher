@@ -5,6 +5,7 @@
 #include "core/mini-printf.h"
 #include "../GbaText.h"
 #include "Ui.h"
+#include "gui/input/KeyRepeat.h"
 
 #ifndef UI_HOST
 #include <nds/arm9/cache.h>
@@ -705,12 +706,21 @@ static void readInput()
     in.pressed = keys & ~sPrevKeys;
     in.repeat = in.pressed;
     const u16 repeating = key::Up | key::Down | key::Left | key::Right | key::L | key::R;
+    static KeyRepeat::Timer sRepeatTimer;
     if (keys & repeating)
     {
+        // SuperFW's pattern, as everywhere in the launcher (gui/input/KeyRepeat.h)
         if (in.pressed & repeating)
+        {
+            sRepeatTimer.Press();
             sKeyHeld = 0;
-        else if (++sKeyHeld >= 16 && ((sKeyHeld - 16) & 3) == 0)
-            in.repeat |= keys & repeating;
+        }
+        else
+        {
+            sKeyHeld++;
+            if (sRepeatTimer.Tick(KeyRepeat::kFrame60))
+                in.repeat |= keys & repeating;
+        }
     }
     else
         sKeyHeld = 0;

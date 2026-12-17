@@ -1,7 +1,9 @@
 #pragma once
 #include "InputProvider.h"
+#include "KeyRepeat.h"
 
-/// @brief Input provider that wraps another input provider and adds key repetition on top of it.
+/// @brief Input provider that wraps another input provider and adds key repetition on top of it, at SuperFW's speed
+///        (KeyRepeat.h). The two delays the constructor takes are no longer used: one pattern for all screens.
 class InputRepeater : public InputProvider
 {
 public:
@@ -18,12 +20,12 @@ private:
     enum class State
     {
         Idle,
-        FirstRepeat,
-        NextRepeat
+        Repeating
     };
 
     InputProvider* _inputProvider;
     State _state;
+    KeyRepeat::Timer _timer;
     u16 _frameCounter;
     InputKey _repeatMask;
     u16 _firstRepeatDelayFrames;

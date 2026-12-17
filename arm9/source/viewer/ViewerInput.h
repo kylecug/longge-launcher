@@ -1,6 +1,7 @@
 #pragma once
 #include "common.h"
 #include "gui/input/PadInputSource.h"
+#include "gui/input/KeyRepeat.h"
 #include "gui/input/TouchInputSource.h"
 
 /// Buttons and touch for the viewer screens, sampled once a frame, with key repeat.
@@ -27,13 +28,11 @@ public:
         _repeat = _down;
         if (now & Repeatable)
         {
+            // SuperFW's pattern, as everywhere in the launcher (gui/input/KeyRepeat.h)
             if (_down & Repeatable)
-                _repeatTimer = 22;
-            else if (--_repeatTimer == 0)
-            {
+                _timer.Press();
+            else if (_timer.Tick(KeyRepeat::kFrame60))
                 _repeat |= now & Repeatable;
-                _repeatTimer = 5;
-            }
         }
         Point p(0, 0);
         bool touching = _touch.Sample(p);
@@ -105,7 +104,7 @@ private:
     u32 _held = 0xFFF;
     u32 _down = 0;
     u32 _repeat = 0;
-    int _repeatTimer = 0;
+    KeyRepeat::Timer _timer;
     bool _touching = false;
     bool _touchDown = false;
     bool _touchUp = false;

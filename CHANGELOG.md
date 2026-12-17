@@ -4,6 +4,9 @@
 
 ### [Unreleased]
 
+#### Changed (next build)
+- Key repeat is SuperFW's everywhere the launcher repeats the directions (the browser and its windows, the reader and the picture viewer, the dialogs of the GBA slot jobs): 384 ms before the first repeat, then 160 ms for the next six, then 96 ms. It was 417 ms then 133 ms in the browser, 367 ms then 83 ms in the reader and 267 ms then 67 ms in the GBA dialogs. One shared timer (gui/input/KeyRepeat.h), counted in real time so it is the same at 75 Hz.
+
 ### [enhanced-v0.2.28]
 
 #### Fixed
