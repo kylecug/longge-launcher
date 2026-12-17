@@ -18,6 +18,15 @@ struct alignas(8) DebugProbe
     char path[160];         // the folder shown
     char selected[96];      // the selected item's name
     char lastLaunch[224];   // what the last A on a file opened: the path and the name
+    // the text reader (while it runs)
+    u32 rdOffset;           // the line at the top of the first screen
+    u32 rdSize;             // the book
+    s32 rdRotation;
+    s32 rdSpacing;
+    s32 rdTheme;
+    s32 rdFull;
+    s32 rdChapters;
+    s32 rdAuto;
 };
 
 extern DebugProbe gDebugProbe;

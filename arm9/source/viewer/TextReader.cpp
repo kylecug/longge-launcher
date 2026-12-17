@@ -9,6 +9,7 @@
 #include "fat/ff.h"
 #include "TextReader.h"
 #include "classicUi/ClassicColors.h"
+#include "probe/DebugProbe.h"
 
 using namespace vgfx;
 
@@ -179,7 +180,7 @@ void TextReader::SaveBook()
     if (file.Open(_bookFile, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
         return;
     static char buf[1024];
-    u32 offset = _page < _pages.size() ? CurrentOffset() : _savedOffset;
+    u32 offset = _flHi >= _flLo ? CurrentOffset() : _savedOffset;
     int n = snprintf(buf, sizeof(buf), "pos=%u\nenc=%d\n", (unsigned)offset, _encodingChoice);
     for (u32 bm : _bookmarks)
     {
@@ -220,18 +221,14 @@ bool TextReader::Open(const char* path)
     _bottom.SetRotation((ViewerScreen::Rotation)_settings.rotation);
     _input.SetRotation(_settings.rotation);
     ConfigureLayout();
-    ResetIndex();
-    if (!EnsureOffset(_savedOffset))
-        _savedOffset = 0;
-    _page = PageOfOffset(_savedOffset);
-    // a place saved between pages (it was scrolled to) comes back exactly there
-    _scrollStart = _savedOffset;
-    _scrolled = _page < _pages.size() && _pages[_page] != _savedOffset;
-    EnsurePage(_page + 1);
-    RenderSpread(false);
+    // the chapters are looked for behind the text, paragraph by paragraph (see Update); nothing waits for them
+    ResetChapters();
+    // SuperFW's reader: no pages, no layout of the whole book. The text is a flow of lines around the reading place,
+    // made as it scrolls; a setting that changes the lines (width, spacing) only makes the flow again from the
+    // line the text is at.
+    StartFlow(AlignToLine(_savedOffset));
     return true;
 }
-
 void TextReader::ApplyEncoding()
 {
     static const TextEncoding kChoices[] =
@@ -250,13 +247,11 @@ void TextReader::ApplyTheme()
 
 void TextReader::Close()
 {
-    ExitSmooth();
     _input.SetRotation(0);
     SaveBook();
     _renderSource.Close();
     _indexSource.Close();
 }
-
 // ---------------------------------------------------------------- layout
 
 void TextReader::ConfigureLayout()
@@ -297,7 +292,7 @@ static bool isChineseNumeral(u16 c)
     return false;
 }
 
-bool TextReader::ProbeChapter(TextSource& src, u32 start, u32 end, u32 pageIndex)
+bool TextReader::ProbeChapter(TextSource& src, u32 start, u32 end)
 {
     char16_t text[44];
     int n = 0;
@@ -372,7 +367,6 @@ bool TextReader::ProbeChapter(TextSource& src, u32 start, u32 end, u32 pageIndex
         return true;
     Chapter chapter;
     chapter.offset = start;
-    chapter.page = pageIndex;
     int copy = n < 29 ? n : 29;
     memcpy(chapter.title, text, copy * 2);
     chapter.title[copy] = 0;
@@ -380,7 +374,7 @@ bool TextReader::ProbeChapter(TextSource& src, u32 start, u32 end, u32 pageIndex
     return true;
 }
 
-u32 TextReader::Layout(TextSource& src, u32 pos, Line* lines, int& count, bool probe, u32 pageIndex)
+u32 TextReader::Layout(TextSource& src, u32 pos, Line* lines, int& count)
 {
     count = 0;
     u32 size = src.Size();
@@ -442,7 +436,6 @@ u32 TextReader::Layout(TextSource& src, u32 pos, Line* lines, int& count, bool p
             if (c == '\n' || c == '\r')
                 continue;
         }
-        bool paraStart = atPara;
         u32 lineStart = pos;
         u32 lineEnd = pos;
         u32 lastBreak = 0;
@@ -495,10 +488,7 @@ u32 TextReader::Layout(TextSource& src, u32 pos, Line* lines, int& count, bool p
             if (c == ' ' || c >= 0x2E80 || c == '-' || c == '/')
                 lastBreak = pos;
         }
-        bool heading = false;
-        if (probe && paraStart && endsPara && chars <= 40)
-            heading = ProbeChapter(src, lineStart, lineEnd, pageIndex);
-        lines[count++] = { lineStart, lineEnd, heading };
+        lines[count++] = { lineStart, lineEnd, false };
         lastBlank = false;
         atPara = endsPara;
         if (endsPara && pos >= size)
@@ -521,43 +511,6 @@ u32 TextReader::Layout(TextSource& src, u32 pos, Line* lines, int& count, bool p
     return pos;
 }
 
-void TextReader::ResetIndex()
-{
-    _pages.clear();
-    _chapters.clear();
-    _indexPos = _indexSource.Start();
-    _indexDone = _indexPos >= _indexSource.Size();
-    if (_indexDone)
-        _pages.push_back(_indexPos);
-}
-
-void TextReader::IndexStep(int pages)
-{
-    for (int i = 0; i < pages && !_indexDone; i++)
-    {
-        if (_indexPos >= _indexSource.Size())
-        {
-            _indexDone = true;
-            break;
-        }
-        int n;
-        u32 next = Layout(_indexSource, _indexPos, _lineBuf, n, true, _pages.size());
-        if (n == 0)
-        {
-            _indexDone = true;
-            break;
-        }
-        _pages.push_back(_indexPos);
-        if (next <= _indexPos)
-            next = _indexPos + 1;
-        _indexPos = next;
-        if (_indexPos >= _indexSource.Size())
-            _indexDone = true;
-    }
-    if (_indexDone && _pages.empty())
-        _pages.push_back(_indexSource.Start());
-}
-
 void TextReader::ShowProgress(const char* text, int percent)
 {
     ViewerScreen& s = _bottom;
@@ -577,57 +530,14 @@ void TextReader::ShowProgress(const char* text, int percent)
     _top.Apply(0, 0, false, 0, false, 0);
 }
 
-bool TextReader::EnsureOffset(u32 offset)
-{
-    if (offset >= _indexSource.Size())
-        offset = _indexSource.Size() ? _indexSource.Size() - 1 : 0;
-    bool shown = false;
-    int frame = 0;
-    while (!_indexDone && _indexPos <= offset)
-    {
-        IndexStep(24);
-        if (++frame > 4)
-        {
-            int pct = _indexSource.Size() ? (int)((u64)_indexPos * 100 / _indexSource.Size()) : 100;
-            ShowProgress(T("正在排版…", "Laying out the book..."), pct);
-            shown = true;
-        }
-    }
-    (void)shown;
-    return true;
-}
-
-bool TextReader::EnsurePage(u32 page)
-{
-    while (!_indexDone && page >= _pages.size())
-        IndexStep(8);
-    return page < _pages.size();
-}
-
-u32 TextReader::PageOfOffset(u32 offset) const
-{
-    if (_pages.empty())
-        return 0;
-    u32 lo = 0, hi = _pages.size() - 1;
-    while (lo < hi)
-    {
-        u32 mid = (lo + hi + 1) / 2;
-        if (_pages[mid] <= offset)
-            lo = mid;
-        else
-            hi = mid - 1;
-    }
-    return lo;
-}
-
-int TextReader::ChapterOfPage(u32 page) const
+int TextReader::ChapterOfOffset(u32 offset) const
 {
     int found = -1;
     int lo = 0, hi = (int)_chapters.size() - 1;
     while (lo <= hi)
     {
         int mid = (lo + hi) / 2;
-        if (_chapters[mid].page <= page)
+        if (_chapters[mid].offset <= offset)
         {
             found = mid;
             lo = mid + 1;
@@ -638,50 +548,58 @@ int TextReader::ChapterOfPage(u32 page) const
     return found;
 }
 
+void TextReader::ResetChapters()
+{
+    _chapters.clear();
+    _chapPos = _indexSource.Start();
+    _chapDone = _chapPos >= _indexSource.Size();
+}
+
+/// Looks at the next paragraphs for chapter headings (a short paragraph that reads as one), behind the reading.
+void TextReader::ScanChapters(int paragraphs)
+{
+    const u32 size = _indexSource.Size();
+    for (int i = 0; i < paragraphs && !_chapDone; i++)
+    {
+        if (_chapPos >= size)
+        {
+            _chapDone = true;
+            break;
+        }
+        const u32 start = _chapPos;
+        u32 pos = start;
+        u32 lineEnd = start;
+        int chars = 0;
+        while (pos < size)
+        {
+            u32 len;
+            u16 c = _indexSource.Get(pos, len);
+            if (len == 0)
+            {
+                pos = size;
+                lineEnd = pos;
+                break;
+            }
+            if (c == '\n')
+            {
+                lineEnd = pos;
+                pos += len;
+                break;
+            }
+            pos += len;
+            lineEnd = pos;
+            chars++;
+        }
+        if (chars > 0 && chars <= 40)
+            ProbeChapter(_indexSource, start, lineEnd);
+        _chapPos = pos > start ? pos : start + 1;
+        if (_chapPos >= size)
+            _chapDone = true;
+    }
+}
 // ---------------------------------------------------------------- drawing
 
-void TextReader::RenderPage(const Canvas8& canvas, u32 page, bool first)
-{
-    canvas.Fill(Bg());
-    if (page >= _pages.size())
-    {
-        if (_indexDone)
-            RenderEnd(canvas);
-        return;
-    }
-    RenderLines(canvas, _pages[page], page, first);
-}
-
-/// A screen of text from \p start; \p page is what the footer counts and where headings are looked for.
-void TextReader::RenderLines(const Canvas8& canvas, u32 start, u32 page, bool first)
-{
-    canvas.Fill(Bg());
-    int n;
-    Layout(_renderSource, start, _lineBuf, n, false, page);
-    int chapter = ChapterOfPage(page);
-    for (int i = 0; i < n; i++)
-    {
-        const Line& line = _lineBuf[i];
-        bool heading = chapter >= 0 && _chapters[chapter].offset == line.start;
-        if (!heading)
-        {
-            // a heading further up the page, or one of the page before when scrolled
-            for (int k = chapter - 1; k >= 0 && _chapters[k].page + 1 >= page; k--)
-            {
-                if (_chapters[k].offset == line.start)
-                {
-                    heading = true;
-                    break;
-                }
-            }
-        }
-        int y = _textTop + i * _lineHeight + (_lineHeight - TextFont::LineHeight()) / 2;
-        DrawLineText(canvas, line.start, line.end, y, heading);
-    }
-    RenderFooter(canvas, page, first);
-}
-
-void TextReader::RenderFooter(const Canvas8& canvas, u32 page, bool first)
+void TextReader::RenderFooter(const Canvas8& canvas, u32 offset, bool first)
 {
     if (_settings.full)
         return; // full screen: the text alone
@@ -703,59 +621,17 @@ void TextReader::RenderFooter(const Canvas8& canvas, u32 page, bool first)
     }
     else
     {
+        // where the reading is in the book, as SuperFW shows it: a percentage, and the chapter
         u32 size = _renderSource.Size() ? _renderSource.Size() : 1;
-        u32 offset = page < _pages.size() ? _pages[page] : size;
-        if (_syncPending)
-            offset = _scrollStart; // the page numbers aren't known yet
         int permille = (int)((u64)offset * 1000 / size);
-        if (_syncPending)
-            snprintf(right, sizeof(right), "%d.%d%%", permille / 10, permille % 10);
-        else if (_indexDone)
-            snprintf(right, sizeof(right), "%u/%u  %d.%d%%", (unsigned)page + 1, (unsigned)_pages.size(), permille / 10, permille % 10);
-        else
-            snprintf(right, sizeof(right), "%u  %d.%d%%", (unsigned)page + 1, permille / 10, permille % 10);
+        snprintf(right, sizeof(right), "%d.%d%%", permille / 10, permille % 10);
         int rw = TextFont::MeasureUtf8(right);
         TextFont::DrawUtf8(canvas, w - _marginX - rw, y, right, kRampDim);
-        int chapter = ChapterOfPage(page);
+        int chapter = ChapterOfOffset(offset);
         if (chapter >= 0)
             TextFont::DrawString(canvas, _marginX, y, _chapters[chapter].title, kRampDim, w - 2 * _marginX - rw - 10);
     }
 }
-
-void TextReader::RenderEnd(const Canvas8& canvas)
-{
-    const char* text = T("— 全书完 —", "- The End -");
-    int tw = TextFont::MeasureUtf8(text);
-    TextFont::DrawUtf8(canvas, (canvas.width - tw) / 2, canvas.height / 2 - 20, text, kRampDim);
-    const char* hint = T("按 B 返回，按 Y 打开菜单", "B to close, Y for the menu");
-    int hw = TextFont::MeasureUtf8(hint);
-    TextFont::DrawUtf8(canvas, (canvas.width - hw) / 2, canvas.height / 2 + 4, hint, kRampDim);
-}
-
-void TextReader::RenderSpread(bool toBack)
-{
-    if (!_syncPending)
-        EnsurePage(_page + 1);
-    ViewerScreen& first = FirstScreen();
-    ViewerScreen& second = SecondScreen();
-    if (_scrolled)
-    {
-        // scrolled by lines: the second screen goes on where the first one ends
-        int n = 0;
-        u32 next = Layout(_renderSource, _scrollStart, _lineBuf, n, false, _page);
-        RenderLines(toBack ? first.Back() : first.Front(), _scrollStart, _page, true);
-        if (next >= _renderSource.Size())
-            RenderPage(toBack ? second.Back() : second.Front(), _pages.size(), false);
-        else
-            RenderLines(toBack ? second.Back() : second.Front(), next, _page + 1, false);
-        _lastMinute = -1;
-        return;
-    }
-    RenderPage(toBack ? first.Back() : first.Front(), _page, true);
-    RenderPage(toBack ? second.Back() : second.Front(), _page + 1, false);
-    _lastMinute = -1;
-}
-
 void TextReader::DrawLineText(const Canvas8& canvas, u32 start, u32 end, int y, bool heading)
 {
     int x = _marginX;
@@ -819,7 +695,7 @@ bool TextReader::GenForward()
     _layoutLastBlank = _flLastBlank;
     _layoutInAtPara = _flAtPara ? 1 : 0;
     int n = 0;
-    u32 next = Layout(_renderSource, _flNextPos, _lineBuf, n, false, 0);
+    u32 next = Layout(_renderSource, _flNextPos, _lineBuf, n);
     _layoutLastBlank = true;
     _layoutInAtPara = -1;
     _lines = savedLines;
@@ -887,7 +763,6 @@ void TextReader::DrawFlowLine(int screen, int n)
     }
 }
 
-/// The margins and the footers sit on the other layer, still while the text moves under them.
 void TextReader::DrawOverlay()
 {
     for (int screen = 0; screen < 2; screen++)
@@ -900,18 +775,24 @@ void TextReader::DrawOverlay()
         back.FillRect(0, 0, back.width, _textTop, Bg());
         int end = _textTop + _lines * _lineHeight;
         back.FillRect(0, end, back.width, back.height - end, Bg());
-        RenderFooter(back, screen == 0 ? _flPage : _flPage + 1, screen == 0);
+        RenderFooter(back, FooterOffset(screen), screen == 0);
     }
     _lastMinute = -1;
 }
 
-void TextReader::EnterSmooth()
+/// The place the footer of a screen tells: the line at the top of that screen.
+u32 TextReader::FooterOffset(int screen) const
 {
-    if (_smooth)
-        return;
-    FinishSlide();
-    SyncIndex();
-    u32 start = CurrentOffset();
+    if (_flHi < _flLo)
+        return 0;
+    int c = _flowC + screen * _lines;
+    if (c < _flLo) c = _flLo;
+    if (c > _flHi) c = _flHi;
+    return Flow(c).start;
+}
+/// Makes the flow of lines from the line that starts at \p start, and draws the two screens.
+void TextReader::StartFlow(u32 start)
+{
     _flLo = 0;
     _flHi = -1;
     _flowC = 0;
@@ -921,18 +802,27 @@ void TextReader::EnterSmooth()
     _flEof = false;
     _flBof = false;
     _flFirstKnown = false;
-    // the line the page starts with comes first, then the lines the screens show
+    // the line the place starts with comes first, then the lines the screens show
     for (int i = 0; i < 2 * _lines + 3 && GenForward(); i++) { }
     if (_flHi < 0)
-        return; // nothing to scroll
+    {
+        // an empty book: two clear pages
+        for (int screen = 0; screen < 2; screen++)
+        {
+            Canvas8 canvas = (screen == 0 ? FirstScreen() : SecondScreen()).Front();
+            canvas.height = 256;
+            canvas.Fill(Bg());
+        }
+        _posFx = 0;
+        _targetFx = 0;
+        DrawOverlay();
+        return;
+    }
     for (int i = 0; i < 2 && GenBack(); i++) { }
-    // a page start that is not where a line starts the flow (blank line before it): the
-    // first generated line is where the position is
     _posFx = 0;
     _targetFx = 0;
     _autoAcc = 0;
-    _smooth = true;
-    _flPage = PageOfOffset(Flow(_flowC).start);
+    _footerKey = 0xFFFFFFFFu;
     for (int screen = 0; screen < 2; screen++)
     {
         Canvas8 canvas = (screen == 0 ? FirstScreen() : SecondScreen()).Front();
@@ -943,42 +833,20 @@ void TextReader::EnterSmooth()
     }
     DrawOverlay();
 }
-
-void TextReader::ExitSmooth()
+void TextReader::ScrollBy(int count)
 {
-    if (!_smooth)
+    if (_flHi < _flLo || count == 0)
         return;
-    int lh256 = _lineHeight << 8;
-    int c = (_posFx + lh256 / 2) / lh256;
-    if (_posFx < 0)
-        c = -((-_posFx + lh256 / 2) / lh256);
-    if (c < _flLo) c = _flLo;
-    if (c > _flHi) c = _flHi;
-    u32 start = Flow(c).start;
-    _smooth = false;
-    _top.SetScroll(0, false);
-    _bottom.SetScroll(0, false);
-    EnsureOffset(start);
-    _page = PageOfOffset(start);
-    _scrollStart = start;
-    _scrolled = _page >= _pages.size() || _pages[_page] != start;
-    RenderSpread(false);
-}
-
-/// One line of scroll in \p direction from where the glide is heading.
-void TextReader::ScrollLines(int direction)
-{
-    SyncIndex();
-    if (_page >= _pages.size() && !_smooth)
-        return;
-    EnterSmooth();
-    if (!_smooth)
-        return;
-    int lh256 = _lineHeight << 8;
-    int base = _targetFx;
-    int line = base >= 0 ? base / lh256 : -((-base + lh256 - 1) / lh256);
-    int target = direction > 0 ? (line + 1) * lh256 : (base == line * lh256 ? line - 1 : line) * lh256;
-    int limit = _lines * lh256;
+    const int lh256 = _lineHeight << 8;
+    const int base = _targetFx;
+    const int line = base >= 0 ? base / lh256 : -((-base + lh256 - 1) / lh256);
+    int target;
+    if (count > 0)
+        target = (line + count) * lh256;
+    else
+        target = (base == line * lh256 ? line + count : line + count + 1) * lh256;
+    // a screenful of lines at most (a page turn is two screens' worth)
+    const int limit = (count > 1 || count < -1 ? 2 * _lines : _lines) * lh256;
     if (target - _posFx > limit) target = _posFx + limit;
     if (_posFx - target > limit) target = _posFx - limit;
     _targetFx = target;
@@ -986,8 +854,6 @@ void TextReader::ScrollLines(int direction)
     _dirtyPosition = true;
     _idleFrames = 0;
 }
-
-/// The ring takes the line that is about to come into view, the lines are made ahead.
 void TextReader::SmoothStep(int direction)
 {
     _flowC += direction;
@@ -999,14 +865,15 @@ void TextReader::SmoothStep(int direction)
         int n = direction > 0 ? c + screen * _lines + _lines : c + screen * _lines - 1;
         DrawFlowLine(screen, n);
     }
-    u32 page = PageOfOffset(Flow(c).start);
-    if (page != _flPage)
+    // the footers follow the reading: when its tenth of a percent, or its chapter, changes
+    const u32 size = _renderSource.Size() ? _renderSource.Size() : 1;
+    const u32 key = (u32)((u64)FooterOffset(1) * 1000 / size) * 64 + (u32)(ChapterOfOffset(FooterOffset(1)) + 1) % 64;
+    if (key != _footerKey)
     {
-        _flPage = page;
+        _footerKey = key;
         DrawOverlay();
     }
 }
-
 void TextReader::SmoothFrame()
 {
     int lh256 = _lineHeight << 8;
@@ -1026,8 +893,8 @@ void TextReader::SmoothFrame()
         int step = d / 4;
         if (step > 0 && step < 96) step = d < 96 ? d : 96;
         if (step < 0 && step > -96) step = d > -96 ? d : -96;
-        if (step > 7 * 256) step = 7 * 256;
-        if (step < -7 * 256) step = -7 * 256;
+        if (step > 12 * 256) step = 12 * 256;
+        if (step < -12 * 256) step = -12 * 256;
         _posFx += step;
     }
     // lines that came into view
@@ -1055,213 +922,156 @@ void TextReader::SmoothFrame()
 
 // ---------------------------------------------------------------- turning
 
-void TextReader::FinishSlide()
-{
-    if (_slideFrame < 0)
-        return;
-    _top.SwapLayers();
-    _bottom.SwapLayers();
-    _slideFrame = -1;
-}
-
 u32 TextReader::CurrentOffset() const
 {
-    if (_smooth)
-        return Flow(_flowC).start;
-    if (_scrolled)
-        return _scrollStart;
-    return _page < _pages.size() ? _pages[_page] : 0;
+    if (_flHi < _flLo)
+        return _savedOffset;
+    int c = _flowC;
+    if (c < _flLo) c = _flLo;
+    if (c > _flHi) c = _flHi;
+    return Flow(c).start;
 }
 
-u32 TextReader::PrevLineStart(u32 start)
+/// How many bytes a character of the text takes at least: its lines end on these (2 for UTF-16).
+u32 TextReader::CharStep() const
 {
-    if (_pages.empty())
-        return start;
-    u32 page = PageOfOffset(start);
-    int n = 0;
-    if (_pages[page] == start)
+    TextEncoding e = _renderSource.GetEncoding();
+    return (e == TextEncoding::Utf16Le || e == TextEncoding::Utf16Be) ? 2 : 1;
+}
+
+/// The start of the paragraph that holds \p pos: the byte after the line break before it. A paragraph longer than
+/// 8 KB is taken from where the look back ended.
+u32 TextReader::ParagraphStart(u32 pos)
+{
+    const u32 floorPos = _renderSource.Start();
+    const u32 step = CharStep();
+    if (pos <= floorPos)
+        return floorPos;
+    u32 limit = pos > floorPos + 8192 ? pos - 8192 : floorPos;
+    u32 p = pos;
+    while (p >= limit + step && p >= floorPos + step)
     {
-        // the first line of a page: the one before is the last of the page before
-        if (page == 0)
-            return start;
-        page--;
-        Layout(_renderSource, _pages[page], _lineBuf, n, false, page);
-        return n > 0 ? _lineBuf[n - 1].start : start;
+        u32 len;
+        u16 c = _renderSource.Get(p - step, len);
+        if (c == '\n')
+            return p;
+        p -= step;
     }
-    Layout(_renderSource, _pages[page], _lineBuf, n, false, page);
-    u32 best = start;
-    for (int i = 0; i < n; i++)
+    return limit;
+}
+
+/// The lines of a paragraph, from its start, as the flow makes them: the start of the last one that begins before \p limit.
+u32 TextReader::LineBefore(u32 from, u32 limit)
+{
+    const int savedLines = _lines;
+    _lines = 1;
+    u32 pos = from;
+    u32 best = from;
+    bool atPara = true;
+    bool lastBlank = true;
+    for (int guard = 0; guard < 4000 && pos < limit; guard++)
     {
-        if (_lineBuf[i].start < start)
-            best = _lineBuf[i].start;
+        _layoutLastBlank = lastBlank;
+        _layoutInAtPara = atPara ? 1 : 0;
+        int n = 0;
+        u32 next = Layout(_renderSource, pos, _lineBuf, n);
+        if (n == 0 || next <= pos || _lineBuf[0].start >= limit)
+            break;
+        best = _lineBuf[0].start;
+        lastBlank = _lineBuf[0].start == _lineBuf[0].end;
+        atPara = _layoutOutAtPara;
+        pos = next;
     }
+    _layoutLastBlank = true;
+    _layoutInAtPara = -1;
+    _lines = savedLines;
     return best;
 }
 
+/// The start of the line before the one starting at \p start (as SuperFW's txt_prev_line: the paragraph is laid out
+/// from its start and the line before is taken from that).
+u32 TextReader::PrevLineStart(u32 start)
+{
+    const u32 floorPos = _renderSource.Start();
+    if (start <= floorPos)
+        return start;
+    const u32 step = CharStep();
+    const u32 ps = ParagraphStart(start);
+    if (ps < start)
+        return LineBefore(ps, start);
+    // a paragraph begins here: the line before is the last of the paragraph before it, or a blank line
+    const u32 q = start - step;                 // the line break that ends the paragraph before
+    const u32 pps = ParagraphStart(q);
+    if (pps >= q)
+        return q;                               // nothing in it: the blank line is the break itself
+    return LineBefore(pps, q);
+}
+
+/// The start of the line that holds \p offset, as the flow would make it from the start of its paragraph.
+u32 TextReader::AlignToLine(u32 offset)
+{
+    const u32 size = _renderSource.Size();
+    if (size == 0)
+        return _renderSource.Start();
+    if (offset >= size)
+        offset = size - 1;
+    const u32 ps = ParagraphStart(offset);
+    const int savedLines = _lines;
+    _lines = 1;
+    u32 pos = ps;
+    u32 lineStart = ps;
+    bool atPara = true;
+    bool lastBlank = true;
+    for (int guard = 0; guard < 4000; guard++)
+    {
+        _layoutLastBlank = lastBlank;
+        _layoutInAtPara = atPara ? 1 : 0;
+        int n = 0;
+        u32 next = Layout(_renderSource, pos, _lineBuf, n);
+        if (n == 0 || next <= pos)
+            break;
+        lineStart = _lineBuf[0].start;
+        lastBlank = _lineBuf[0].start == _lineBuf[0].end;
+        atPara = _layoutOutAtPara;
+        if (next > offset)
+            break;
+        pos = next;
+    }
+    _layoutLastBlank = true;
+    _layoutInAtPara = -1;
+    _lines = savedLines;
+    return lineStart;
+}
 void TextReader::Turn(int direction)
 {
-    ExitSmooth();
-    FinishSlide();
-    SyncIndex();
-    if (_scrolled)
-    {
-        // between pages: the next spread starts where the second screen ends, the one before
-        // two screens of lines back from here
-        u32 newStart;
-        if (direction > 0)
-        {
-            int n = 0, n2 = 0;
-            u32 next = Layout(_renderSource, _scrollStart, _lineBuf, n, false, _page);
-            u32 next2 = Layout(_renderSource, next, _lineBuf, n2, false, _page + 1);
-            if (next >= _renderSource.Size() || next2 >= _renderSource.Size())
-                return; // the end is showing
-            newStart = next2;
-        }
-        else
-        {
-            newStart = _scrollStart;
-            for (int i = 0; i < 2 * _lines; i++)
-            {
-                u32 previous = PrevLineStart(newStart);
-                if (previous >= newStart)
-                    break;
-                newStart = previous;
-            }
-            if (newStart >= _scrollStart)
-                return;
-        }
-        EnsureOffset(newStart);
-        _page = PageOfOffset(newStart);
-        _scrollStart = newStart;
-        _scrolled = _page >= _pages.size() || _pages[_page] != newStart;
-        RenderSpread(true);
-        _slideDir = direction;
-        _slideFrame = 0;
-        _autoFrames = 0;
-        _toastFrames = 0;
-        KeySounds::Play(KeySounds::Sound::Move);
-        _dirtyPosition = true;
-        _idleFrames = 0;
+    if (_flHi < _flLo)
         return;
-    }
-    u32 target;
-    if (direction > 0)
-    {
-        EnsurePage(_page + 2);
-        if (_page + 2 >= _pages.size() && _indexDone)
-        {
-            if (_page + 1 >= _pages.size())
-                return; // the end is showing
-            // the last page alone: show it with the end page
-        }
-        target = _page + 2;
-        if (target >= _pages.size())
-            target = _pages.size() - 1 > _page ? _pages.size() - 1 : _page + 1;
-    }
-    else
-    {
-        if (_page == 0)
-            return;
-        target = _page >= 2 ? _page - 2 : 0;
-    }
-    _page = target;
-    RenderSpread(true);
-    _slideDir = direction;
-    _slideFrame = 0;
-    _autoFrames = 0;
-    _toastFrames = 0;
+    // a page: the two screens' worth of lines, glided to (SuperFW scrolls its text a screenful at a time)
+    ScrollBy(direction * 2 * _lines);
     KeySounds::Play(KeySounds::Sound::Move);
-    _dirtyPosition = true;
-    _idleFrames = 0;
 }
-
-void TextReader::JumpToPage(u32 page)
+void TextReader::JumpToOffset(u32 offset)
 {
-    ExitSmooth();
-    FinishSlide();
-    _syncPending = false;
-    _scrolled = false;
-    EnsurePage(page);
-    if (page >= _pages.size())
-        page = _pages.empty() ? 0 : _pages.size() - 1;
-    int dir = page >= _page ? 1 : -1;
-    _page = page;
-    RenderSpread(true);
-    _slideDir = dir;
-    _slideFrame = 0;
+    StartFlow(AlignToLine(offset));
     _dirtyPosition = true;
     _idleFrames = 0;
 }
-
 void TextReader::Relayout()
 {
-    ExitSmooth();
-    u32 offset = (_page < _pages.size() || _syncPending) ? CurrentOffset() : 0;
-    FinishSlide();
+    const u32 offset = CurrentOffset();
     _top.SetRotation((ViewerScreen::Rotation)_settings.rotation);
     _bottom.SetRotation((ViewerScreen::Rotation)_settings.rotation);
     _input.SetRotation(_settings.rotation);
     ConfigureLayout();
-    ResetIndex();
-    // the text is shown at once from where it was; the book is laid out behind it (a page at a
-    // time in Update), and the page numbers are put right when that has reached this place
-    IndexStep(24);
-    _scrollStart = offset;
-    _syncOffset = offset;
-    if (_indexDone || _indexPos > offset)
-    {
-        _syncPending = true;
-        FinishSync();
-        return;
-    }
-    _syncPending = true;
-    _page = _pages.size();
-    _scrolled = true;
-    RenderSpread(false);
+    // only the lines around the reading place are made again, from the line the text is at: nothing else depends on them
+    StartFlow(offset);
 }
-
-/// The layout of the book has reached the pending place: the page and its number are known.
-void TextReader::FinishSync()
-{
-    if (!_syncPending)
-        return;
-    _syncPending = false;
-    _page = PageOfOffset(_syncOffset);
-    _scrollStart = _syncOffset;
-    _scrolled = _page < _pages.size() && _pages[_page] != _syncOffset;
-    RenderSpread(false);
-}
-
-/// Waits (with the progress card) for the layout to reach the pending place, for what needs the page numbers.
-void TextReader::SyncIndex()
-{
-    if (!_syncPending)
-        return;
-    EnsureOffset(_syncOffset);
-    FinishSync();
-}
-
-/// Turns the text to \p rotation. A half turn keeps its shape, so the pages stay and only the drawing is
-/// turned over; a quarter turn changes the width, and the book is laid out again.
 void TextReader::Rotate(int rotation)
 {
-    rotation &= 3;
-    const bool sameShape = (_settings.rotation == 0 || _settings.rotation == 3) == (rotation == 0 || rotation == 3);
-    _settings.rotation = rotation;
+    _settings.rotation = rotation & 3;
     SaveSettings();
-    if (!sameShape)
-    {
-        Relayout();
-        return;
-    }
-    ExitSmooth();
-    FinishSlide();
-    _top.SetRotation((ViewerScreen::Rotation)rotation);
-    _bottom.SetRotation((ViewerScreen::Rotation)rotation);
-    _input.SetRotation(rotation);
-    RenderSpread(false);
+    Relayout();
 }
-
 // ---------------------------------------------------------------- menus
 
 void TextReader::RootRow(void* ctx, int index, char* label, u32 labelSize, char* value, u32 valueSize)
@@ -1281,7 +1091,7 @@ void TextReader::RootRow(void* ctx, int index, char* label, u32 labelSize, char*
     {
         case 0:
             StringUtil::Copy(label, zh ? "目录" : "Contents", labelSize);
-            if (r->_indexDone)
+            if (r->_chapDone)
                 snprintf(value, valueSize, zh ? "%d 章" : "%d", (int)r->_chapters.size());
             else
                 snprintf(value, valueSize, zh ? "%d 章…" : "%d...", (int)r->_chapters.size());
@@ -1353,7 +1163,11 @@ void TextReader::ChapterRow(void* ctx, int index, char* label, u32 labelSize, ch
         else { *out++ = 0xE0 | (ch >> 12); *out++ = 0x80 | ((ch >> 6) & 0x3F); *out++ = 0x80 | (ch & 0x3F); }
     }
     *out = 0;
-    snprintf(value, valueSize, "%u", (unsigned)c.page + 1);
+    {
+        u32 size = r->_renderSource.Size() ? r->_renderSource.Size() : 1;
+        int permille = (int)((u64)c.offset * 1000 / size);
+        snprintf(value, valueSize, "%d.%d%%", permille / 10, permille % 10);
+    }
 }
 
 void TextReader::BookmarkRow(void* ctx, int index, char* label, u32 labelSize, char* value, u32 valueSize)
@@ -1367,8 +1181,7 @@ void TextReader::BookmarkRow(void* ctx, int index, char* label, u32 labelSize, c
     u32 offset = r->_bookmarks[index - 1];
     u32 size = r->_renderSource.Size() ? r->_renderSource.Size() : 1;
     int permille = (int)((u64)offset * 1000 / size);
-    u32 page = r->PageOfOffset(offset);
-    int chapter = r->ChapterOfPage(page);
+    int chapter = r->ChapterOfOffset(offset);
     if (chapter >= 0)
         ChapterRow(ctx, chapter, label, labelSize, value, valueSize);
     else
@@ -1378,7 +1191,6 @@ void TextReader::BookmarkRow(void* ctx, int index, char* label, u32 labelSize, c
 
 void TextReader::OpenMenu(MenuKind kind)
 {
-    ExitSmooth();
     _menuKind = kind;
     _menuClosing = false;
     switch (kind)
@@ -1386,15 +1198,14 @@ void TextReader::OpenMenu(MenuKind kind)
         case MenuKind::Root:
         {
             u32 size = _renderSource.Size() ? _renderSource.Size() : 1;
-            _gotoPercent = (int)((u64)(_page < _pages.size() ? CurrentOffset() : 0) * 100 / size);
+            _gotoPercent = (int)((u64)CurrentOffset() * 100 / size);
             _menu.Open(T("阅读菜单", "Reader"), T("B 返回", "B back"), 11, RootRow, this, _menu.IsOpen() ? _menu.GetSelected() : 0);
             break;
         }
         case MenuKind::Chapters:
         {
-            SyncIndex();
-            int current = ChapterOfPage(_page);
-            _menu.Open(T("目录", "Contents"), _indexDone ? "" : T("还在扫描", "still reading"),
+            int current = ChapterOfOffset(CurrentOffset());
+            _menu.Open(T("目录", "Contents"), _chapDone ? "" : T("还在扫描", "still reading"),
                 (int)_chapters.size(), ChapterRow, this, current < 0 ? 0 : current);
             break;
         }
@@ -1459,8 +1270,7 @@ void TextReader::ActivateRoot(int row, int delta)
                 _menuKind = MenuKind::None;
                 _menu.Close();
                 _menuAnim = 0;
-                EnsureOffset(offset);
-                JumpToPage(PageOfOffset(offset));
+                JumpToOffset(offset);
             }
             break;
         }
@@ -1491,6 +1301,7 @@ void TextReader::ActivateRoot(int row, int delta)
         case 7:
             _encodingChoice = (_encodingChoice + (delta < 0 ? 4 : 1)) % 5;
             ApplyEncoding();
+            ResetChapters(); // other characters: the chapters are looked for again
             _dirtyPosition = true;
             _menuKind = MenuKind::None;
             _menu.Close();
@@ -1547,11 +1358,11 @@ void TextReader::HandleMenu()
             else if (action == ViewerMenu::Action::Activate && !_chapters.empty())
             {
                 KeySounds::Play(KeySounds::Sound::Select);
-                u32 page = _chapters[_menu.GetSelected()].page;
+                u32 offset = _chapters[_menu.GetSelected()].offset;
                 _menuKind = MenuKind::None;
                 _menu.Close();
                 _menuAnim = 0;
-                JumpToPage(page);
+                JumpToOffset(offset);
             }
             break;
         case MenuKind::Bookmarks:
@@ -1588,8 +1399,7 @@ void TextReader::HandleMenu()
                     _menuKind = MenuKind::None;
                     _menu.Close();
                     _menuAnim = 0;
-                    EnsureOffset(offset);
-                    JumpToPage(PageOfOffset(offset));
+                    JumpToOffset(offset);
                 }
             }
             else if (action == ViewerMenu::Action::Delete)
@@ -1672,11 +1482,6 @@ void TextReader::SaveAsUtf8()
     _indexSource.Open(_path);
     _indexSource.Detect();
     ApplyEncoding();
-    if (!_indexDone)
-    {
-        // carry on where indexing stopped, nothing else changed
-    }
-    RenderSpread(false);
     const char* name = strrchr(outPath, '/');
     char msg[64];
     if (ok)
@@ -1694,16 +1499,13 @@ bool TextReader::Update()
         return false;
     Clock::Poll();
 
-    // keep laying out the rest of the book in the background
-    if (!_indexDone && _slideFrame < 0)
+    // look for the chapter headings in the rest of the book in the background (the reading does not wait for it)
+    if (!_chapDone)
     {
-        IndexStep(6);
+        ScanChapters(240);
         if (_menuKind == MenuKind::Chapters)
             _menu.SetRowCount(_chapters.size());
     }
-    // the layout has caught up with where a turned page was shown: its number is known now
-    if (_syncPending && _slideFrame < 0 && !_smooth && _menuKind == MenuKind::None && (_indexDone || _indexPos > _syncOffset))
-        FinishSync();
 
     if (_menuKind != MenuKind::None && !_menuClosing)
     {
@@ -1729,23 +1531,22 @@ bool TextReader::Update()
         }
         else if (down & (ViewerInput::Y | ViewerInput::X | ViewerInput::Start))
             OpenMenu(MenuKind::Root);
-        // Left and Right turn the page, Up and Down move the text a line; the directions are the
-        // page's own (ViewerInput maps them when the console is held turned)
+        // Left and Right move the text a page (two screens' worth of lines), Up and Down a line; the directions are
+        // the page's own (ViewerInput maps them when the console is held turned)
         else if (rep & (ViewerInput::A | ViewerInput::Right | ViewerInput::R))
             Turn(1);
         else if (rep & (ViewerInput::Left | ViewerInput::L))
             Turn(-1);
         else if (rep & ViewerInput::Down)
-            ScrollLines(1);
+            ScrollBy(1);
         else if (rep & ViewerInput::Up)
-            ScrollLines(-1);
+            ScrollBy(-1);
         else if (_input.TouchDown())
         {
             Point p = _bottom.ToPage(_input.TouchPos());
             int w = _bottom.Width();
-            bool bottomIsSecond = _settings.rotation < 2;
             if (p.x < w * 2 / 5)
-                Turn(bottomIsSecond ? -1 : -1);
+                Turn(-1);
             else if (p.x > w * 3 / 5)
                 Turn(1);
             else
@@ -1753,23 +1554,28 @@ bool TextReader::Update()
         }
     }
 
-    // automatic reading: the text glides up slowly
-    int autoSeconds = kAutoSeconds[_settings.autoTurn];
-    if (autoSeconds > 0 && _menuKind == MenuKind::None && _slideFrame < 0 && !_smooth && _page < _pages.size())
-        EnterSmooth();
-    if (_smooth)
+    // the text glides to where it is going (a line, a page, or slowly up when the reader turns by itself)
+    if (_flHi >= _flLo)
         SmoothFrame();
 
     // the clock in the footer
     Clock::Now now;
-    if (_slideFrame < 0 && Clock::Get(now) && now.minute != _lastMinute)
+    if (Clock::Get(now) && now.minute != _lastMinute)
     {
         _lastMinute = now.minute;
-        if (_smooth)
-            RenderFooter(FirstScreen().Back(), _flPage, true);
-        else
-            RenderFooter(FirstScreen().Front(), _page, true);
+        RenderFooter(FirstScreen().Back(), FooterOffset(0), true);
     }
+
+    // what the reader is doing, for the test tools (probe/DebugProbe.h)
+    gDebugProbe.rdOffset = CurrentOffset();
+    gDebugProbe.rdSize = _renderSource.Size();
+    gDebugProbe.rdRotation = _settings.rotation;
+    gDebugProbe.rdSpacing = _settings.spacing;
+    gDebugProbe.rdTheme = _settings.theme;
+    gDebugProbe.rdFull = _settings.full;
+    gDebugProbe.rdChapters = (s32)_chapters.size();
+    gDebugProbe.rdAuto = _settings.autoTurn;
+    debugProbe_flush();
 
     // save the place once the reader has stayed on a page for a while
     if (_dirtyPosition && ++_idleFrames > 300)
@@ -1803,30 +1609,12 @@ bool TextReader::Update()
     else if (_menuAnim > 0 && !_menu.IsOpen())
         _menuAnim = 0;
 
-    if (_slideFrame >= 0)
-    {
-        _slideFrame++;
-        if (_slideFrame > kSlideFrames)
-            FinishSlide();
-    }
     return true;
 }
 
 void TextReader::Apply()
 {
-    int frontShift = 0, backShift = 0;
-    bool back = false;
-    if (_slideFrame >= 0)
-    {
-        int t = _slideFrame * 256 / kSlideFrames;
-        int inv = 256 - t;
-        int e = 256 - (inv * inv / 256) * inv / 256; // ease out cubic
-        int w = _top.Width();
-        int moved = w * e / 256;
-        frontShift = _slideDir * moved;
-        backShift = -_slideDir * (w - moved);
-        back = true;
-    }
+    // the text moves under the margins and footers, which sit on the other layer
     bool menu = _menuKind != MenuKind::None;
     int menuShift = 0;
     int darken = 0;
@@ -1840,9 +1628,6 @@ void TextReader::Apply()
         darken = 9 * e / 256;
     }
     bool toast = !menu && _toastFrames > 0;
-    // smooth scrolling keeps the margins and footers on the other layer
-    if (_smooth && _slideFrame < 0)
-        back = true;
-    _top.Apply(frontShift, backShift, back, 0, false, 0);
-    _bottom.Apply(frontShift, backShift, back && !menu && !toast, menuShift, menu || toast, darken);
+    _top.Apply(0, 0, true, 0, false, 0);
+    _bottom.Apply(0, 0, !menu && !toast, menuShift, menu || toast, darken);
 }
