@@ -140,6 +140,11 @@ public:
     bool IsSelectedHidden() const override;
     void ToggleHiddenOfSelected() override;
     void GotoGbaSlot() override;
+    void GotoGbaTool(int tool) override;
+    int GetGbaBacklight() const override;
+    void SetGbaBacklight(int level) override;
+    bool GetGbaFlag(int which) const override;
+    void SetGbaFlag(int which, bool on) override;
     BrowserPage GetPage() const override { return _page; }
     void SetPage(BrowserPage page) override;
     void NextPage() override;

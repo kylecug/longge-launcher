@@ -168,6 +168,15 @@ public:
     virtual void ToggleHiddenOfSelected() = 0;
     /// @brief Leaves for the GBA slot page.
     virtual void GotoGbaSlot() = 0;
+    /// @brief The GBA slot jobs of the settings: 0 start the Supercard's own menu, 1 check the
+    ///        firmware, 2 back up the flash, 3 update, 4 rescue, 5 USB drive.
+    virtual void GotoGbaTool(int tool) = 0;
+    /// @brief The GBA mode options: the DS Lite brightness 0..3, and the switches
+    ///        0 border, 1 the info on it, 2 the save backup.
+    virtual int GetGbaBacklight() const = 0;
+    virtual void SetGbaBacklight(int level) = 0;
+    virtual bool GetGbaFlag(int which) const = 0;
+    virtual void SetGbaFlag(int which, bool on) = 0;
 
     /// @brief The page of the main screen shown now, and the page switches L and R make.
     virtual BrowserPage GetPage() const = 0;

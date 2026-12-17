@@ -144,6 +144,13 @@ static void copyUtf8(char* dst, int dstSize, const char* src)
 GbaSlotProcess::GbaSlotProcess(IAppSettingsService& appSettingsService)
     : _appSettingsService(appSettingsService) { }
 
+static GbaSlotProcess::Request sRequest = GbaSlotProcess::Request::Home;
+
+void GbaSlotProcess::SetRequest(Request request)
+{
+    sRequest = request;
+}
+
 /// @brief Whether the DS card is a DSpico, going by its DLDI driver's name:
 ///        only a DSpico answers the USB card commands.
 static bool isDsPico()
@@ -210,7 +217,56 @@ void GbaSlotProcess::Run()
     ui::Init(_font, _titleFont, _smallFont, _accent, _zh);
     ui::SetBatterySource(gbaIpc_getBatteryLow);
     ui::SetSounds(_sounds);
+#ifdef LONGGE_APP
     MainLoop();
+#else
+    // the launcher has the pages and the settings; this is only the one job it handed over
+    Request request = sRequest;
+    sRequest = Request::Home;
+    RunRequest(request);
+#endif
+}
+
+void GbaSlotProcess::RunRequest(Request request)
+{
+    using namespace ui;
+    Background(Bottom());
+    StatusBar(Bottom(), UiIcon::Cart, T("GBA slot", "GBA 卡槽"));
+    Background(Top());
+    Invalidate(false);
+    Invalidate(true);
+    Frame();
+    FadeTo(16, 8);
+    GbaBrowser browser(false);
+    switch (request)
+    {
+        case Request::Check:
+            CheckFirmware(browser);
+            break;
+        case Request::Backup:
+            BackupFlash(browser);
+            break;
+        case Request::Update:
+            UpdateFirmware(browser);
+            break;
+        case Request::Rescue:
+            RescueFirmware(browser);
+            break;
+        case Request::Usb:
+            if (!_hasUsb)
+            {
+                Alert(T("No USB", "不能连电脑"), T("Only a DSpico answers the USB commands", "只有 DSpico 才能当 U 盘用"),
+                    AlertKind::Warning);
+                break;
+            }
+            UnmountGba();
+            StartUsb(); // does not come back
+            break;
+        default:
+            Launch(); // comes back only when it could not start
+            break;
+    }
+    Leave();
 }
 
 void GbaSlotProcess::Exit()
@@ -1572,14 +1628,14 @@ void GbaSlotProcess::Launch()
     if (_dsiMode)
     {
         ui::Play(ui::Sfx::Error);
-        ui::Toast(T("No GBA mode in DSi mode", "DSi 模式下不能切到 GBA 模式"), true);
+        ui::Alert(T("No GBA mode", "不能切到 GBA 模式"), T("Not in DSi mode", "DSi 模式下不行"), ui::AlertKind::Warning);
         return;
     }
     _cart = GbaCart::Detect();
     if (!_cart.present)
     {
         ui::Play(ui::Sfx::Error);
-        ui::Toast(T("No GBA cart found, insert one and try again", "没检测到 GBA 卡带，插好再试"), true);
+        ui::Alert(T("No GBA cart", "没有 GBA 卡带"), T("Insert one and try again", "插好卡带再试"), ui::AlertKind::Warning);
         _redrawTop = true;
         return;
     }
@@ -1593,11 +1649,26 @@ void GbaSlotProcess::Launch()
         return;
     }
 
+    if (!strncmp(_game, "gba:", 4) && _cart.longgeVersion < LONGGE_LAUNCH_VERSION)
+    {
+        ui::Play(ui::Sfx::Error);
+        ui::Alert(T("Firmware too old", "固件版本太旧"),
+            T("Opening a file from here needs Longge SC v0.65", "从这里直接打开文件需要 Longge SC v0.65"),
+            ui::AlertKind::Warning);
+        return;
+    }
+
     _changed = true; // keep what was used, also the defaults
     SaveSettings();
 
     // the picked game's save to the DS card first, while the SD card is still ours
-    if (_cart.superFw && _game[0] && _saveBackup && !strncmp(_game, "gba:", 4))
+    bool isGame = false;
+    if (!strncmp(_game, "gba:", 4))
+    {
+        const char* ext = strrchr(_game, '.');
+        isGame = ext && (!strcasecmp(ext, ".gba") || !strcasecmp(ext, ".gb") || !strcasecmp(ext, ".gbc"));
+    }
+    if (_cart.superFw && isGame && _saveBackup)
     {
         ui::Busy(T("Backing up the save", "正在备份存档"), path_name(_game));
         bool ok = MountGba();

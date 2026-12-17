@@ -4,6 +4,12 @@
 
 ### [Unreleased]
 
+### [enhanced-v0.2.21]
+
+#### Changed
+- A on any file of the GBA SD or NOR page asks "run in the GBA card?" and then starts it in the Supercard firmware itself (a game, a text, a picture), with the NDS clock, name and settings handed over. The Longge DS pages (home, game list, files, settings, tools) are gone from the launcher: the GBA slot process does only the one job it is given, in dialogs.
+- START > GBA: start the Supercard, screen, brightness, border, border info, save backup, and the firmware tools (check, back up the flash, update, rescue, USB drive) are in the settings window itself.
+- GBA screen: one setting for the settings window and the slot job.
 ### [enhanced-v0.2.20]
 
 #### Fixed

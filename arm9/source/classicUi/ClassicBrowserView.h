@@ -68,7 +68,7 @@ public:
 
 private:
     // ---- the windows of START, SELECT and Y (ClassicPopup.cpp)
-    enum class Popup { None, Settings, Files, Game, Recents, Favorites, Statistics, About, Saves, Delete, Cheats };
+    enum class Popup { None, Settings, Files, Game, Recents, Favorites, Statistics, About, Saves, Delete, Cheats, GbaLaunch };
 
     struct Entry
     {
@@ -77,6 +77,11 @@ private:
         char labelText[96] = "";
         bool enabled = true;
     };
+
+    // the question A on the Supercard's card or its NOR asks: run it in the firmware there?
+    bool _gbaAsk = false;
+    bool _gbaAskNor = false;
+    char _gbaAskName[96] = "";
 
     Popup _popup = Popup::None;
     Popup _popupDrawn = Popup::None;

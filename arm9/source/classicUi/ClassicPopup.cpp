@@ -118,6 +118,8 @@ namespace
 
 ClassicBrowserView::Popup ClassicBrowserView::WantedPopup() const
 {
+    if (_gbaAsk)
+        return Popup::GbaLaunch;
     switch (_controller->GetStateMachine().GetCurrentState())
     {
         case RomBrowserState::GlobalSettings: return Popup::Settings;
@@ -173,6 +175,9 @@ void ClassicBrowserView::OpenPopup(Popup popup)
             _deleteViewModel = std::make_unique<DeleteConfirmViewModel>(_controller);
             _winW = 192;
             break;
+        case Popup::GbaLaunch:
+            _winW = 192;
+            break;
         case Popup::Cheats:
             _cheatsViewModel = SharedPtr<CheatsViewModel>::MakeShared(_controller->GetTriggerFileInfo(), _controller);
             _cheatsShownState = -1;
@@ -194,6 +199,8 @@ void ClassicBrowserView::OpenPopup(Popup popup)
     }
     if (popup == Popup::Delete)
         _popupSel = PopupEntryCount() - 1; // Cancel, the safe one
+    else if (popup == Popup::GbaLaunch)
+        _popupSel = 2; // Run
     _popupSelFx = _popupSel * _popupRowH * 16;
     if (popup == Popup::Settings && sReopenTab >= 0)
     {
@@ -241,6 +248,7 @@ const char* ClassicBrowserView::PopupTitle() const
         case Popup::About: return "关于";
         case Popup::Saves: return _savesViewModel && _savesViewModel->IsBackups() ? "存档备份" : "选择存档";
         case Popup::Delete: return "删除游戏？";
+        case Popup::GbaLaunch: return "在 GBA 卡里运行？";
         case Popup::Cheats: return "金手指";
         default: return "设置";
     }
@@ -251,7 +259,7 @@ int ClassicBrowserView::PopupEntryCount() const
     switch (_popup)
     {
         case Popup::Settings:
-            return _popupTab == 0 ? 8 : _popupTab == 1 ? (_controller->HasBacklightLevels() ? 5 : 4) : 2;
+            return _popupTab == 0 ? 8 : _popupTab == 1 ? (_controller->HasBacklightLevels() ? 5 : 4) : 11;
         case Popup::Files:
             return 10;
         case Popup::Game:
@@ -267,6 +275,8 @@ int ClassicBrowserView::PopupEntryCount() const
             return _savesViewModel ? (int)_savesViewModel->GetEntryCount() : 0;
         case Popup::Delete:
             return 5;
+        case Popup::GbaLaunch:
+            return 4;
         case Popup::Cheats:
         {
             if (!_cheatsViewModel.IsValid() || _cheatsViewModel->GetState() != CheatsViewModel::State::DisplayCheats)
@@ -369,19 +379,42 @@ void ClassicBrowserView::GetPopupEntry(int index, Entry& e) const
         }
         else
         {
+            const bool gba = vm.IsGbaSupported();
+            e.enabled = gba;
             switch (index)
             {
                 case 0:
-                    e.label = "GBA 卡槽";
-                    e.enabled = vm.IsGbaSupported();
-                    StringUtil::Copy(e.value, !vm.IsGbaSupported() ? "没有卡槽" :
-                        vm.GetGbaCartTitle() ? vm.GetGbaCartTitle() : "进入", sizeof(e.value));
+                    e.label = "启动 GBA 卡";
+                    StringUtil::Copy(e.value, !gba ? "没有卡槽" :
+                        vm.GetGbaCartTitle() ? vm.GetGbaCartTitle() : "固件菜单", sizeof(e.value));
                     break;
                 case 1:
                     e.label = "GBA 游戏画面";
-                    e.enabled = vm.IsGbaSupported();
                     mini_snprintf(e.value, sizeof(e.value), "< %s >", vm.IsGbaBottomScreen() ? "下屏" : "上屏");
                     break;
+                case 2:
+                    e.label = "GBA 背光亮度";
+                    e.enabled = gba && _controller->HasBacklightLevels();
+                    mini_snprintf(e.value, sizeof(e.value), "< %d >", _controller->GetGbaBacklight() + 1);
+                    break;
+                case 3:
+                    e.label = "GBA 边框";
+                    StringUtil::Copy(e.value, OnOff(_controller->GetGbaFlag(0)), sizeof(e.value));
+                    break;
+                case 4:
+                    e.label = "边框上的信息";
+                    e.enabled = gba && _controller->GetGbaFlag(0);
+                    StringUtil::Copy(e.value, OnOff(_controller->GetGbaFlag(1)), sizeof(e.value));
+                    break;
+                case 5:
+                    e.label = "启动前备份存档";
+                    StringUtil::Copy(e.value, OnOff(_controller->GetGbaFlag(2)), sizeof(e.value));
+                    break;
+                case 6: e.label = "检查固件"; StringUtil::Copy(e.value, "▶", sizeof(e.value)); break;
+                case 7: e.label = "备份闪存"; StringUtil::Copy(e.value, "▶", sizeof(e.value)); break;
+                case 8: e.label = "升级固件"; StringUtil::Copy(e.value, "▶", sizeof(e.value)); break;
+                case 9: e.label = "强制写入（救砖）"; StringUtil::Copy(e.value, "▶", sizeof(e.value)); break;
+                case 10: e.label = "USB 连电脑"; StringUtil::Copy(e.value, "▶", sizeof(e.value)); break;
             }
         }
         return;
@@ -541,10 +574,19 @@ void ClassicBrowserView::ActivatePopupEntry(int index, int delta)
         }
         else
         {
-            if (index == 0 && delta == 0)
-                vm.GotoGbaSlot();
-            else if (index == 1)
-                vm.ToggleGbaScreen();
+            switch (index)
+            {
+                case 0:
+                case 6: case 7: case 8: case 9: case 10:
+                    if (delta == 0)
+                        _controller->GotoGbaTool(index == 0 ? 0 : index - 5);
+                    break;
+                case 1: vm.ToggleGbaScreen(); break;
+                case 2: _controller->SetGbaBacklight((_controller->GetGbaBacklight() + step + 4) % 4); break;
+                case 3: _controller->SetGbaFlag(0, !_controller->GetGbaFlag(0)); break;
+                case 4: _controller->SetGbaFlag(1, !_controller->GetGbaFlag(1)); break;
+                case 5: _controller->SetGbaFlag(2, !_controller->GetGbaFlag(2)); break;
+            }
         }
         return;
     }
@@ -611,6 +653,7 @@ void ClassicBrowserView::ClosePopup()
         case Popup::About: _controller->HideAbout(); break;
         case Popup::Saves: if (_savesViewModel) _savesViewModel->Close(); break;
         case Popup::Delete: if (_deleteViewModel) _deleteViewModel->Cancel(); break;
+        case Popup::GbaLaunch: _gbaAsk = false; break;
         case Popup::Cheats: if (_cheatsViewModel.IsValid()) _cheatsViewModel->Close(); break;
         default: break;
     }
@@ -1175,6 +1218,18 @@ bool ClassicBrowserView::GetMorePopupEntry(int index, Entry& e) const
             }
             return true;
         }
+        case Popup::GbaLaunch:
+            switch (index)
+            {
+                case 0: StringUtil::Copy(e.labelText, _gbaAskName, sizeof(e.labelText)); e.enabled = false; break;
+                case 1:
+                    e.label = _gbaAskNor ? "存在 GBA 卡的 NOR 闪存里" : "存在 GBA 卡的 SD 卡里";
+                    e.enabled = false;
+                    break;
+                case 2: e.label = "运行"; break;
+                case 3: e.label = "取消"; break;
+            }
+            return true;
         case Popup::Cheats:
         {
             if (!_cheatsViewModel.IsValid())
@@ -1232,6 +1287,18 @@ bool ClassicBrowserView::ActivateMorePopupEntry(int index)
                 else if (index == 4)
                     _deleteViewModel->Cancel();
             }
+            return true;
+        case Popup::GbaLaunch:
+            if (index == 2)
+            {
+                // the firmware of the card opens it, with the NDS clock and name and the settings
+                _gbaAsk = false;
+                RomBrowserItemViewModel item(_controller);
+                item.SetIndex(_selected);
+                item.Activate();
+            }
+            else if (index == 3)
+                _gbaAsk = false;
             return true;
         case Popup::Cheats:
             if (_cheatsViewModel.IsValid())

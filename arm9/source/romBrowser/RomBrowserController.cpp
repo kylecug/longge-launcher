@@ -2,6 +2,7 @@
 #include "classicUi/ClassicColors.h"
 #include "gui/Render2D.h"
 #include <array>
+#include <nds/system.h>
 #include "picoLoaderBootstrap.h"
 #include "PicoLoaderProcess.h"
 #include "settings/SettingsProcess.h"
@@ -99,23 +100,22 @@ void RomBrowserController::LaunchFile(const FileInfo& fileInfo, const char* game
         strlcat(gamePath, fileInfo.GetFileName(), sizeof(gamePath) / sizeof(TCHAR));
         _appSettingsService->GetAppSettings().gbaGame = gamePath;
         SaveAppSettingsAsync();
+        GbaSlotProcess::SetRequest(GbaSlotProcess::Request::Launch);
         GotoGbaSlot();
         return;
     }
     if (_page == BrowserPage::GbaSd)
     {
-        const char* ext = strrchr(fileInfo.GetFileName(), '.');
-        if (ext && (!strcasecmp(ext, ".gba") || !strcasecmp(ext, ".gb") || !strcasecmp(ext, ".gbc")))
-        {
-            // the GBA slot page starts what is picked here: it reads the game from the settings
-            TCHAR gamePath[300];
-            path_join(gamePath, sizeof(gamePath) / sizeof(TCHAR), _cwdPath, fileInfo.GetFileName());
-            _appSettingsService->GetAppSettings().gbaGame = gamePath;
-            SaveAppSettingsAsync();
-            GbaVolume::Unmount();
-            GotoGbaSlot();
-            return;
-        }
+        // whatever is picked on the Supercard's card runs in its firmware (a game, a text, a picture):
+        // the slot job hands the path over, with the clock
+        TCHAR gamePath[300];
+        path_join(gamePath, sizeof(gamePath) / sizeof(TCHAR), _cwdPath, fileInfo.GetFileName());
+        _appSettingsService->GetAppSettings().gbaGame = gamePath;
+        SaveAppSettingsAsync();
+        GbaVolume::Unmount();
+        GbaSlotProcess::SetRequest(GbaSlotProcess::Request::Launch);
+        GotoGbaSlot();
+        return;
     }
     // a file shown only because "Unknown" is on: nothing opens it, the SELECT menu manages it
     if (fileInfo.GetFileType()->GetClassification() == FileTypeClassification::Unknown)
@@ -687,12 +687,14 @@ bool RomBrowserController::IsGbaSupported() const
 
 bool RomBrowserController::IsGbaBottomScreen() const
 {
-    return _appSettingsService->GetAppSettings().gbaBottomScreen;
+    // one setting for both: what the GBA slot job reads (the bottom screen when never set)
+    s8 screen = _appSettingsService->GetAppSettings().gbaScreen;
+    return screen >= 0 ? screen == 1 : true;
 }
 
 void RomBrowserController::SetGbaBottomScreen(bool bottom)
 {
-    _appSettingsService->GetAppSettings().gbaBottomScreen = bottom;
+    _appSettingsService->GetAppSettings().gbaScreen = bottom ? 1 : 0;
     SaveAppSettingsAsync();
 }
 
@@ -825,6 +827,49 @@ void RomBrowserController::GotoSettingsScreen()
 void RomBrowserController::GotoGbaSlot()
 {
     _stateMachine.Fire(RomBrowserStateTrigger::GotoGbaSlot);
+}
+
+void RomBrowserController::GotoGbaTool(int tool)
+{
+    if (tool == 0)
+    {
+        _appSettingsService->GetAppSettings().gbaGame = ""; // the Supercard's own menu
+        SaveAppSettingsAsync();
+    }
+    GbaSlotProcess::SetRequest((GbaSlotProcess::Request)(tool + 1));
+    GotoGbaSlot();
+}
+
+int RomBrowserController::GetGbaBacklight() const
+{
+    const auto& settings = _appSettingsService->GetAppSettings();
+    int level = settings.gbaBacklight >= 0 ? settings.gbaBacklight :
+        settings.backlightLevel >= 0 ? settings.backlightLevel : PersonalData->defaultBrightness;
+    return level & 3;
+}
+
+void RomBrowserController::SetGbaBacklight(int level)
+{
+    _appSettingsService->GetAppSettings().gbaBacklight = (s8)(level & 3);
+    SaveAppSettingsAsync();
+}
+
+bool RomBrowserController::GetGbaFlag(int which) const
+{
+    const auto& settings = _appSettingsService->GetAppSettings();
+    return which == 0 ? settings.gbaBorder : which == 1 ? settings.gbaBorderInfo : settings.gbaSaveBackup;
+}
+
+void RomBrowserController::SetGbaFlag(int which, bool on)
+{
+    auto& settings = _appSettingsService->GetAppSettings();
+    if (which == 0)
+        settings.gbaBorder = on;
+    else if (which == 1)
+        settings.gbaBorderInfo = on;
+    else
+        settings.gbaSaveBackup = on;
+    SaveAppSettingsAsync();
 }
 
 const FileInfo* RomBrowserController::GetSelectedItem() const

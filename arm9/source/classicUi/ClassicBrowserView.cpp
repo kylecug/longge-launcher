@@ -535,6 +535,22 @@ void ClassicBrowserView::Activate()
 {
     if (_count == 0 || !_viewModel.IsValid())
         return;
+    if (!_controller->IsMultiSelect())
+    {
+        // on the Supercard's card and its NOR everything runs in its firmware: ask first
+        BrowserPage page = _controller->GetPage();
+        if (page == BrowserPage::GbaSd || page == BrowserPage::GbaNor)
+        {
+            const FileInfo& file = _viewModel->GetFileInfoManager().GetItem(_selected);
+            if (file.GetFileType()->GetClassification() != FileTypeClassification::Folder)
+            {
+                StringUtil::Copy(_gbaAskName, file.GetFileName(), sizeof(_gbaAskName));
+                _gbaAskNor = page == BrowserPage::GbaNor;
+                _gbaAsk = true;
+                return;
+            }
+        }
+    }
     _pressFlash = 7;
     RomBrowserItemViewModel item(_controller);
     item.SetIndex(_selected);

@@ -21,6 +21,11 @@ public:
     void Run() override;
     void Exit() override;
 
+    /// @brief What the process does when it is started from the launcher: one job (its
+    ///        own Home page is only for the stand-alone app). Set before Goto.
+    enum class Request { Home, Launch, Check, Backup, Update, Rescue, Usb };
+    static void SetRequest(Request request);
+
 private:
     struct CountText
     {
@@ -77,6 +82,8 @@ private:
 
     void InitVideo();
     void MainLoop();
+    /// @brief The one job the launcher asked for, in dialogs over a plain page; then back.
+    void RunRequest(Request request);
     void DrawHome(bool hintsOnly = false);
     void DrawHomeTop(int parts = 7 /* pages::TOP_ALL */);
     void PlaceHomeCursor(bool jump);
