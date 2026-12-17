@@ -130,6 +130,11 @@ public:
     /// @brief Key sounds, saved at once.
     virtual bool IsKeySoundsEnabled() const = 0;
     virtual void SetKeySoundsEnabled(bool enabled) = 0;
+    /// @brief The animation speed (0 to 4, SuperFW's) and the switch of the animations.
+    virtual int GetAnimSpeed() const = 0;
+    virtual void SetAnimSpeed(int speed) = 0;
+    virtual bool IsAnimEnabled() const = 0;
+    virtual void SetAnimEnabled(bool enabled) = 0;
     /// @brief Whether hidden games show in the list. Changing it rebuilds the list and
     ///        closes the settings sheet.
     virtual bool IsShowHiddenGamesEnabled() const = 0;

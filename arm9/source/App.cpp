@@ -476,8 +476,9 @@ void App::MainLoop()
         if (_exit)
         {
             bool fadeComplete = _fadeAnimator.Update();
-            REG_MASTER_BRIGHT = 0x4000 | _fadeAnimator.GetValue();
-            REG_MASTER_BRIGHT_SUB = 0x4000 | _fadeAnimator.GetValue();
+            // SuperFW fades the screens out to black for 16 frames before it starts a game
+            REG_MASTER_BRIGHT = 0x8000 | _fadeAnimator.GetValue();
+            REG_MASTER_BRIGHT_SUB = 0x8000 | _fadeAnimator.GetValue();
             if (fadeComplete)
             {
                 break;

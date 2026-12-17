@@ -123,6 +123,18 @@ public:
     void SetAutoStartEnabled(bool enabled) override;
     bool IsKeySoundsEnabled() const override;
     void SetKeySoundsEnabled(bool enabled) override;
+    int GetAnimSpeed() const override { return _appSettingsService->GetAppSettings().animSpeed; }
+    void SetAnimSpeed(int speed) override
+    {
+        _appSettingsService->GetAppSettings().animSpeed = (u8)(speed < 0 ? 0 : speed > 4 ? 4 : speed);
+        SaveAppSettingsAsync();
+    }
+    bool IsAnimEnabled() const override { return _appSettingsService->GetAppSettings().uiAnim; }
+    void SetAnimEnabled(bool enabled) override
+    {
+        _appSettingsService->GetAppSettings().uiAnim = enabled;
+        SaveAppSettingsAsync();
+    }
     bool IsShowHiddenGamesEnabled() const override;
     void SetShowHiddenGamesEnabled(bool enabled) override;
     int GetClassicTheme() const override;

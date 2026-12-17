@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <algorithm>
 #include <malloc.h>
+#include <memory>
 #include <nds/arm9/cache.h>
 #include <libtwl/rtos/rtosIrq.h>
 #include <libtwl/dma/dmaNitro.h>
@@ -116,6 +117,7 @@
 #define TOAST_FRAMES        120
 
 ClassicBrowserView* ClassicBrowserView::sToastSink = nullptr;
+bool gClassicNoAnimations = false;
 
 namespace
 {
@@ -140,6 +142,8 @@ namespace
     // each step goes 5/16 of the way, at least a pixel (16 sixteenths)
     inline int Glide(int value, int target)
     {
+        if (gClassicNoAnimations)
+            return target;
         int d = target - value;
         if (d == 0)
             return value;
@@ -288,7 +292,7 @@ void ClassicBrowserView::SetViewModel(const SharedPtr<RomBrowserViewModel>& view
     _barFx = _selected * _rowH * 16;
     _drawnSelected = -1;
     _marquee = 0;
-    _marqueeWait = 0;
+    _marqueeUnits = 0;
 
     // which way it comes in: a later page or a deeper folder from the right. Only a page or a
     // folder that really changed is a push: the same folder read again (after a delete, a paste)
@@ -298,7 +302,8 @@ void ClassicBrowserView::SetViewModel(const SharedPtr<RomBrowserViewModel>& view
     if (!path)
         path = "";
     const bool changed = page != _lastPage || strncmp(path, _lastPath, sizeof(_lastPath) - 1) != 0;
-    if (_haveShown && changed)
+    gClassicNoAnimations = !_controller->IsAnimEnabled();
+    if (_haveShown && changed && !gClassicNoAnimations)
     {
         // the new list comes in from its side while it fades in (nothing of the old one is kept)
         if (page != _lastPage)
@@ -345,7 +350,9 @@ void ClassicBrowserView::RenderRow(Slot& slot)
     if (row == _selected && classic::Measure(_rowFont, name) > maxWidth)
     {
         // the selected name runs along when it is too long: name, a gap, name again
-        int width = classic::Measure(_rowFont, name) + 24;
+        // (a gap of six spaces, as SuperFW's)
+        static const char16_t kGap[] = u"      ";
+        int width = classic::Measure(_rowFont, name) + classic::Measure(_rowFont, kGap);
         int x = TEXT_X - (_marquee % width);
         classic::Draw(cov, _rowFont, name, x, y, TEXT_X, TEXT_RIGHT);
         classic::Draw(cov, _rowFont, name, x + width, y, TEXT_X, TEXT_RIGHT);
@@ -495,7 +502,7 @@ void ClassicBrowserView::Select(int index, bool sound)
         _scrollTargetRow = _selected - _visibleRows + 2;
     _scrollTargetRow = std::clamp(_scrollTargetRow, 0, maxTop);
     _marquee = 0;
-    _marqueeWait = 0;
+    _marqueeUnits = 0;
     if (sound)
         KeySounds::Play(KeySounds::Sound::Move);
 }
@@ -622,6 +629,7 @@ void ClassicBrowserView::HandlePenDown(const Point& touchPoint, FocusManager& fo
 
 void ClassicBrowserView::Update()
 {
+    gClassicNoAnimations = !_controller->IsAnimEnabled();
     UpdatePopup();
     // the controller may have moved the selection (a jump to a file, a delete)
     if (_viewModel.IsValid() && _count > 0)
@@ -637,11 +645,14 @@ void ClassicBrowserView::Update()
     if (_slideFrame >= 0)
     {
         // both lists move together, fast at first and settling (cubic ease out)
-        int r = SLIDE_FRAMES - _slideFrame;
-        int left = SLIDE_PX * r * r * r / (SLIDE_FRAMES * SLIDE_FRAMES * SLIDE_FRAMES);
+        // the animation speed stretches or shortens the push (6 is the default: 14 frames)
+        static const u8 kAnimUnits[5] = { 2, 3, 6, 8, 12 };
+        const int frames = std::max(2, SLIDE_FRAMES * 6 / kAnimUnits[std::min<int>(_controller->GetAnimSpeed(), 4)]);
+        int r = frames - _slideFrame;
+        int left = SLIDE_PX * r * r * r / (frames * frames * frames);
         _slideDx = _slideDir * left;
         _oldDx = 0;
-        if (++_slideFrame > SLIDE_FRAMES)
+        if (++_slideFrame > frames)
         {
             _slideFrame = -1;
             _slideDx = 0;
@@ -671,9 +682,14 @@ void ClassicBrowserView::Update()
         Slot& slot = _slots[_selected & 15];
         if (slot.row == _selected && _viewModel.IsValid())
         {
-            if (++_marqueeWait > 64 && (_marqueeWait & 1))
+            // SuperFW's marquee: units a frame by its animation speed (menu.c animspd_lut), a wait of 128 of them, then
+            // a pixel for every 16; counted in real time so it is the same at 75 Hz
+            static const u8 kAnimUnits[5] = { 2, 3, 6, 8, 12 };
+            _marqueeUnits += (kAnimUnits[std::min<int>(_controller->GetAnimSpeed(), 4)] * 263 + FrameRate::Lines() / 2) / FrameRate::Lines();
+            int px = _marqueeUnits > 128 ? (int)((_marqueeUnits - 128) >> 4) : 0;
+            if (px != _marquee)
             {
-                _marquee++;
+                _marquee = px;
                 slot.dirty = true;
             }
         }
@@ -770,6 +786,101 @@ namespace
                 color = line == 0 ? C_EDGE : C_GLOSS0 + (line - 1) * 4 / 15;
             PageRect(page, 0, y + line, 256, 1, color);
         }
+    }
+}
+
+namespace
+{
+    // SuperFW's table: the last letter of a game code is where it was released
+    const char* GameRegion(char c)
+    {
+        switch (c)
+        {
+            case 'J': return "JPN";
+            case 'E': return "USA";
+            case 'P': case 'X': case 'Y': case 'Z': case 'V': case 'L': case 'M': return "EUR";
+            case 'D': return "GER";
+            case 'F': return "FRA";
+            case 'S': return "ESP";
+            case 'I': return "ITA";
+            case 'K': return "KOR";
+            case 'C': return "CHN";
+            case 'T': return "TWN";
+            case 'U': return "AUS";
+            case 'H': return "NED";
+            case 'A': return "ASI";
+            case 'B': return "BRA";
+            case 'N': return "CAN";
+            case 'R': return "RUS";
+            case 'W': return "SWE";
+            case 'Q': return "DEN";
+            case 'O': return "INT";
+        }
+        return "";
+    }
+
+    // /_pico/savelist.bin, the loader's own list: 8 bytes an entry, sorted by the game code (the first letter lowest):
+    // code u32, kind u8 (0 none, 1 EEPROM, 2 flash, 3 NAND), size u8 (a power of two), 2 spare. Read once, when the first
+    // panel is drawn.
+    struct SaveListEntry
+    {
+        u32 gameCode;
+        u8 kind;
+        u8 sizeLog2;
+        u8 spare[2];
+    };
+    static_assert(sizeof(SaveListEntry) == 8, "savelist entry");
+    SaveListEntry* sSaveList = nullptr;
+    u32 sSaveListCount = 0;
+    bool sSaveListTried = false;
+
+    void SaveKindText(const char* code, char* out, int size)
+    {
+        if (!sSaveListTried)
+        {
+            sSaveListTried = true;
+            auto file = std::make_unique<FIL>();
+            if (f_open(file.get(), "/_pico/savelist.bin", FA_OPEN_EXISTING | FA_READ) == FR_OK)
+            {
+                u32 count = f_size(file.get()) / sizeof(SaveListEntry);
+                auto* list = (SaveListEntry*)malloc(count * sizeof(SaveListEntry));
+                UINT read = 0;
+                if (list && f_read(file.get(), list, count * sizeof(SaveListEntry), &read) == FR_OK && read == count * sizeof(SaveListEntry))
+                {
+                    sSaveList = list;
+                    sSaveListCount = count;
+                }
+                else
+                    free(list);
+                f_close(file.get());
+            }
+        }
+        const u32 key = (u8)code[0] | ((u8)code[1] << 8) | ((u8)code[2] << 16) | ((u32)(u8)code[3] << 24);
+        const SaveListEntry* found = nullptr;
+        u32 lo = 0, hi = sSaveListCount;
+        while (lo < hi)
+        {
+            u32 mid = (lo + hi) / 2;
+            if (sSaveList[mid].gameCode < key)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        if (lo < sSaveListCount && sSaveList[lo].gameCode == key)
+            found = &sSaveList[lo];
+        if (!found)
+        {
+            StringUtil::Copy(out, "存档：未知", size);
+            return;
+        }
+        static const char* const kKinds[] = { "无存档", "EEPROM", "FLASH", "NAND" };
+        const u32 bytes = found->sizeLog2 ? (1u << found->sizeLog2) : 0;
+        if (found->kind == 0 || bytes == 0)
+            StringUtil::Copy(out, kKinds[found->kind < 4 ? found->kind : 0], size);
+        else if (bytes >= 1024 * 1024)
+            mini_snprintf(out, size, "%s %uMB", kKinds[found->kind < 4 ? found->kind : 0], (unsigned)(bytes >> 20));
+        else
+            mini_snprintf(out, size, "%s %uKB", kKinds[found->kind < 4 ? found->kind : 0], (unsigned)(bytes >> 10));
     }
 }
 
@@ -880,7 +991,8 @@ void ClassicBrowserView::DrawPage()
         PageText(page, 124);
     }
 
-    // the information panel: the icon (a sprite, see Draw), the title, the code and the play time
+    // the information panel: the icon (a sprite, see Draw) and SuperFW's three lines under it: the size and the play
+    // time, the game code and its region, the kind of save
     if (_listRight < 246 && _count > 0 && _viewModel.IsValid())
     {
         const int px = PANEL_X, pw = 252 - PANEL_X;
@@ -890,50 +1002,56 @@ void ClassicBrowserView::DrawPage()
         PageRect(page, px + pw - 1, 21, 1, 150, C_FG);
         auto& manager = _viewModel->GetFileInfoManager();
         const auto& item = manager.GetItem(_selected);
-        char16_t title[128];
-        classic::Utf8To16(item.GetFileName(), title, 128);
-        const int lineH = classic::LineHeight(_barFont) + 2;
-        int y = 62;
-        // the title over up to three lines
-        int start = 0, length = 0;
-        while (title[length])
-            length++;
-        for (int l = 0; l < 3 && start < length; l++)
+        const int lineH = classic::LineHeight(_barFont) + 3;
+        int y = PANEL_ICON_Y + 32 + 8;
+        // a line with something at its left and, when there is a right one, something at its right edge
+        auto panelLine = [&] (const char* left, const char* right)
         {
-            char16_t part[64];
-            int n = 0, width = 0;
-            while (start + n < length && n < 63)
+            char16_t text16[64];
+            int rightWidth = 0;
+            if (right && right[0])
             {
-                char16_t one[2] = { title[start + n], 0 };
-                int adv = classic::Measure(_barFont, one);
-                if (width + adv > pw - 6)
-                    break;
-                width += adv;
-                part[n] = title[start + n];
-                n++;
+                classic::Utf8To16(right, text16, 64);
+                rightWidth = classic::Measure(_barFont, text16);
+                line.Clear();
+                classic::Draw(line, _barFont, text16, px + pw - 3 - rightWidth, 0);
+                PageText(page, y);
             }
-            if (n == 0)
-                break;
-            part[n] = 0;
-            if (l == 2 && start + n < length && n > 1)
-                part[n - 1] = u'…';
+            classic::Utf8To16(left, text16, 64);
             line.Clear();
-            classic::Draw(line, _barFont, part, px + 3, 0);
+            classic::DrawFit(line, _barFont, text16, px + 3, 0, pw - 6 - (rightWidth ? rightWidth + 3 : 0));
             PageText(page, y);
             y += lineH;
-            start += n;
+        };
+
+        // 1: the size, the play time at the right
+        char size[16];
+        const u32 bytes = item.GetFileSize();
+        if (item.GetFileType()->GetClassification() == FileTypeClassification::Folder)
+            size[0] = 0;
+        else if (bytes >= 1024 * 1024)
+            mini_snprintf(size, sizeof(size), "%u.%uMB", (unsigned)(bytes >> 20), (unsigned)(((bytes & 0xFFFFF) * 10) >> 20));
+        else
+            mini_snprintf(size, sizeof(size), "%uKB", (unsigned)((bytes + 1023) >> 10));
+        char played[16] = "";
+        const IGameDataService* data = _controller->GetGameDataService();
+        const auto* entry = data ? data->GetEntry(item.GetFileName()) : nullptr;
+        if (entry && entry->playSeconds >= 60)
+        {
+            u32 minutes = entry->playSeconds / 60;
+            mini_snprintf(played, sizeof(played), "%uh%02um", (unsigned)(minutes / 60), (unsigned)(minutes % 60));
         }
-        y += 4;
-        char text[48];
-        const char* rows[4] = { nullptr, nullptr, nullptr, nullptr };
-        char code[16] = "";
+        if (size[0] || played[0])
+            panelLine(size, played);
+
+        // 2 and 3: a game's code with its region (the last letter of the code), and its kind of save
+        char code[8] = "";
         if (manager.IsFileInfoLoaded(_selected))
         {
             const InternalFileInfo* info = manager.GetInternalFileInfo(_selected);
             const char* gameCode = info ? info->GetGameCode() : nullptr;
             if (gameCode)
             {
-                // the four characters of the code (the formatter has no precision)
                 int k = 0;
                 while (k < 4 && gameCode[k] >= 0x20 && gameCode[k] < 0x7F)
                 {
@@ -943,40 +1061,13 @@ void ClassicBrowserView::DrawPage()
                 code[k] = 0;
             }
         }
-        int n = 0;
         if (code[0])
-            rows[n++] = code;
-        char played[24] = "", launches[24] = "", marks[24] = "";
-        const IGameDataService* data = _controller->GetGameDataService();
-        const auto* entry = data ? data->GetEntry(item.GetFileName()) : nullptr;
-        if (entry)
         {
-            u32 minutes = entry->playSeconds / 60;
-            if (minutes)
-            {
-                mini_snprintf(played, sizeof(played), "%uh%02um", (unsigned)(minutes / 60), (unsigned)(minutes % 60));
-                rows[n++] = played;
-            }
-            if (entry->launchCount)
-            {
-                mini_snprintf(launches, sizeof(launches), "启动 %u 次", (unsigned)entry->launchCount);
-                rows[n++] = launches;
-            }
-            if (entry->favorite || entry->completed)
-            {
-                mini_snprintf(marks, sizeof(marks), "%s%s", entry->favorite ? "★收藏 " : "", entry->completed ? "✓通关" : "");
-                rows[n++] = marks;
-            }
+            panelLine(code, GameRegion(code[3]));
+            char save[24];
+            SaveKindText(code, save, sizeof(save));
+            panelLine(save, nullptr);
         }
-        for (int i = 0; i < n && y < 168 - lineH; i++)
-        {
-            classic::Utf8To16(rows[i], title, 128);
-            line.Clear();
-            classic::DrawFit(line, _barFont, title, px + 3, 0, pw - 6);
-            PageText(page, y);
-            y += lineH;
-        }
-        (void)text;
     }
 
     // the footer: the keys on the left, the clock on the right; a message takes it over

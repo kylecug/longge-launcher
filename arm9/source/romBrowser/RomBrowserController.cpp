@@ -103,8 +103,13 @@ void RomBrowserController::UpdateDebugProbe()
     debugProbe_flush();
 }
 
+// Where the time goes between A and the loader, in frames (at the rate the launcher runs): written to the log once, right
+// before the loader starts, so a slow start can be looked at on the console (_pico/launcher.log).
+static u32 sLaunchFrameA, sLaunchFrameChecked, sLaunchFrameBegin;
+
 void RomBrowserController::LaunchFile(const FileInfo& fileInfo, const char* gameCode)
 {
+    sLaunchFrameA = VBlank::GetFrames();
     {
         // what was opened, for the test tools
         auto& p = gDebugProbe;
@@ -1383,6 +1388,7 @@ void RomBrowserController::Update()
                 LaunchRefusal refusal = _launchRefusal;
                 if (refusal == LaunchRefusal::None)
                 {
+                    sLaunchFrameChecked = VBlank::GetFrames();
                     BeginLaunch();
                 }
                 else
@@ -1745,6 +1751,7 @@ bool RomBrowserController::IsDsiOnlyCheckNeeded() const
 
 void RomBrowserController::BeginLaunch()
 {
+    sLaunchFrameBegin = VBlank::GetFrames();
     bool launchTracking = _appSettingsService->GetAppSettings().launchTracking;
     char lastPlayed[20];
     if (launchTracking)
@@ -1793,9 +1800,17 @@ void RomBrowserController::BeginLaunch()
         _gameDataService->SaveAsync(_ioTaskQueue);
     _ioTaskQueue->Enqueue([this] (const vu8& cancelRequested)
     {
+        u32 t0 = VBlank::GetFrames();
         UpdateLastUsedFilepath();
+        u32 t1 = VBlank::GetFrames();
         SetPicoLoaderParams();
+        u32 t2 = VBlank::GetFrames();
         LoadCheats();
+        u32 t3 = VBlank::GetFrames();
+        LOG_ERROR("launch timing (frames, %u lines a frame): check %u, game data %u, last path %u, loader params %u, cheats %u, in all %u",
+            (unsigned)FrameRate::Lines(), (unsigned)(sLaunchFrameChecked ? sLaunchFrameChecked - sLaunchFrameA : 0),
+            (unsigned)(t0 - sLaunchFrameBegin), (unsigned)(t1 - t0), (unsigned)(t2 - t1), (unsigned)(t3 - t2),
+            (unsigned)(t3 - sLaunchFrameA));
         return TaskResult<void>::Completed();
     });
 }

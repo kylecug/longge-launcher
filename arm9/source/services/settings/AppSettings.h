@@ -29,6 +29,10 @@ public:
     bool autoStart = false;
     /// @brief Short clicks on moving and choosing (see KeySounds).
     bool keySounds = true;
+    /// @brief SuperFW's animation speed (0 to 4: 8, 12, 24, 32, 48 pixels a second on a running name) and whether the
+    ///        pages and windows animate at all.
+    u8 animSpeed = 2;
+    bool uiAnim = true;
     /// @brief Whether games hidden from the Y menu still show in the list.
     bool showHiddenGames = false;
     bool showUnknownFiles = false;

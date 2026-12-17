@@ -105,6 +105,8 @@ namespace
 
     int Glide(int value, int target)
     {
+        if (gClassicNoAnimations)
+            return target;
         int d = target - value;
         if (d == 0)
             return value;
@@ -121,6 +123,9 @@ ClassicBrowserView::Popup ClassicBrowserView::WantedPopup() const
 {
     if (_gbaAsk)
         return Popup::GbaLaunch;
+    // the launch is being prepared (the card is read for the save, the cheats...): say so, the screen would look frozen
+    if (_controller->GetStateMachine().GetCurrentState() == RomBrowserState::Launching)
+        return Popup::Loading;
     switch (_controller->GetStateMachine().GetCurrentState())
     {
         case RomBrowserState::GlobalSettings: return Popup::Settings;
@@ -177,6 +182,7 @@ void ClassicBrowserView::OpenPopup(Popup popup)
             _winW = 192;
             break;
         case Popup::GbaLaunch:
+        case Popup::Loading:
             _winW = 192;
             break;
         case Popup::Cheats:
@@ -211,9 +217,9 @@ void ClassicBrowserView::OpenPopup(Popup popup)
         _popupAnim = 16;
         sReopenTab = -1;
     }
-    _winH = 152;
+    _winH = popup == Popup::Loading ? 64 : 152;
     _winX = ((256 - _winW) / 2) & ~7;
-    _winY = 24;
+    _winY = popup == Popup::Loading ? 64 : 24;
     if (!_win)
         _win = (u8*)memalign(32, WIN_MAX_TILES * 32);
     _popupMapDirty = true;
@@ -250,6 +256,7 @@ const char* ClassicBrowserView::PopupTitle() const
         case Popup::Saves: return _savesViewModel && _savesViewModel->IsBackups() ? "存档备份" : "选择存档";
         case Popup::Delete: return "删除游戏？";
         case Popup::GbaLaunch: return "在 GBA 卡里运行？";
+        case Popup::Loading: return "正在启动";
         case Popup::Cheats: return "金手指";
         default: return "设置";
     }
@@ -260,7 +267,7 @@ int ClassicBrowserView::PopupEntryCount() const
     switch (_popup)
     {
         case Popup::Settings:
-            return _popupTab == 0 ? 8 : _popupTab == 1 ? (_controller->HasBacklightLevels() ? 5 : 4) : 11;
+            return _popupTab == 0 ? 10 : _popupTab == 1 ? (_controller->HasBacklightLevels() ? 5 : 4) : 11;
         case Popup::Files:
             return 10;
         case Popup::Game:
@@ -278,6 +285,8 @@ int ClassicBrowserView::PopupEntryCount() const
             return 5;
         case Popup::GbaLaunch:
             return 4;
+        case Popup::Loading:
+            return 2;
         case Popup::Cheats:
         {
             if (!_cheatsViewModel.IsValid() || _cheatsViewModel->GetState() != CheatsViewModel::State::DisplayCheats)
@@ -339,6 +348,15 @@ void ClassicBrowserView::GetPopupEntry(int index, Entry& e) const
                 case 6:
                     e.label = "字体大小";
                     mini_snprintf(e.value, sizeof(e.value), "< %dpx >", _controller->GetFontSize());
+                    break;
+                case 8:
+                    e.label = "动画";
+                    StringUtil::Copy(e.value, OnOff(_controller->IsAnimEnabled()), sizeof(e.value));
+                    break;
+                case 9:
+                    e.label = "动画速度";
+                    e.enabled = _controller->IsAnimEnabled();
+                    mini_snprintf(e.value, sizeof(e.value), "< %d >", _controller->GetAnimSpeed() + 1);
                     break;
             }
         }
@@ -532,6 +550,8 @@ void ClassicBrowserView::ActivatePopupEntry(int index, int delta)
                     _controller->SetRomBrowserDisplaySettings(display);
                     break;
                 }
+                case 8: _controller->SetAnimEnabled(!_controller->IsAnimEnabled()); break;
+                case 9: _controller->SetAnimSpeed((_controller->GetAnimSpeed() + step + 5) % 5); break;
                 case 3: vm.ToggleShowHiddenGames(); break;
                 case 4: vm.ToggleShowUnknownFiles(); break;
                 case 5: vm.ToggleKeySounds(); break;
@@ -899,6 +919,8 @@ void ClassicBrowserView::DrawPopup()
         keys = "A 开关  X 全关  B 返回";
     else if (_popup == Popup::Statistics || _popup == Popup::About)
         keys = "B 关闭";
+    else if (_popup == Popup::Loading)
+        keys = "读卡中，不是卡住了";
     classic::Utf8To16(keys, text, 64);
     int kw = classic::Measure(_barFont, text);
     classic::Draw(cov, _barFont, text, 0, textY);
@@ -913,7 +935,7 @@ void ClassicBrowserView::DrawPopup()
     if (_popupSel >= _popupTop + rows)
         _popupTop = _popupSel - rows + 1;
     const int selY = bodyY + (_popupSelFx >> 4) - _popupTop * _popupRowH;
-    if (count > 0 && selY > bodyY - _popupRowH && selY < footY)
+    if (count > 0 && _popup != Popup::Loading && selY > bodyY - _popupRowH && selY < footY)
     {
         int y0 = std::max(selY, bodyY - 1), y1 = std::min(selY + _popupRowH - 1, footY - 1);
         for (int y = y0; y < y1; y++)
@@ -976,10 +998,15 @@ void ClassicBrowserView::UpdatePopup()
     if (_popup == Popup::None)
         return;
     const bool open = wanted == _popup;
+    // the window's speed follows the animation speed (SuperFW's, 6 is the default: 3 and 4 steps a frame), or none at all
+    static const u8 kAnimUnits[5] = { 2, 3, 6, 8, 12 };
+    const int unit = kAnimUnits[std::min<int>(_controller->GetAnimSpeed(), 4)];
+    const int stepIn = gClassicNoAnimations ? 16 : std::max(1, 3 * unit / 6);
+    const int stepOut = gClassicNoAnimations ? 16 : std::max(1, 4 * unit / 6);
     if (open && _popupAnim < 16)
-        _popupAnim = std::min(16, _popupAnim + 3);
+        _popupAnim = std::min(16, _popupAnim + stepIn);
     else if (!open && _popupAnim > 0)
-        _popupAnim = std::max(0, _popupAnim - 4);
+        _popupAnim = std::max(0, _popupAnim - stepOut);
     if (!open && _popupAnim == 0)
     {
         _popup = Popup::None;
@@ -1011,6 +1038,9 @@ void ClassicBrowserView::UpdatePopup()
         _cheatsShownState = (int)_cheatsViewModel->GetState();
         _popupDrawn = Popup::None;
     }
+    // the dots of the loading window move
+    if (_popup == Popup::Loading && (VBlank::GetFrames() % 20) == 0)
+        _popupDrawn = Popup::None;
     if (_popupDrawn != _popup || _palettesSet == false)
     {
         DrawPopup();
@@ -1231,6 +1261,19 @@ bool ClassicBrowserView::GetMorePopupEntry(int index, Entry& e) const
                 case 3: e.label = "取消"; break;
             }
             return true;
+        case Popup::Loading:
+            if (index == 0)
+            {
+                const FileInfo& file = _controller->GetTriggerFileInfo();
+                StringUtil::Copy(e.labelText, file.GetFileName(), sizeof(e.labelText));
+            }
+            else
+            {
+                static const char* const kDots[] = { "请稍候", "请稍候 .", "请稍候 . .", "请稍候 . . ." };
+                e.label = kDots[(VBlank::GetFrames() / 20) & 3];
+            }
+            e.enabled = false;
+            return true;
         case Popup::Cheats:
         {
             if (!_cheatsViewModel.IsValid())
@@ -1288,6 +1331,8 @@ bool ClassicBrowserView::ActivateMorePopupEntry(int index)
                 else if (index == 4)
                     _deleteViewModel->Cancel();
             }
+            return true;
+        case Popup::Loading:
             return true;
         case Popup::GbaLaunch:
             if (index == 2)

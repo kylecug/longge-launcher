@@ -22,6 +22,8 @@
 #define KEY_REFRESH_LEVEL            "refreshLevel"
 #define KEY_AUTO_START               "autoStart"
 #define KEY_KEY_SOUNDS               "keySounds"
+#define KEY_ANIM_SPEED               "animSpeed"
+#define KEY_UI_ANIM                  "uiAnim"
 #define KEY_SHOW_HIDDEN_GAMES        "showHiddenGames"
 #define KEY_SHOW_UNKNOWN_FILES       "showUnknownFiles"
 #define KEY_CLASSIC_THEME            "classicTheme"
@@ -263,6 +265,8 @@ static std::unique_ptr<u8[]> writeJson(const AppSettings* appSettings, u32& leng
         json[KEY_REFRESH_LEVEL] = appSettings->refreshLevel;
     json[KEY_AUTO_START] = appSettings->autoStart;
     json[KEY_KEY_SOUNDS] = appSettings->keySounds;
+    json[KEY_ANIM_SPEED] = appSettings->animSpeed;
+    json[KEY_UI_ANIM] = appSettings->uiAnim;
     json[KEY_SHOW_HIDDEN_GAMES] = appSettings->showHiddenGames;
     json[KEY_SHOW_UNKNOWN_FILES] = appSettings->showUnknownFiles;
     json[KEY_CLASSIC_THEME] = appSettings->classicTheme;
@@ -331,6 +335,11 @@ static void readJson(AppSettings* appSettings, const JsonDocument& json)
         appSettings->refreshLevel = 0;
     appSettings->autoStart = json[KEY_AUTO_START] | false;
     appSettings->keySounds = json[KEY_KEY_SOUNDS] | true;
+    {
+        int speed = json[KEY_ANIM_SPEED] | 2;
+        appSettings->animSpeed = (u8)(speed < 0 ? 0 : speed > 4 ? 4 : speed);
+    }
+    appSettings->uiAnim = json[KEY_UI_ANIM] | true;
     appSettings->showHiddenGames = json[KEY_SHOW_HIDDEN_GAMES] | false;
     appSettings->showUnknownFiles = json[KEY_SHOW_UNKNOWN_FILES] | false;
     appSettings->classicTheme = json[KEY_CLASSIC_THEME] | 1;

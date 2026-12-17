@@ -33,6 +33,9 @@ class CheatsViewModel;
 ///   the file icons (16x16, the 32x32 icons halved) and the scroll bar's thumb.
 /// Moves glide the way the firmware's do: each frame goes 5/16 of what is left. A new folder or
 /// page slides in 64 px with a cubic ease and fades in over the page.
+/// @brief The animations are off (the setting): the bar, the list and the windows go straight to where they are going.
+extern bool gClassicNoAnimations;
+
 class ClassicBrowserView : public View
 {
     SHARED_ONLY(ClassicBrowserView)
@@ -68,7 +71,7 @@ public:
 
 private:
     // ---- the windows of START, SELECT and Y (ClassicPopup.cpp)
-    enum class Popup { None, Settings, Files, Game, Recents, Favorites, Statistics, About, Saves, Delete, Cheats, GbaLaunch };
+    enum class Popup { None, Settings, Files, Game, Recents, Favorites, Statistics, About, Saves, Delete, Cheats, GbaLaunch, Loading };
 
     struct Entry
     {
@@ -160,8 +163,8 @@ private:
     int _scrollTargetRow = 0;
     int _drawnSelected = -1;
     int _pressFlash = 0;
-    int _marquee = 0;
-    int _marqueeWait = 0;
+    int _marquee = 0;       // pixels the selected name has run
+    u32 _marqueeUnits = 0;  // SuperFW's animation units: it waits 128, then a pixel every 16
     int _xHeld = 0;
 
     // the slide of a new folder or page

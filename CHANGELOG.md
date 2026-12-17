@@ -4,7 +4,19 @@
 
 ### [Unreleased]
 
-#### Changed (next build)
+### [enhanced-v0.2.29]
+
+#### Changed
+- The running name (marquee) is SuperFW's: it waits 128 animation units (0.36 s at the default speed) and then runs a pixel for every 16, at the speed of its animation speed setting (22 pixels a second by default). It waited a second before and ran at 30.
+- New settings in START > Interface: Animations (on/off) and Animation speed (5 steps, SuperFW's 8 to 48 pixels a second). The speed sets the marquee, the push between pages and how fast the windows come and go; with the animations off the pages, windows, selection bar and list go straight to where they are going.
+- The information panel is the icon and SuperFW's three lines: size and play time, game code and region, kind of save (from the loader's /_pico/savelist.bin: none, EEPROM, FLASH, NAND with its size). The title and the launch counts are gone from it (the name is the selected row).
+- The screens fade to black for 16 frames before a game starts (SuperFW does), not to white; the loader starts from black too.
+- Key repeat is SuperFW's everywhere the launcher repeats the directions (the browser and its windows, the reader and the picture viewer, the dialogs of the GBA slot jobs): 384 ms before the first repeat, then 160 ms for the next six, then 96 ms. It was 417 ms then 133 ms in the browser, 367 ms then 83 ms in the reader and 267 ms then 67 ms in the GBA dialogs. One shared timer (gui/input/KeyRepeat.h), counted in real time so it is the same at 75 Hz.
+
+#### Added
+- A "Starting" window as soon as a game is being prepared (the card is read for the save copy, the game data, the cheats), so the screen no longer looks frozen for the second or two that takes.
+- The time that preparation takes is written to _pico/launcher.log, once, right before the loader starts (frames: the check, game data, last path, loader parameters, cheats, in all), to find what is slow.
+
 - Key repeat is SuperFW's everywhere the launcher repeats the directions (the browser and its windows, the reader and the picture viewer, the dialogs of the GBA slot jobs): 384 ms before the first repeat, then 160 ms for the next six, then 96 ms. It was 417 ms then 133 ms in the browser, 367 ms then 83 ms in the reader and 267 ms then 67 ms in the GBA dialogs. One shared timer (gui/input/KeyRepeat.h), counted in real time so it is the same at 75 Hz.
 
 ### [enhanced-v0.2.28]
