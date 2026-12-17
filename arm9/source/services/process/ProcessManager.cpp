@@ -1,7 +1,7 @@
 #include "common.h"
 #include <libtwl/rtos/rtosIrq.h>
 #include "ProcessManager.h"
-#include "debug/DebugProbe.h"
+#include "probe/DebugProbe.h"
 
 static void vblankIrq(u32 irqMask)
 {

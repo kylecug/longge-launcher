@@ -6,7 +6,7 @@
 class ProcessManager
 {
     std::unique_ptr<IProcess> (*_nextProcConstructFunc)();
-    const char* _nextProcName = nullptr; // for the test tools (debug/DebugProbe.h)
+    const char* _nextProcName = nullptr; // for the test tools (probe/DebugProbe.h)
     std::unique_ptr<IProcess> _curProcess;
 
 public:

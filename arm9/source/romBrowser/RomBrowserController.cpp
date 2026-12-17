@@ -7,7 +7,7 @@
 #include "PicoLoaderProcess.h"
 #include "settings/SettingsProcess.h"
 #include "gbaSlot/GbaSlotProcess.h"
-#include "debug/DebugProbe.h"
+#include "probe/DebugProbe.h"
 #include "FileType/ExtensionFileTypeProvider.h"
 #include "FileType/FileType.h"
 #include "FileType/Nds/NdsRomHeader.h"
