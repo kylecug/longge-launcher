@@ -29,7 +29,7 @@
 #define WIN_MAP             ((vu16*)(0x06000000 + WIN_MAP_BASE * 0x800))
 #define WIN_TILES           ((u8*)(0x06000000 + WIN_TILE_BASE * 0x4000 + 32))
 #define WIN_MAX_TILES       (26 * 19)
-#define SHEET_BG1CNT        0x4801      // the bottom sheet's: 32x64, priority 1, map 8, tiles 0
+#define SHEET_BG1CNT        0x8801      // the bottom sheet's: 32x64, priority 1, map 8, tiles 0
 
 #define R_BG1CNT            (*(vu16*)0x0400000A)
 #define R_BG1HOFS           (*(vu16*)0x04000014)
@@ -69,6 +69,11 @@
 namespace
 {
     alignas(4) u8 sCov[256 * 16];
+
+    // a setting that makes the browser read the folder again closes the window with the screen;
+    // the new screen opens it again where it was
+    int sReopenTab = -1;
+    int sReopenSel = 0;
 
     inline int Level4(int c) { return (c + 3) >> 2; }   // 1..15 to 1..4
     inline int Level3(int c) { return (c + 4) / 5; }    // 1..15 to 1..3
@@ -126,6 +131,14 @@ void ClassicBrowserView::OpenPopup(Popup popup)
             break;
         default:
             break;
+    }
+    if (popup == Popup::Settings && sReopenTab >= 0)
+    {
+        _popupTab = sReopenTab;
+        _popupSel = sReopenSel;
+        _popupSelFx = _popupSel * ROW_H * 16;
+        _popupAnim = 16;
+        sReopenTab = -1;
     }
     _winH = 152;
     _winX = ((256 - _winW) / 2) & ~7;
@@ -352,6 +365,11 @@ void ClassicBrowserView::ActivatePopupEntry(int index, int delta)
     {
         auto& vm = *_settingsViewModel;
         const int step = delta < 0 ? -1 : 1;
+        if (_popupTab == 0 && index >= 1 && index <= 4)
+        {
+            sReopenTab = _popupTab;
+            sReopenSel = index;
+        }
         if (_popupTab == 0)
         {
             switch (index)
@@ -709,6 +727,12 @@ void ClassicBrowserView::DrawPopup()
 void ClassicBrowserView::UpdatePopup()
 {
     Popup wanted = WantedPopup();
+    if (sReopenTab >= 0 && wanted == Popup::None && _popup == Popup::None &&
+        _controller->GetStateMachine().GetCurrentState() == RomBrowserState::Browser && _viewModel.IsValid())
+    {
+        _controller->ShowGlobalSettings();
+        wanted = WantedPopup();
+    }
     if (wanted != Popup::None && wanted != _popup)
         OpenPopup(wanted);
     if (_popup == Popup::None)
