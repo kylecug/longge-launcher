@@ -4,6 +4,10 @@
 
 ### [Unreleased]
 
+### [enhanced-v0.2.25]
+
+#### Added
+- A debug probe: a block in the launcher's RAM (debug/DebugProbe.h) with the running process, the browser state, the page, the folder, the selected file, how many files were launched and the last one (path and name), updated once a frame. The test tools find it by its magic in the emulator's memory (tools/ds-debug/probe.py), so a test no longer has to read screenshots.
 ### [enhanced-v0.2.24]
 
 #### Changed

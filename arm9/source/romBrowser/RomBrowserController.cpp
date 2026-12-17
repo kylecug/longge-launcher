@@ -7,6 +7,7 @@
 #include "PicoLoaderProcess.h"
 #include "settings/SettingsProcess.h"
 #include "gbaSlot/GbaSlotProcess.h"
+#include "debug/DebugProbe.h"
 #include "FileType/ExtensionFileTypeProvider.h"
 #include "FileType/FileType.h"
 #include "FileType/Nds/NdsRomHeader.h"
@@ -78,8 +79,39 @@ void RomBrowserController::NavigateToPath(const TCHAR* name)
     _stateMachine.Fire(RomBrowserStateTrigger::Navigate);
 }
 
+void RomBrowserController::UpdateDebugProbe()
+{
+    auto& p = gDebugProbe;
+    p.frame++;
+    p.state = (s32)_stateMachine.GetCurrentState();
+    p.page = (s32)_page;
+    p.marked = (s32)GetMarkedCount();
+    strlcpy(p.path, _cwdPath, sizeof(p.path));
+    if (_romBrowserViewModel.IsValid())
+    {
+        p.count = (s32)_romBrowserViewModel->GetFileInfoManager().GetItemCount();
+        p.selectedIndex = _romBrowserViewModel->GetSelectedItem();
+        const FileInfo* selected = GetSelectedItem();
+        strlcpy(p.selected, selected ? selected->GetFileName() : "", sizeof(p.selected));
+    }
+    else
+    {
+        p.count = -1;
+        p.selectedIndex = -1;
+        p.selected[0] = 0;
+    }
+}
+
 void RomBrowserController::LaunchFile(const FileInfo& fileInfo, const char* gameCode)
 {
+    {
+        // what was opened, for the test tools
+        auto& p = gDebugProbe;
+        p.launches++;
+        strlcpy(p.lastLaunch, _cwdPath, sizeof(p.lastLaunch));
+        strlcat(p.lastLaunch, "|", sizeof(p.lastLaunch));
+        strlcat(p.lastLaunch, fileInfo.GetFileName(), sizeof(p.lastLaunch));
+    }
     if (_page == BrowserPage::Favorites)
     {
         // a favorite is opened in its own folder, where saves, covers and the rest are

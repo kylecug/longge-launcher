@@ -1061,6 +1061,7 @@ void App::Update()
 
     const auto& stateMachine = _romBrowserController.GetStateMachine();
     _romBrowserController.Update();
+    _romBrowserController.UpdateDebugProbe();
     // what the io thread finished for the menu (a restored save) says how it went
     if (const char* toastText = _romBrowserController.TakeToast())
     {

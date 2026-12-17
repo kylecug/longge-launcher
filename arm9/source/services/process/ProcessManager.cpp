@@ -1,6 +1,7 @@
 #include "common.h"
 #include <libtwl/rtos/rtosIrq.h>
 #include "ProcessManager.h"
+#include "debug/DebugProbe.h"
 
 static void vblankIrq(u32 irqMask)
 {
@@ -13,6 +14,7 @@ void ProcessManager::MainLoop()
     while (_nextProcConstructFunc)
     {
         _curProcess = _nextProcConstructFunc();
+        debugProbe_setProcess(_nextProcName);
         _curProcess->Run();
         SetupDefaultVBlankHandler(); // reset because the currently registered one may use _curProcess
         _curProcess.reset();

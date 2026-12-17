@@ -6,6 +6,7 @@
 class ProcessManager
 {
     std::unique_ptr<IProcess> (*_nextProcConstructFunc)();
+    const char* _nextProcName = nullptr; // for the test tools (debug/DebugProbe.h)
     std::unique_ptr<IProcess> _curProcess;
 
 public:
@@ -20,6 +21,7 @@ public:
     void Goto()
     {
         _nextProcConstructFunc = ProcessFactory::Construct<T>;
+        _nextProcName = __PRETTY_FUNCTION__;
         if (_curProcess)
             _curProcess->Exit();
     }
