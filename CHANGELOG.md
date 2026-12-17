@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v0.2.19]
+
+#### Changed
+- The start shows seven steps (font, 3D, graphics, refresh rate and sounds, theme, interface, finishing) so a slow one can be told apart.
+
 ### [enhanced-v0.2.18]
 
 #### Fixed

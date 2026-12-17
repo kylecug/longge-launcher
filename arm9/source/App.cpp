@@ -230,9 +230,9 @@ void App::VBlankIrq()
 
 // ---- what the start shows on the bottom screen, and the part of it done behind the animation
 
-#define BOOT_STEPS 5
+#define BOOT_STEPS 7
 // where each step starts, in percent of the whole start (the font is the largest read)
-static const int kBootBase[BOOT_STEPS + 1] = { 0, 40, 55, 70, 85, 100 };
+static const int kBootBase[BOOT_STEPS + 1] = { 0, 40, 50, 60, 70, 80, 90, 100 };
 static bool sFontJob = false;
 static u32 sFontTotal = 0;
 static u32 sStepStartMs = 0;
@@ -345,9 +345,10 @@ void App::Run()
     // the 12 px font and the old cjk.nft2
     if (fontSize <= 0 || fallbackFont_getSize() != fontSize)
         fallbackFont_loadSize(fontSize);
-    BootStep(2, "Starting graphics");
+    BootStep(2, "Starting 3D");
     gx_init();
 
+    BootStep(3, "Loading graphics");
     _chipViewVram = ChipView::UploadGraphics(_mainObjVram);
     _iconButtonViewVram = IconButton2DView::UploadGraphics(_mainObjVram);
 
@@ -357,12 +358,13 @@ void App::Run()
 
     _dialogPresenter.InitVram();
 
+    BootStep(4, "Refresh rate and sounds");
     FrameRate::ApplySavedSetting(_appSettingsService.GetAppSettings().refreshLevel);
     Render2D::sEnabled = _appSettingsService.GetAppSettings().romBrowserDisplaySettings.list2D;
     classic::SetCurrent(_appSettingsService.GetAppSettings().classicTheme);
     KeySounds::Init();
     KeySounds::SetEnabled(_appSettingsService.GetAppSettings().keySounds);
-    BootStep(3, "Loading theme");
+    BootStep(5, "Loading theme");
     LoadTheme();
 
     // Made before the vram states are stored, so the texture behind its text is
@@ -371,7 +373,7 @@ void App::Run()
         _theme->GetFontRepository(), &_vblankTextureLoader);
     _toast->InitVram(_mainVramContext);
 
-    BootStep(4, "Building interface");
+    BootStep(6, "Building interface");
     _ioTaskQueue.StartThread(1, _ioTaskThreadStack, sizeof(_ioTaskThreadStack));
     _bgTaskQueue.StartThread(2, _bgTaskThreadStack, sizeof(_bgTaskThreadStack));
 
@@ -385,7 +387,7 @@ void App::Run()
 
     StoreVramState(_vramStateAfterMakeBottomScreenView);
 
-    BootStep(5, "Finishing");
+    BootStep(7, "Finishing");
     const auto& materialColorScheme = _theme->GetMaterialColorScheme();
 
     auto scrimBlendColor = Rgb<8, 8, 8>(
