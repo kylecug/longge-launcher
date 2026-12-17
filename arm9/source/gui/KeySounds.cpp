@@ -77,32 +77,53 @@ namespace
     PlayCmdList sCmdLists[KEY_SOUNDS_CHANNELS] alignas(32);
     u32 sNextChannel = 0;
 
+    s16 sSine[256];
+
+    void buildSine()
+    {
+        for (int i = 0; i < 256; i++)
+            sSine[i] = (s16)(sinf(i * 2.0f * (float)M_PI / 256.0f) * 32767.0f);
+    }
+
+    // Fixed point with a sine table and a decay factor applied per sample: the ARM9 has no
+    // FPU, so a sinf/expf per sample (as before) took seconds at start.
     void synthesize(u32 index)
     {
         const SoundSpec& spec = kSpecs[index];
         u32 count = spec.lengthMs * KEY_SOUNDS_RATE / 1000;
         s8* out = sSamples[index];
         memset(out, 0, sizeof(sSamples[index]));
+        static s32 acc[(kMaxSamples + 3) & ~3];
+        memset(acc, 0, sizeof(acc));
+        for (u32 j = 0; j < spec.toneCount; j++)
+        {
+            const Tone& tone = spec.tones[j];
+            u32 start = (u32)(tone.startMs * KEY_SOUNDS_RATE / 1000.0f);
+            u32 step = (u32)(((u64)(u32)tone.frequency << 24) / KEY_SOUNDS_RATE);
+            u32 over = (u32)(tone.overtone * 256.0f);
+            u32 level = (u32)(tone.level * 256.0f);
+            u32 decay = (u32)(65536.0f * expf(-1000.0f / (tone.decayMs * (float)KEY_SOUNDS_RATE)));
+            u32 attackLen = KEY_SOUNDS_RATE * 3 / 2000;   // 1.5 ms
+            u32 phase = 0, phase2 = 0, envelope = 65536;
+            for (u32 i = start; i < count; i++)
+            {
+                u32 local = i - start;
+                u32 attack = local < attackLen ? local * 65536 / attackLen : 65536;
+                s32 wave = sSine[(phase >> 16) & 255] + (s32)(((s32)sSine[(phase2 >> 16) & 255] * (s32)over) >> 8);
+                s32 value = (s32)(((s64)wave * (s32)((u64)envelope * attack >> 16)) >> 16);
+                acc[i] += (value * (s32)level) >> 8;
+                phase += step;
+                phase2 += step * 2;
+                envelope = (u32)(((u64)envelope * decay) >> 16);
+            }
+        }
+        u32 tailLen = KEY_SOUNDS_RATE * 3 / 1000;   // the last 3 ms fade so the end never clicks
         for (u32 i = 0; i < count; i++)
         {
-            float tMs = i * 1000.0f / KEY_SOUNDS_RATE;
-            float value = 0;
-            for (u32 j = 0; j < spec.toneCount; j++)
-            {
-                const Tone& tone = spec.tones[j];
-                float local = tMs - tone.startMs;
-                if (local < 0)
-                    continue;
-                float attack = local < 1.5f ? local / 1.5f : 1.0f;
-                float envelope = attack * expf(-local / tone.decayMs);
-                float phase = 2.0f * (float)M_PI * tone.frequency * local / 1000.0f;
-                value += tone.level * envelope * (sinf(phase) + tone.overtone * sinf(2.0f * phase));
-            }
-            // fade the last 3 ms so the end never clicks
-            float tail = (count - i) * 1000.0f / KEY_SOUNDS_RATE;
-            if (tail < 3.0f)
-                value *= tail / 3.0f;
-            int sample = (int)(value * 127.0f);
+            s32 sample = acc[i] >> 8;
+            u32 left = count - i;
+            if (left < tailLen)
+                sample = sample * (s32)left / (s32)tailLen;
             if (sample > 127)
                 sample = 127;
             else if (sample < -127)
@@ -117,6 +138,7 @@ void KeySounds::Init()
 {
     if (sInitialized)
         return;
+    buildSine();
     for (u32 i = 0; i < kSoundCount; i++)
         synthesize(i);
     DC_FlushRange(sSamples, sizeof(sSamples));
@@ -179,13 +201,6 @@ namespace
     u32 sChimeFrames = 0;
     PlayCmdList sChimeCmdList alignas(32);
 
-    s16 sSine[256];
-
-    void buildSine()
-    {
-        for (int i = 0; i < 256; i++)
-            sSine[i] = (s16)(sinf(i * 2.0f * (float)M_PI / 256.0f) * 32767.0f);
-    }
 }
 
 void KeySounds::PlayChime()
