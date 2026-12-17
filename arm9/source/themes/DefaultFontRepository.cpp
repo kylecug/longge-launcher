@@ -1,33 +1,11 @@
 #include "common.h"
-#include "NotoSansJP-Regular-10_nft2.h"
-#include "NotoSansJP-Medium-7_5_nft2.h"
-#include "NotoSansJP-Medium-10_nft2.h"
-#include "NotoSansJP-Medium-11_nft2.h"
+#include "FusionPixel-Latin-12_nft2.h"
 #include "DefaultFontRepository.h"
 
+// Fusion Pixel 12px for every text: the whole font from /_pico/fonts/cjk.nft2 (Chinese, Japanese,
+// Latin) when it is there, else the Latin part built into the launcher.
 const nft2_header_t* DefaultFontRepository::GetFont(FontType fontType) const
 {
-    switch (fontType)
-    {
-        case FontType::Regular10:
-        {
-            return (const nft2_header_t*)NotoSansJP_Regular_10_nft2;
-        }
-        case FontType::Medium7_5:
-        {
-            return (const nft2_header_t*)NotoSansJP_Medium_7_5_nft2;
-        }
-        case FontType::Medium10:
-        {
-            return (const nft2_header_t*)NotoSansJP_Medium_10_nft2;
-        }
-        case FontType::Medium11:
-        {
-            return (const nft2_header_t*)NotoSansJP_Medium_11_nft2;
-        }
-        default:
-        {
-            return nullptr;
-        }
-    }
+    const nft2_header_t* full = nft2_getFallbackFont();
+    return full ? full : (const nft2_header_t*)FusionPixel_Latin_12_nft2;
 }

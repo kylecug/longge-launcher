@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v2.0.0-a4]
+
+#### Changed
+- Every text is Fusion Pixel 12px now: the four built-in Noto Sans JP fonts are gone, a small Latin Fusion Pixel (8 KB) is built in instead, and `_pico/fonts/cjk.nft2` (Fusion Pixel 2026.11.10) is used for all text when it is there. It has GB2312 in the simplified forms and the JIS X 0208 characters GB2312 lacks in the Japanese forms (11268 characters, 835 KB of memory).
+
 ### [enhanced-v2.0.0-a2]
 
 #### Changed

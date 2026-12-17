@@ -1,8 +1,7 @@
 #include "common.h"
 #include <string.h>
 #include "gui/font/FallbackFont.h"
-#include "NotoSansJP-Regular-10_nft2.h"
-#include "NotoSansJP-Medium-7_5_nft2.h"
+#include "FusionPixel-Latin-12_nft2.h"
 #include "ViewerGfx.h"
 
 namespace vgfx
@@ -177,8 +176,8 @@ namespace vgfx
 
     void TextFont::Init()
     {
-        sLatin = (const nft2_header_t*)NotoSansJP_Regular_10_nft2;
-        sSmall = (const nft2_header_t*)NotoSansJP_Medium_7_5_nft2;
+        sLatin = nft2_getFallbackFont() ? nft2_getFallbackFont() : (const nft2_header_t*)FusionPixel_Latin_12_nft2;
+        sSmall = sLatin;
         sCjk = nft2_getFallbackFont();
         memset(sGlyphCache, 0, sizeof(sGlyphCache));
     }

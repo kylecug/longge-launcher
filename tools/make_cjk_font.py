@@ -50,6 +50,26 @@ def gb2312_characters():
     return chars
 
 
+def jis0208_characters():
+    chars = set()
+    for lead in range(0xA1, 0xF5):
+        for trail in range(0xA1, 0xFF):
+            try:
+                chars.add(ord(bytes((lead, trail)).decode("euc_jp")))
+            except UnicodeDecodeError:
+                pass
+    return chars
+
+
+def latin_characters():
+    chars = set(range(0x20, 0x7F))              # ASCII
+    chars.update(range(0xA0, 0x180))            # Latin-1 and Latin Extended-A
+    chars.update(range(0x2000, 0x2070))         # general punctuation
+    chars.update(range(0x2190, 0x2200))         # arrows
+    chars.update(range(0x2500, 0x2800))         # box drawing, blocks, shapes, symbols, dingbats
+    return chars
+
+
 def read_source(path):
     """Returns the text of a BDF font, converting a PCF (optionally gzipped) first."""
     data = Path(path).read_bytes()
@@ -179,6 +199,10 @@ def main():
     parser.add_argument("--source", help="WenQuanYi 9pt bitmap font (.pcf, .pcf.gz or .bdf), default: the xfonts-wqy package")
     parser.add_argument("--output", default="cjk.nft2")
     parser.add_argument("--check", metavar="FONT", help="only verify an existing .nft2 file")
+    parser.add_argument("--japanese", metavar="BDF",
+                        help="a Japanese version of the font: the JIS X 0208 characters GB2312 lacks come from it")
+    parser.add_argument("--latin-only", action="store_true",
+                        help="only Latin, punctuation, arrows and shapes (the small font built into the launcher)")
     parser.add_argument("--full", action="store_true",
                         help="also Latin, punctuation, arrows and shapes: a whole font (the classic screen's "
                              "Fusion Pixel 12px), not only the characters the built-in fonts lack")
@@ -191,19 +215,27 @@ def main():
     if not source:
         sys.exit("no source font found, install xfonts-wqy or pass --source")
     ascent, descent, glyphs = parse_bdf(read_source(source))
-    wanted = gb2312_characters()
+    if args.latin_only:
+        wanted = set(range(0x20, 0x7F)) | set(range(0xA0, 0x100)) | set(range(0x2010, 0x2040)) \
+            | set(range(0x2190, 0x219A)) | {0x2026, 0x2605, 0x2606, 0x2713, 0x2714, 0x25B2, 0x25B6, 0x25BC, 0x25C0}
+    else:
+        wanted = gb2312_characters()
     if args.full:
-        wanted.update(range(0x20, 0x7F))        # ASCII
-        wanted.update(range(0xA0, 0x180))       # Latin-1 and Latin Extended-A
-        wanted.update(range(0x2000, 0x2070))    # general punctuation
-        wanted.update(range(0x2190, 0x2200))    # arrows
-        wanted.update(range(0x2500, 0x2800))    # box drawing, blocks, shapes, symbols, dingbats
+        wanted.update(latin_characters())
         wanted.update(range(0x3000, 0x3040))    # CJK punctuation
+    if args.japanese:
+        # the simplified forms stay; what only Japanese has is drawn the Japanese way
+        _, _, japanese = parse_bdf(read_source(args.japanese))
+        extra = jis0208_characters() - wanted
+        for code in extra:
+            if code in japanese:
+                glyphs[code] = japanese[code]
+        wanted.update(extra)
     blob, count = build(ascent, descent, glyphs, wanted)
     missing = len([c for c in wanted if c not in glyphs])
     Path(args.output).write_bytes(blob)
     print(f"{count} characters written, {missing} of the {len(wanted)} wanted ones are not in the source")
-    if check(args.output) < MIN_EXPECTED_CHARACTERS:
+    if not args.latin_only and check(args.output) < MIN_EXPECTED_CHARACTERS:
         sys.exit("far fewer characters than expected, is the source the WenQuanYi bitmap font?")
 
 

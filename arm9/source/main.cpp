@@ -22,10 +22,7 @@
 #include "rng/RandomGenerator.h"
 #include "rng/LinearCongruentialGenerator.h"
 #include "rng/ThreadSafeRandomGenerator.h"
-#include "NotoSansJP-Regular-10_nft2.h"
-#include "NotoSansJP-Medium-7_5_nft2.h"
-#include "NotoSansJP-Medium-10_nft2.h"
-#include "NotoSansJP-Medium-11_nft2.h"
+#include "FusionPixel-Latin-12_nft2.h"
 #include "gui/font/FallbackFont.h"
 #include "gui/font/nitroFont2.h"
 #include "picoLoaderBootstrap.h"
@@ -249,12 +246,9 @@ int main(int argc, char* argv[])
     // todo: make sure _pico folder exists
     // maybe warn if important files are missing as well?
 
-    nft2_unpack((nft2_header_t*)NotoSansJP_Regular_10_nft2);
-    nft2_unpack((nft2_header_t*)NotoSansJP_Medium_10_nft2);
-    nft2_unpack((nft2_header_t*)NotoSansJP_Medium_11_nft2);
-    nft2_unpack((nft2_header_t*)NotoSansJP_Medium_7_5_nft2);
-
-    // optional CJK font for Chinese file names and game titles, the built-in fonts have no such glyphs
+    // the built-in font is only Latin (Fusion Pixel 12px); the whole font, with Chinese and
+    // Japanese, comes from the SD card and is then used for everything (see DefaultFontRepository)
+    nft2_unpack((nft2_header_t*)FusionPixel_Latin_12_nft2);
     fallbackFont_load("/_pico/fonts/cjk.nft2");
 
 #ifdef LONGGE_APP
