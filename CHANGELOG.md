@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v0.2.22]
+
+#### Fixed
+- Switching pages (L/R) could leave what was on the old page on screen when a message (toast) was still up: the old list is copied into the memory the message box uses (its map and half of its tiles), and the box showed it when the push ended. A message still up at a push is drawn again when the push is over.
+- Folder icons follow the theme and vanished on the light themes: a folder is the classic yellow one on every theme now; the grey file icon is drawn in the theme's grey with the page colour for its letters.
 ### [enhanced-v0.2.21]
 
 #### Changed

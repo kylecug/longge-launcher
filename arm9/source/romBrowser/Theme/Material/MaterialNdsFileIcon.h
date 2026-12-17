@@ -18,12 +18,12 @@ protected:
 
     Rgb<8, 8, 8> GetIconColor() const override
     {
-        return _materialColorScheme->tertiary;
+        return ClassicIconRgb(classic::Current().sh);
     }
 
     Rgb<8, 8, 8> GetTextColor() const override
     {
-        return _materialColorScheme->onTertiary;
+        return ClassicIconRgb(classic::Current().bg);
     }
 
     int GetTextYOffset() const override { return 3; }

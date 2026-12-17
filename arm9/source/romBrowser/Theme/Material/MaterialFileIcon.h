@@ -1,6 +1,13 @@
 #pragma once
 #include "../../FileType/FileIcon.h"
 #include "core/math/Rgb.h"
+#include "classicUi/ClassicColors.h"
+
+/// @brief A classic UI colour (BGR555) as an 8 bit colour, for the icons' palettes.
+inline Rgb<8, 8, 8> ClassicIconRgb(u16 c)
+{
+    return Rgb<8, 8, 8>((c & 31) << 3, ((c >> 5) & 31) << 3, ((c >> 10) & 31) << 3);
+}
 
 class MaterialColorScheme;
 class IFontRepository;

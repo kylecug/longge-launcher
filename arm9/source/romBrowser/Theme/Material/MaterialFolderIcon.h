@@ -18,12 +18,13 @@ protected:
 
     Rgb<8, 8, 8> GetIconColor() const override
     {
-        return _materialColorScheme->tertiaryContainer;
+        // the classic yellow folder, the same on every theme (a theme-coloured one vanished on the light themes)
+        return Rgb<8, 8, 8>(255, 200, 48);
     }
 
     Rgb<8, 8, 8> GetTextColor() const override
     {
-        return _materialColorScheme->onTertiaryContainer;
+        return Rgb<8, 8, 8>(110, 72, 0);
     }
 
     int GetTextYOffset() const override { return 10; }

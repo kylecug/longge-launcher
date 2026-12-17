@@ -307,6 +307,14 @@ void ClassicBrowserView::SetViewModel(const SharedPtr<RomBrowserViewModel>& view
         dma_ntrCopy32(3, (const void*)LIST_MAP, (void*)(0x06000000 + OLD_MAP_BASE * 0x800), 32 * 32 * 2);
         _oldVofs = oldVofs;
         _oldBarY = oldBarY;
+        // the old list takes the memory the message box lives in (its map, half of its tiles): a
+        // message that is still up is drawn again when the push is over, or the box would show
+        // what is left of the old page
+        if (_toastFrames > 0)
+        {
+            _toastReady = false;
+            _toastDraw = true;
+        }
         if (page != _lastPage)
             _slideDir = (int)page > (int)_lastPage ? 1 : -1;
         else

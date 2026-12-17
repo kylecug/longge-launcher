@@ -18,12 +18,13 @@ protected:
 
     Rgb<8, 8, 8> GetIconColor() const override
     {
-        return _materialColorScheme->tertiary;
+        // a folder in the theme's selection colour, a file in its grey: they show on the light themes too
+        return ClassicIconRgb(classic::Current().sh);
     }
 
     Rgb<8, 8, 8> GetTextColor() const override
     {
-        return _materialColorScheme->onTertiary;
+        return ClassicIconRgb(classic::Current().bg);
     }
 
     int GetTextYOffset() const override { return 8; }
