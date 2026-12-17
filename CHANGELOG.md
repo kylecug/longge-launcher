@@ -4,6 +4,17 @@
 
 ### [Unreleased]
 
+### [enhanced-v0.2.12]
+
+#### Changed
+- Messages are a box that slides up over the list, stays and slides back down (the firmware's toast), instead of taking the footer over. The page names are no longer announced: the tabs show them.
+- One window to the next (Y menu to recently played, ...): the first slides down, then the next comes up.
+- START's tabs (L/R): the rows slide in from the side (the firmware's pane slide).
+- A new font or theme: both screens fade to white before the launcher starts again, and fade in from it.
+
+#### Fixed
+- With a window up (START, SELECT, Y, ...) the page behind went black: the old sheets' scrim layer was still on and turned opaque with the darkening. It is off now; the page darkens as in the firmware.
+
 ### [enhanced-v0.2.11]
 
 #### Changed

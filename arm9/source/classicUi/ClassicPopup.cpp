@@ -78,6 +78,17 @@ namespace
 {
     alignas(4) u8 sCov[256 * 16];
 
+    // both screens go to white, which the launcher starting again fades in from
+    void FadeToWhite()
+    {
+        for (int i = 1; i <= 16; i++)
+        {
+            VBlank::Wait();
+            *(vu16*)0x0400006C = (u16)(0x4000 | i);
+            *(vu16*)0x0400106C = (u16)(0x4000 | i);
+        }
+    }
+
     // a setting that makes the browser read the folder again closes the window with the screen;
     // the new screen opens it again where it was
     int sReopenTab = -1;
@@ -509,6 +520,7 @@ void ClassicBrowserView::ActivatePopupEntry(int index, int delta)
                     _controller->SetFontSize(sizes[(current + step + count) % count]);
                     sReopenTab = 0;
                     sReopenSel = 6;
+                    FadeToWhite();
                     gProcessManager.Goto<App>();
                     break;
                 }
@@ -588,6 +600,7 @@ void ClassicBrowserView::ClosePopup()
             {
                 sThemeChanged = false;
                 _controller->SetFontSize(_controller->GetFontSize()); // saves the settings now
+                FadeToWhite();
                 gProcessManager.Goto<App>();
             }
             break;
@@ -668,6 +681,8 @@ bool ClassicBrowserView::PopupInput(const InputProvider& inputProvider)
     if (PopupTabCount() > 1 && (inputProvider.Triggered(InputKey::L) || inputProvider.Triggered(InputKey::R)))
     {
         int tabs = PopupTabCount();
+        _paneDir = inputProvider.Triggered(InputKey::L) ? -1 : 1;
+        _paneFrame = 0;
         _popupTab = (_popupTab + (inputProvider.Triggered(InputKey::L) ? tabs - 1 : 1)) % tabs;
         _popupSel = 0;
         _popupTop = 0;
@@ -836,7 +851,9 @@ void ClassicBrowserView::DrawPopup()
         for (int y = y0; y < y1; y++)
         {
             int inset = (y == selY || y == selY + _popupRowH - 2) ? 2 : (y == selY + 1 || y == selY + _popupRowH - 3 ? 1 : 0);
-            canvas.Rect(4 + inset, y, _winW - 8 - inset * 2, 1, y == selY ? B_SEL_LIGHT : B_SEL);
+            int x0 = std::max(1, 4 + inset + _paneDx), x1 = std::min(_winW - 1, _winW - 4 - inset + _paneDx);
+            if (x1 > x0)
+                canvas.Rect(x0, y, x1 - x0, 1, y == selY ? B_SEL_LIGHT : B_SEL);
         }
     }
     for (int i = 0; i < rows && _popupTop + i < count; i++)
@@ -858,7 +875,7 @@ void ClassicBrowserView::DrawPopup()
             classic::Draw(cov, _barFont, text, _winW - 10 - vw, textY);
         }
         // the coverage is 16 lines; the row is 15
-        canvas.Text(0, y - 1, _winW, base, three);
+        canvas.Text(_paneDx, y - 1, _winW, base, three);
     }
     // the scroll bar of a long menu
     if (count > rows)
@@ -886,7 +903,7 @@ void ClassicBrowserView::UpdatePopup()
         _controller->ShowGlobalSettings();
         wanted = WantedPopup();
     }
-    if (wanted != Popup::None && wanted != _popup)
+    if (wanted != Popup::None && wanted != _popup && (_popup == Popup::None || _popupAnim == 0))
         OpenPopup(wanted);
     if (_popup == Popup::None)
         return;
@@ -899,7 +916,21 @@ void ClassicBrowserView::UpdatePopup()
     {
         _popup = Popup::None;
         ResetPopupModels();
+        if (wanted != Popup::None)
+            OpenPopup(wanted); // another window comes up once this one is down
         return;
+    }
+    // a new tab's rows slide in from the side (the firmware's pane slide: 48 px, 12 frames)
+    if (_paneFrame >= 0)
+    {
+        int r = 12 - _paneFrame;
+        _paneDx = _paneDir * 48 * r * r * r / (12 * 12 * 12);
+        if (++_paneFrame > 12)
+        {
+            _paneFrame = -1;
+            _paneDx = 0;
+        }
+        _popupDrawn = Popup::None;
     }
     const int target = _popupSel * _popupRowH * 16;
     if (_popupSelFx != target)

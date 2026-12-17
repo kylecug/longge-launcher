@@ -96,6 +96,12 @@
 #define PANEL_ICON_Y        26
 
 #define SLIDE_FRAMES        16
+// a message: a box on BG1 (tiles from 0x1C000, the map with the old list's, 0x6800)
+#define TOAST_TILE_BASE     7
+#define TOAST_Y             152
+#define TOAST_X             24
+#define TOAST_W             208
+
 // a new folder or page pushes the old one out: the old list goes on BG1, copied there whole
 // (tiles from 0x18000, map at 0x6800), and both move the width of the list
 #define OLD_TILE_BASE       6
@@ -318,6 +324,7 @@ void ClassicBrowserView::ShowToast(const char* text)
 {
     classic::Utf8To16(text, _toast, 64);
     _toastFrames = TOAST_FRAMES;
+    _toastDraw = true;
     _pageKey = 0xFFFFFFFF;
 }
 
@@ -673,8 +680,11 @@ void ClassicBrowserView::Update()
 
     if (_pressFlash > 0)
         _pressFlash--;
-    if (_toastFrames > 0 && --_toastFrames == 0)
-        _pageKey = 0xFFFFFFFF;
+    // a message waits for a push to end, then slides up, stays and slides back down
+    if (_toastFrames > 0 && _slideFrame < 0 && _popup == Popup::None)
+        _toastFrames--;
+    if (_toastDraw && _slideFrame < 0)
+        DrawToast();
     UpdatePage();
 }
 
@@ -687,7 +697,6 @@ void ClassicBrowserView::UpdatePage()
     u32 key = (u32)_controller->GetPage() | ((u32)_count << 4) | ((u32)(minute & 0x7FF) << 20);
     key ^= _controller->GetMarkedCount() * 2654435761u;
     key ^= (_controller->IsMultiSelect() ? 0x80000000u : 0);
-    key ^= (_toastFrames > 0 ? 0x40000000u : 0);
     const TCHAR* path = _controller->GetCurrentPath();
     for (const TCHAR* p = path; p && *p; p++)
         key = key * 31 + (u8)*p;
@@ -802,7 +811,6 @@ void ClassicBrowserView::DrawPage()
     // the path, or what the page is
     char16_t info[128];
     info[0] = 0;
-    if (_toastFrames == 0)
     {
         if (_controller->IsMultiSelect() || _controller->GetMarkedCount())
         {
@@ -969,12 +977,6 @@ void ClassicBrowserView::DrawPage()
     // the footer: the keys on the left, the clock on the right; a message takes it over
     PageBar(page, kListBottom, false);
     line.Clear();
-    if (_toastFrames > 0)
-    {
-        PageRect(page, 0, kListBottom + 1, 256, 15, C_HI);
-        classic::Draw(line, _barFont, _toast, 128 - classic::Measure(_barFont, _toast) / 2, barTextY + 1);
-    }
-    else
     {
         char16_t clock[8] = u"";
         Clock::Now now;
@@ -1173,8 +1175,10 @@ void ClassicBrowserView::VBlank()
 
     // DISPCNT: window 0, and window 1 while a window of START, SELECT or Y is up
     vu32& dispcnt = *(vu32*)0x04000000;
+    // BG2, the old bottom sheets' scrim, stays off: with the windows' darkening it would be an
+    // opaque black over the page (the old sheets are gone)
     if (dispcnt & 0x0F00)
-        dispcnt = (dispcnt | 0x2000 | 0x0200) & ~(_popup != Popup::None ? 0 : 0x4000);
+        dispcnt = ((dispcnt | 0x2000 | 0x0200) & ~0x0400u) & ~(_popup != Popup::None ? 0 : 0x4000);
     if (_popup != Popup::None)
     {
         dispcnt |= 0x4000;
@@ -1187,6 +1191,25 @@ void ClassicBrowserView::VBlank()
     // the list only inside its area; outside it everything else, with the effects
     R_WIN0V = (kListTop << 8) | kListBottom;
     R_WININ = 0x3F;
+    if (_slideFrame < 0 && _toastFrames > 0 && _toastReady)
+    {
+        // the message box on BG1, in front, sliding (SuperFW's toast: 8 frames in, 8 out)
+        const int shown = TOAST_FRAMES - _toastFrames;
+        int off = 0;
+        if (shown < 8)
+            off = (8 - shown) * 6;
+        else if (_toastFrames < 8)
+            off = (8 - _toastFrames) * 6;
+        R_BG1CNT = BGCNT(0, TOAST_TILE_BASE, OLD_MAP_BASE);
+        R_BG1HOFS = 0;
+        R_BG1VOFS = (u16)(-off);
+        vu16* pal = (vu16*)0x05000000 + 9 * 16;
+        const auto& t = classic::Current();
+        pal[1] = t.hi;
+        pal[2] = classic::Mix(t.hi, classic::kWhite, 5);
+        for (int i = 0; i < 4; i++)
+            pal[9 + i] = classic::Mix(t.hi, t.ft, (i + 1) * 4);
+    }
     if (_slideFrame >= 0)
     {
         // the push: the old list on BG1 next to the new one, both kept to the list's width
@@ -1210,4 +1233,47 @@ void ClassicBrowserView::VBlank()
         *(vu16*)0x04000054 = 0;
         _blendRestore = false;
     }
+}
+
+void ClassicBrowserView::DrawToast()
+{
+    // the box: the highlight colour, rounded, the text centred in its light ramp (window bank 9)
+    alignas(4) static u8 tiles[(TOAST_W / 8) * 2 * 32];
+    memset(tiles, 0, sizeof(tiles));
+    const int tw = TOAST_W / 8;
+    auto pixel = [&] (int x, int y, int color)
+    {
+        u8* b = tiles + ((y >> 3) * tw + (x >> 3)) * 32 + (y & 7) * 4 + ((x & 7) >> 1);
+        *b = (x & 1) ? ((*b & 0x0F) | (color << 4)) : ((*b & 0xF0) | color);
+    };
+    for (int y = 0; y < 16; y++)
+    {
+        int inset = (y == 0 || y == 15) ? 2 : ((y == 1 || y == 14) ? 1 : 0);
+        for (int x = inset; x < TOAST_W - inset; x++)
+            pixel(x, y, y == 0 ? 2 : 1);
+    }
+    classic::Coverage cov { sLineCoverage, 256, 16 };
+    cov.Clear();
+    int w = classic::Measure(_barFont, _toast);
+    classic::Draw(cov, _barFont, _toast, std::max(4, (TOAST_W - w) / 2), (16 - classic::LineHeight(_barFont)) / 2);
+    for (int y = 0; y < 16; y++)
+        for (int x = 0; x < TOAST_W; x++)
+        {
+            int c = sLineCoverage[y * 256 + x];
+            if (c)
+                pixel(x, y, 9 + ((c + 3) >> 2) - 1);
+        }
+    // tiles from 1 (0 stays clear), the box at its row in an otherwise empty map
+    vu32* dst = (vu32*)(0x06000000 + TOAST_TILE_BASE * 0x4000);
+    for (int i = 0; i < 8; i++)
+        dst[i] = 0;
+    memcpy((void*)(dst + 8), tiles, sizeof(tiles));
+    vu16* map = (vu16*)(0x06000000 + OLD_MAP_BASE * 0x800);
+    for (int i = 0; i < 32 * 32; i++)
+        map[i] = 0;
+    for (int ty = 0; ty < 2; ty++)
+        for (int tx = 0; tx < tw; tx++)
+            map[(TOAST_Y / 8 + ty) * 32 + TOAST_X / 8 + tx] = (u16)((1 + ty * tw + tx) | (9 << 12));
+    _toastDraw = false;
+    _toastReady = true;
 }

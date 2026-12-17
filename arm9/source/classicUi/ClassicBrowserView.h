@@ -85,6 +85,9 @@ private:
     int _popupTop = 0;
     int _popupSelFx = 0;
     int _popupAnim = 0;                     // 0 closed .. 16 open
+    int _paneFrame = -1;                    // the slide of a new tab's rows
+    int _paneDir = 0;
+    int _paneDx = 0;
     bool _popupUpload = false;
     bool _popupMapDirty = false;
     u8* _win = nullptr;
@@ -175,6 +178,9 @@ private:
     char _pageText[160] = "";
     char16_t _toast[64] = u"";
     int _toastFrames = 0;
+    bool _toastDraw = false;
+    bool _toastReady = false;
+    void DrawToast();
     int _lastMinute = -1;
 
     // sprites

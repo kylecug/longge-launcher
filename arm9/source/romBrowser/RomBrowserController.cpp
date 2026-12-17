@@ -1015,7 +1015,7 @@ void RomBrowserController::SetPage(BrowserPage page)
     _page = page;
     const TCHAR* target = _pagePaths[(int)page];
     static const char* const kNames[] = { "Favorites", "NDS SD", "GBA SD", "GBA NOR" };
-    PostToast(kNames[(int)page]);
+    (void)kNames; // the classic screen's tabs show the page
     if (target[0] == 0)
     {
         switch (page)
