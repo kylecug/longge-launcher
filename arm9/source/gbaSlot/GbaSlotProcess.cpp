@@ -1589,9 +1589,10 @@ void GbaSlotProcess::UpdateFirmware(GbaBrowser& browser)
     char now[48], next[48], question[160], detail[160];
     formatVersion(now, sizeof(now), check.main, _zh);
     formatVersion(next, sizeof(next), newMain, _zh);
-    mini_snprintf(question, sizeof(question), T("Update %s to %s?", "把 %s 升级成 %s？"), now, next);
-    mini_snprintf(detail, sizeof(detail), T("Rescue loader %u stays; flash copied first", "救砖程序 %u 不动，先备份闪存"),
-        check.boot.rescueVersion);
+    // the title is one line and gets cut: it only asks, the versions go in the lines below it (they wrap)
+    mini_snprintf(question, sizeof(question), "%s", T("Update the firmware?", "升级固件？"));
+    mini_snprintf(detail, sizeof(detail), T("From %s to %s. Rescue loader %u stays; flash copied first",
+        "从 %s 升级到 %s。救砖程序 %u 不动，先备份闪存"), now, next, check.boot.rescueVersion);
     if (!ui::Confirm(question, detail, T("Update", "升级"), T("Cancel", "取消"))
         || !ui::Confirm(T("Sure? Keep the power on", "真的升级？中途别断电"),
             path_name(paths[choice]), T("Yes, update", "确定升级"), T("Cancel", "取消"), true))

@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v0.2.28]
+
+#### Fixed
+- The firmware update question put both versions in its one-line title ("Update X to Y?"), so the title was cut and the new version could not be read. The title is only the question now, and the versions are in the lines under it, which wrap.
+
 ### [enhanced-v0.2.27]
 
 #### Fixed
