@@ -114,6 +114,32 @@ void Init(const nft2_header_t* body, const nft2_header_t* title, const nft2_head
     SyncInput();
 }
 
+void UseColors(u16 fg, u16 bg, u16 ft, u16 hi, u16 hiBlend, u16 sh)
+{
+    // the launcher's classic theme (the same six colours SuperFW has), so the dialogs of the GBA slot jobs
+    // look like the page they came from
+    (void)hi;
+    Theme& t = gTheme;
+    t.bgTop = uiBlend(bg, fg, 5);
+    t.bgBottom = bg | 0x8000;
+    t.surface = uiBlend(bg, fg, 12);
+    t.surfaceHi = uiBlend(bg, fg, 20);
+    t.line = fg | 0x8000;
+    t.text = ft | 0x8000;
+    t.text2 = uiBlend(ft, sh, 14);
+    t.text3 = sh | 0x8000;
+    t.accent = hiBlend | 0x8000;
+    t.accentDeep = uiBlend(hiBlend, 0, 10);
+    int luma = (hiBlend & 31) * 3 + ((hiBlend >> 5) & 31) * 6 + ((hiBlend >> 10) & 31);
+    t.onAccent = luma > 180 ? UiRgb(2, 2, 3) : UiRgb(31, 31, 31);
+    sBackground->GradientV(0, 0, 256, 192, uiBlend(t.bgTop, t.accent, 2), t.bgBottom);
+    sTop->CopyFrom(*sBackground);
+    sBottom->CopyFrom(*sBackground);
+    Invalidate(true);
+    Invalidate(false);
+    initCursor();
+}
+
 UiCanvas& Top() { return *sTop; }
 UiCanvas& Bottom() { return *sBottom; }
 UiCanvas& Scratch() { return *sScratch; }

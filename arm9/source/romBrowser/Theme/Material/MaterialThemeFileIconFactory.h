@@ -4,6 +4,7 @@
 #include "MaterialGenericFileIcon.h"
 #include "MaterialNdsFileIcon.h"
 #include "MaterialThemeFileIcon.h"
+#include "../../FileType/ClassicFileIcon.h"
 
 class MaterialColorScheme;
 class IFontRepository;
@@ -17,17 +18,17 @@ public:
 
     std::unique_ptr<FileIcon> CreateFolderIcon(const TCHAR* name) const override
     {
-        return std::make_unique<MaterialFolderIcon>(name, _materialColorScheme, _fontRepository);
+        return std::make_unique<ClassicFileIcon>(CLASSIC_ICON_FOLDER);
     }
 
     std::unique_ptr<FileIcon> CreateGenericFileIcon(const TCHAR* name) const override
     {
-        return std::make_unique<MaterialGenericFileIcon>(name, _materialColorScheme, _fontRepository);
+        return std::make_unique<ClassicFileIcon>(CLASSIC_ICON_FILE);
     }
 
     std::unique_ptr<FileIcon> CreateNdsFileIcon(const TCHAR* name) const override
     {
-        return std::make_unique<MaterialNdsFileIcon>(name, _materialColorScheme, _fontRepository);
+        return std::make_unique<ClassicFileIcon>(CLASSIC_ICON_NDS);
     }
 
     std::unique_ptr<FileIcon> CreateThemeFileIcon() const override

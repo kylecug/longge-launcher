@@ -71,6 +71,9 @@ namespace ui
     // ---- setup
     void Init(const nft2_header_t* body, const nft2_header_t* title, const nft2_header_t* small,
         u16 accent, bool chinese);
+    /// @brief Takes the colours of the launcher's classic theme (fg, bg, ft, hi, hiBlend, sh as the theme table has them)
+    ///        for the pages and dialogs. After Init.
+    void UseColors(u16 fg, u16 bg, u16 ft, u16 hi, u16 hiBlend, u16 sh);
     /// @brief The page picture of each screen, drawn into and then shown by Frame().
     UiCanvas& Top();
     UiCanvas& Bottom();

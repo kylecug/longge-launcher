@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v0.2.24]
+
+#### Changed
+- New folder, file and DS-card icons (tools/gen_classic_icons.py): a yellow folder with a light top edge, a document with a folded corner, a game card with two screens. Each has its own 15 colour palette, drawn at 8x and shrunk with the alpha weighted, the same on every theme. The old ones were a ramp from black to one colour and left dark pixels in the corners and inside the big icon of the information panel.
+- The dialogs of the GBA slot jobs (the question before a game starts, the firmware tools, their messages and progress) wear the launcher's theme (the six colours of the classic theme) instead of a fixed dark page with the DS favourite colour, so they no longer look like another program.
 ### [enhanced-v0.2.23]
 
 #### Changed

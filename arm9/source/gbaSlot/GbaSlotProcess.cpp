@@ -22,6 +22,7 @@
 #include "GbaText.h"
 #include "GbaBorder.h"
 #include "GbaSlotProcess.h"
+#include "classicUi/ClassicColors.h"
 #include "GbaBrowser.h"
 #include "GbaPages.h"
 #include "ui/Ui.h"
@@ -215,6 +216,13 @@ void GbaSlotProcess::Run()
 
     InitVideo();
     ui::Init(_font, _titleFont, _smallFont, _accent, _zh);
+#ifndef LONGGE_APP
+    {
+        // the dialogs wear the launcher's theme, not the DS favourite colour
+        const auto& colors = classic::Current();
+        ui::UseColors(colors.fg, colors.bg, colors.ft, colors.hi, colors.hiBlend, colors.sh);
+    }
+#endif
     ui::SetBatterySource(gbaIpc_getBatteryLow);
     ui::SetSounds(_sounds);
 #ifdef LONGGE_APP
