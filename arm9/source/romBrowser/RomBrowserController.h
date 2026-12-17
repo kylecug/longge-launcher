@@ -174,6 +174,8 @@ public:
     void RunFileAction(FileAction action) override;
 
     void Update() override;
+    /// @brief Writes the browser's state into the debug probe (probe/DebugProbe.h), once a frame.
+    void UpdateDebugProbe();
     /// @brief Starts a game data save that was waiting for the one before it.
     void SavePendingGameData();
 
@@ -300,8 +302,6 @@ private:
     /// @brief The full paths an action is about.
     std::vector<std::string> GetTargetPaths() const;
     const FileInfo* GetSelectedItem() const;
-    /// @brief Writes the browser's state into the debug probe (probe/DebugProbe.h), once a frame.
-    void UpdateDebugProbe();
     /// @brief The GBA card is given back on the next navigation (the GBA page was left).
     bool _gbaUnmountPending = false;
     /// @brief The games marked favorite, as a listing of the DS card's root: each one's name is
