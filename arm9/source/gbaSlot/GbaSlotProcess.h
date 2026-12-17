@@ -96,6 +96,8 @@ private:
     void CheckFirmware(GbaBrowser& browser);
     void BackupFlash(GbaBrowser& browser);
     void UpdateFirmware(GbaBrowser& browser);
+    /// @brief Writes a whole .fw over a card nothing recognises (its start erased).
+    void RescueFirmware(GbaBrowser& browser);
     int FindFirmwareFiles(char (*paths)[FILE_PATH_MAX], int max);
     void StartUsb();
     void UsbLoop();

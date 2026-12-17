@@ -73,3 +73,10 @@ enum class GbaFwUpdateResult
 ///        check) as the name, and its answer is ignored: it cannot stop.
 GbaFwUpdateResult gbaFw_writeMain(const u8* image, u32 mainSize, const GbaFlashInfo& flash,
     IFileProgress* progress, const char* const* stepNames);
+
+/// @brief Rescue: writes the whole image (rescue loader, header and all) from the start of the
+///        flash, with no regard for what the card holds now. For a card whose start was erased
+///        and that nothing recognises any more. Erase, write (the first 512 bytes last), read
+///        back. Never past GBA_FW_MAX_SIZE, so the NOR games stay.
+GbaFwUpdateResult gbaFw_writeFull(const u8* image, u32 size, const GbaFlashInfo& flash,
+    IFileProgress* progress, const char* const* stepNames);

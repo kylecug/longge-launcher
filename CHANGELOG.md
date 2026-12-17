@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v0.2.13]
+
+#### Added
+- GBA slot, Tools, 强制写入（救砖）: rescues a Supercard nothing recognises any more (no Nintendo logo; "no GBA card"), as GBxCart RW + FlashGBX can: the flash is found by its own ID and CFI after the CPLD unlock, no header needed, and the whole .fw (rescue loader and header too) is written from the start of the flash, the header last, then read back. Never past the 2 MiB firmware area, so the NOR games stay. Refused on a low battery; asks twice.
+
 ### [enhanced-v0.2.12]
 
 #### Changed

@@ -403,3 +403,72 @@ FileResult gbaFlash_backup(u32 size, char* path, int pathSize, IFileProgress* pr
         gbaSaves_prune(GBA_FW_BACKUP_DIR, 3);
     return result;
 }
+
+GbaFwUpdateResult gbaFw_writeFull(const u8* image, u32 size, const GbaFlashInfo& flash,
+    IFileProgress* progress, const char* const* stepNames)
+{
+    size = (size + 1) & ~1;
+    if (size < 512 || size > GBA_FW_MAX_SIZE || !flash.blockSize)
+        return GbaFwUpdateResult::EraseError;
+    const u32 sectors = (size + flash.blockSize - 1) / flash.blockSize;
+    if (sectors * flash.blockSize > GBA_FW_MAX_SIZE)
+        return GbaFwUpdateResult::EraseError; // the NOR table and games start there
+    GbaFwUpdateResult result = GbaFwUpdateResult::Ok;
+
+    GbaCart::ClaimSlot();
+    setMode(SC_MODE_FLASH_WE);
+    flashReset();
+
+    // 1: erase, from the very start
+    for (u32 s = 0; s < sectors; s++)
+    {
+        progress->Progress(stepNames[0], s, sectors, 0, 3);
+        setMode(SC_MODE_FLASH_WE);
+        if (!eraseSector(s * flash.blockSize))
+        {
+            result = GbaFwUpdateResult::EraseError;
+            break;
+        }
+    }
+
+    // 2: write, the first 512 bytes (the cart header the GBA checks) last
+    if (result == GbaFwUpdateResult::Ok)
+    {
+        const u32 step = 16 * 1024;
+        for (u32 off = 512; off < size; off += step)
+        {
+            progress->Progress(stepNames[1], off, size, 1, 3);
+            setMode(SC_MODE_FLASH_WE);
+            u32 n = size - off < step ? size - off : step;
+            if (!program(off, image + off, n, flash.writeBuffer))
+            {
+                result = GbaFwUpdateResult::WriteError;
+                break;
+            }
+        }
+        setMode(SC_MODE_FLASH_WE);
+        if (result == GbaFwUpdateResult::Ok && !program(0, image, 512, flash.writeBuffer))
+            result = GbaFwUpdateResult::WriteError;
+    }
+
+    // 3: read it all back
+    if (result == GbaFwUpdateResult::Ok)
+    {
+        setMode(SC_MODE_FLASH);
+        flashReset();
+        const u32 step = 64 * 1024;
+        for (u32 off = 0; off < size; off += step)
+        {
+            progress->Progress(stepNames[2], off, size, 2, 3);
+            u32 n = size - off < step ? size - off : step;
+            if (!verify(off, image + off, n))
+            {
+                result = GbaFwUpdateResult::VerifyError;
+                break;
+            }
+        }
+    }
+    flashReset();
+    setMode(SC_MODE_FLASH);
+    return result;
+}

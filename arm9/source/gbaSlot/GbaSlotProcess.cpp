@@ -894,9 +894,9 @@ void GbaSlotProcess::OpenSettings()
 void GbaSlotProcess::OpenTools()
 {
     using namespace ui;
-    enum { TOOL_FILES, TOOL_USB, TOOL_CHECK, TOOL_BACKUP, TOOL_UPDATE };
-    pages::ToolItem items[5];
-    int ids[5];
+    enum { TOOL_FILES, TOOL_USB, TOOL_CHECK, TOOL_BACKUP, TOOL_UPDATE, TOOL_RESCUE };
+    pages::ToolItem items[6];
+    int ids[6];
     int count = 0;
     bool cart = !_dsiMode && _cart.present;
     ids[count] = TOOL_FILES;
@@ -922,6 +922,10 @@ void GbaSlotProcess::OpenTools()
     items[count++] = { UiIcon::Upload, T("Update the firmware", "升级固件"), T("From a .fw file", "用 .fw 文件"),
         T("Writes a Longge SC .fw from the DS card's /_pico/longge or the GBA card's SD root. The rescue loader stays, the flash is backed up first.",
           "用 DS 卡 /_pico/longge 里或 GBA 卡 SD 根目录的 .fw 升级。救砖程序不动，先备份闪存。"), !cart, true };
+    ids[count] = TOOL_RESCUE;
+    items[count++] = { UiIcon::Upload, T("Rescue the card", "强制写入（救砖）"), T("Even unrecognised", "认不到卡也能写"),
+        T("For a Supercard nothing recognises (no Nintendo logo): writes a whole .fw, rescue loader and all, from the start of the flash. The NOR games stay.",
+          "给认不到的 Supercard（开机没有 Nintendo 标志）用：从闪存开头写入完整的 .fw，救砖程序一起写。NOR 里的游戏不动。"), _dsiMode, true };
 
     UiList list;
     pages::ToolsList(list);
@@ -1001,6 +1005,8 @@ void GbaSlotProcess::OpenTools()
                     CheckFirmware(browser);
                 else if (ids[index] == TOOL_BACKUP)
                     BackupFlash(browser);
+                else if (ids[index] == TOOL_RESCUE)
+                    RescueFirmware(browser);
                 else
                     UpdateFirmware(browser);
                 break;
@@ -1713,4 +1719,94 @@ void GbaSlotProcess::Launch()
     REG_IME = 0;
     while (true)
         asm volatile("nop");
+}
+
+void GbaSlotProcess::RescueFirmware(GbaBrowser& browser)
+{
+    if (_dsiMode)
+        return;
+    // no power cut in the middle: a low battery may stop the console mid-write
+    if (gbaIpc_getBatteryLow() == 1)
+    {
+        ui::Alert(T("Battery low", "电量低"), T("Charge the console first: a cut write leaves the card as it is",
+            "先给主机充电：写到一半断电，卡还是坏的"), ui::AlertKind::Warning);
+        return;
+    }
+
+    // the flash chip itself, by its own ID and CFI: no header needed
+    UnmountGba();
+    ui::Busy(T("Looking at the flash", "正在识别闪存"));
+    GbaFlashInfo flash = gbaFlash_identify();
+    ui::EndPanel();
+    if (!flash.ok || flash.regions != 1 || !flash.blockSize || flash.size < GBA_FW_MAX_SIZE
+        || (GBA_FW_MAX_SIZE % flash.blockSize) != 0)
+    {
+        ui::Alert(T("No flash found", "认不到闪存芯片"),
+            T("The card doesn't answer: try its contacts, without its SD card. If it still fails, it's the hardware.",
+              "卡没有应答：擦擦金手指、拔掉 SD 卡再试。还不行就是硬件问题，写不了。"), ui::AlertKind::Error);
+        return;
+    }
+
+    static char paths[7][FILE_PATH_MAX];
+    ui::Busy(T("Looking for .fw files", "正在找 .fw 文件"));
+    int count = FindFirmwareFiles(paths, 7);
+    UnmountGba();
+    ui::EndPanel();
+    if (!count)
+    {
+        ui::Alert(T("No .fw file", "没找到 .fw 文件"),
+            T("Put it in the DS card root or /_pico/longge", "放到 DS 卡的根目录或 /_pico/longge"), ui::AlertKind::Warning);
+        return;
+    }
+    ui::SheetItem options[7];
+    static char labels[7][80];
+    for (int i = 0; i < count; i++)
+    {
+        mini_snprintf(labels[i], sizeof(labels[i]), "%s %s",
+            strncmp(paths[i], "gba:", 4) == 0 ? T("GBA:", "GBA 卡：") : T("DS:", "DS 卡："), path_name(paths[i]));
+        options[i] = { labels[i], UiIcon::Chip, false, false };
+    }
+    int choice = ui::Choose(T("Which firmware?", "用哪个固件？"), options, count);
+    if (choice < 0)
+        return;
+
+    ui::Busy(T("Reading the file", "正在读文件"), path_name(paths[choice]));
+    u32 size = 0;
+    const char* error = nullptr;
+    u8* image = loadFirmware(paths[choice], size, error, _zh);
+    UnmountGba();
+    ui::EndPanel();
+    if (!image)
+    {
+        ui::Alert(T("Can't use this file", "这个文件不能用"), error, ui::AlertKind::Error);
+        return;
+    }
+
+    char detail[160];
+    mini_snprintf(detail, sizeof(detail), T("Flash %08lx, %lu MiB: the first %lu KiB are rewritten", "闪存 %08lx，%lu MiB：重写开头 %lu KiB"),
+        (unsigned long)flash.deviceId, (unsigned long)(flash.size >> 20), (unsigned long)((size + 1023) >> 10));
+    if (!ui::Confirm(T("Write the whole firmware?", "强制写入完整固件？"), detail, T("Write", "写入"), T("Cancel", "取消"))
+        || !ui::Confirm(T("Sure? Don't turn off or pull the card", "真的写？中途别关机、别拔卡"),
+            path_name(paths[choice]), T("Yes, write", "确定写入"), T("Cancel", "取消"), true))
+    {
+        free(image);
+        return;
+    }
+
+    static const char* steps[2][3] = {
+        { "Erasing", "Writing", "Checking" },
+        { "擦除", "写入", "校验" } };
+    browser.SetOperation(T("Writing the firmware", "正在写入固件"), false);
+    GbaFwUpdateResult result = gbaFw_writeFull(image, size, flash, &browser, steps[_zh ? 1 : 0]);
+    free(image);
+    if (result == GbaFwUpdateResult::Ok)
+    {
+        _cart = GbaCart::Detect();
+        ui::Alert(T("Firmware written", "固件写好了"),
+            T("Turn the GBA card on to check it", "插到 GBA 上开机试试"), ui::AlertKind::Done);
+        return;
+    }
+    const char* what = result == GbaFwUpdateResult::EraseError ? T("Erase failed", "擦除失败")
+        : result == GbaFwUpdateResult::WriteError ? T("Write failed", "写入失败") : T("Check failed", "校验不对");
+    ui::Alert(T("Not written", "没写好"), what, ui::AlertKind::Error);
 }
