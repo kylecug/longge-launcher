@@ -1,3 +1,2 @@
 *.bin binary
-* text=auto eol=lf
 *.nft2 binary
