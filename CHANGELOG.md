@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v0.2.17]
+
+#### Changed
+- The start: the font (the largest read, some 800 KB from the card) is read a little at a time behind the Longge animation instead of before it, in slices that leave each frame its time. What is going on shows on the bottom screen in English: the step (1/5 Loading font, 2 Starting graphics, 3 Loading theme, 4 Building interface, 5 Finishing, then Ready), the numbers it is at (KB read of KB), a percentage with a bar, the time so far, and what the step before took. With the animation off or cut short by a key, the rest of the font is read in larger slices with the same display.
+
 ### [enhanced-v0.2.16]
 
 #### Fixed

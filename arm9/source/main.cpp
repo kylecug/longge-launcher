@@ -249,7 +249,10 @@ int main(int argc, char* argv[])
     // the built-in font is only Latin (Fusion Pixel 12px); the whole font, with Chinese and
     // Japanese, comes from the SD card and is then used for everything (see DefaultFontRepository)
     nft2_unpack((nft2_header_t*)FusionPixel_Latin_12_nft2);
-    fallbackFont_loadSize(12); // the launcher loads the size picked in its settings
+#ifdef LONGGE_APP
+    fallbackFont_loadSize(12);
+#endif
+    // (the launcher loads the size picked in its settings while it starts, behind the animation)
 
 #ifdef LONGGE_APP
     // the stand-alone Longge DS app opens straight on the GBA slot page

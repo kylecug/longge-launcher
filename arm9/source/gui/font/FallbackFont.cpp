@@ -26,6 +26,8 @@ bool fallbackFont_isLoaded()
 // the partial sectors into whatever main RAM sits behind the DTCM address.
 static File sFontFile;
 
+static bool install(void* data, u32 size);
+
 bool fallbackFont_load(const char* path)
 {
     File& file = sFontFile;
@@ -57,7 +59,12 @@ bool fallbackFont_load(const char* path)
         free(data);
         return false;
     }
+    return install(data, size);
+}
 
+// Checks, unpacks and puts in place a font read whole into data (which is freed when it won't do).
+static bool install(void* data, u32 size)
+{
     nft2_header_t* font = (nft2_header_t*)data;
     // the pointers in the header are still offsets until the font is unpacked
     if (font->signature != NFT2_SIGNATURE
@@ -86,6 +93,64 @@ bool fallbackFont_load(const char* path)
     sLoaded = true;
     LOG_DEBUG("Loaded the fallback font (%u glyphs)\n", font->glyphCount);
     return true;
+}
+
+// The load in steps: the file stays open between them
+static void* sStepData = nullptr;
+static u32 sStepSize = 0;
+static u32 sStepPos = 0;
+static int sStepPx = 0;
+
+bool fallbackFont_beginLoadSize(int px, u32& total)
+{
+    total = 0;
+    if (px <= 0 || px == sSize || sStepData)
+        return false;
+    char path[48];
+    snprintf(path, sizeof(path), "/_pico/fonts/%dpx.nft2", px);
+    File& file = sFontFile;
+    if (file.Open(path, FA_READ | FA_OPEN_EXISTING) != FR_OK)
+        return false;
+    u32 size = file.GetSize();
+    void* data = (size >= NFT2_HEADER_SIZE && size <= MAX_FONT_SIZE) ? memalign(32, (size + 31) & ~31) : nullptr;
+    if (!data)
+    {
+        file.Close();
+        return false;
+    }
+    sStepData = data;
+    sStepSize = size;
+    sStepPos = 0;
+    sStepPx = px;
+    total = size;
+    return true;
+}
+
+int fallbackFont_loadStep(u32 bytes, u32& done)
+{
+    done = sStepPos;
+    if (!sStepData)
+        return -1;
+    File& file = sFontFile;
+    u32 n = sStepSize - sStepPos < bytes ? sStepSize - sStepPos : bytes;
+    if (n && !file.ReadExact((u8*)sStepData + sStepPos, n))
+    {
+        file.Close();
+        free(sStepData);
+        sStepData = nullptr;
+        return -1;
+    }
+    sStepPos += n;
+    done = sStepPos;
+    if (sStepPos < sStepSize)
+        return 0;
+    file.Close();
+    void* data = sStepData;
+    sStepData = nullptr;
+    if (!install(data, sStepSize))
+        return -1;
+    sSize = sStepPx;
+    return 1;
 }
 
 int fallbackFont_getSize()

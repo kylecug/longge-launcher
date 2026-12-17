@@ -17,6 +17,16 @@ bool fallbackFont_isLoaded();
 /// @return The pixel size loaded, or 0 when none could be.
 int fallbackFont_loadSize(int px);
 
+/// @brief The same, in steps, so the work can be spread over frames and shown as it goes (the boot).
+///        Begin opens the file and gives the bytes to read; LoadStep reads up to \p bytes more.
+/// @return Begin: false when there is nothing to step through (the size is loaded already, or
+///         there is no file for it): call fallbackFont_loadSize then.
+bool fallbackFont_beginLoadSize(int px, u32& total);
+
+/// @return 0 while there is more to read, 1 when the font is loaded, -1 when it failed (the file
+///         is closed): call fallbackFont_loadSize then, which tries the other files.
+int fallbackFont_loadStep(u32 bytes, u32& done);
+
 /// @brief The pixel size of the font loaded, 0 for none or one loaded by path.
 int fallbackFont_getSize();
 

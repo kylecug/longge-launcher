@@ -198,6 +198,8 @@ namespace
             if (run.skipped)
                 return false;
             VBlank::Wait();
+            if (!run.idle && LonggeAnim::sFrameHook)
+                LonggeAnim::sFrameHook();
             u32 keys = ~REG_KEYINPUT & 0x3FF & ~run.keysAtStart;
             if (keys)
             {
@@ -367,6 +369,7 @@ bool LonggeAnim::Play()
     Run run { header, page, false, (u32)(~REG_KEYINPUT & 0x3FF), false, false };
     KeySounds::PlaySample(longge_boot_bin, longge_boot_bin_size & ~3u, kSoundRate);
     animate(run);
+    LonggeAnim::sFrameHook = nullptr;
     bool reduced = reduceToBootPage(page);
     free(page);
     return reduced;

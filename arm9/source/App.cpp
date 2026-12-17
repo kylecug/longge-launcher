@@ -34,6 +34,7 @@
 #include "romBrowser/viewModels/DeleteConfirmViewModel.h"
 #include "romBrowser/views/deleteconfirm/DeleteConfirmBottomSheetView.h"
 #include "gui/FrameRate.h"
+#include "gui/BootStatus.h"
 #include "bgm/AudioStreamPlayer.h"
 #include "bgm/BgmService.h"
 #include "themes/ThemeInfoFactory.h"
@@ -165,6 +166,7 @@ void App::ShowSplashVersion()
 void App::EndSplashBottom()
 {
     _splashBottom = false;
+    BootStatus::End();
     GFX_PLTT_BG_MAIN[0] = Render2D::ToPalette(_theme->GetMaterialColorScheme().inverseOnSurface);
     REG_DISPCNT = BROWSER_DISPCNT;
     REG_MASTER_BRIGHT = 0x4010;
@@ -226,6 +228,66 @@ void App::VBlankIrq()
     VBlank::NotifyIrq();
 }
 
+// ---- what the start shows on the bottom screen, and the part of it done behind the animation
+
+#define BOOT_STEPS 5
+// where each step starts, in percent of the whole start (the font is the largest read)
+static const int kBootBase[BOOT_STEPS + 1] = { 0, 40, 55, 70, 85, 100 };
+static bool sFontJob = false;
+static u32 sFontTotal = 0;
+static u32 sStepStartMs = 0;
+static const char* sPrevStep = "";
+static u32 sPrevStepMs = 0;
+
+static void BootShowFont(u32 done)
+{
+    char detail[40];
+    mini_snprintf(detail, sizeof(detail), "%u / %u KB", (unsigned)(done / 1024), (unsigned)(sFontTotal / 1024));
+    BootStatus::Show(1, BOOT_STEPS, "Loading font", detail,
+        sFontTotal ? (int)((u64)done * kBootBase[1] / sFontTotal) : 0);
+}
+
+// Run after every frame of the animation (just after its vblank started): the font is read a
+// little at a time while the line of the frame is before 150, so the frame isn't late, and what
+// was drawn last time is put on the screen first.
+static void BootFontHook()
+{
+    BootStatus::Flush();
+    if (!sFontJob)
+        return;
+    u32 done = 0;
+    int result;
+    do
+    {
+        result = fallbackFont_loadStep(4096, done);
+        u32 line = *(vu16*)0x04000006;
+        if (line >= 150 && line < 192)
+            break;
+    } while (result == 0);
+    if (result != 0)
+    {
+        sFontJob = false;
+        done = sFontTotal;
+    }
+    BootShowFont(done);
+}
+
+// A step after the font: its name and what the one before took (the clock counts vblanks)
+static void BootStep(int step, const char* name)
+{
+    sPrevStepMs = BootStatus::ElapsedMs() - sStepStartMs;
+    char detail[48];
+    if (sPrevStep[0])
+        mini_snprintf(detail, sizeof(detail), "%s took %u ms", sPrevStep, (unsigned)sPrevStepMs);
+    else
+        detail[0] = 0;
+    BootStatus::Show(step, BOOT_STEPS, name, detail, kBootBase[step - 1]);
+    VBlank::Wait();
+    BootStatus::Flush();
+    sStepStartMs = BootStatus::ElapsedMs();
+    sPrevStep = name;
+}
+
 void App::Run()
 {
     // The hardware OAM still holds whatever the firmware or the previous
@@ -246,15 +308,44 @@ void App::Run()
     sStarted = true;
     if (!introAnimation)
         DisplaySplashScreen();
-    // the font of the size picked in START (Fusion Pixel 10 px, 12 px, ...): the screens measure it
-    fallbackFont_loadSize(_appSettingsService.GetAppSettings().fontSize);
     ShowSplashVersion();
+    BootStatus::Begin();
+    // the font of the size picked in START (Fusion Pixel 10 px, 12 px, ...): the screens measure it.
+    // It is the largest read of the start (a file of some 800 KB), so it is read in steps behind
+    // the animation, and shown as it goes on the bottom screen
+    const int fontSize = _appSettingsService.GetAppSettings().fontSize;
+    sStepStartMs = BootStatus::ElapsedMs();
+    sPrevStep = "Loading font";
+    sFontJob = fallbackFont_beginLoadSize(fontSize, sFontTotal);
+    BootShowFont(0);
+    VBlank::Wait();
+    BootStatus::Flush();
     if (introAnimation)
     {
+        LonggeAnim::SetFrameHook(&BootFontHook);
         _introPlayed = LonggeAnim::Play();
         if (!_introPlayed)
             DisplaySplashScreen();
     }
+    // what the animation left (all of it with no animation, or when a key cut it short)
+    while (sFontJob)
+    {
+        u32 done = 0;
+        int result = fallbackFont_loadStep(32 * 1024, done);
+        if (result != 0)
+        {
+            sFontJob = false;
+            done = sFontTotal;
+        }
+        BootShowFont(done);
+        VBlank::Wait();
+        BootStatus::Flush();
+    }
+    // not stepped (loaded already, no file of that size) or failed: the one-go load, which also tries
+    // the 12 px font and the old cjk.nft2
+    if (fontSize <= 0 || fallbackFont_getSize() != fontSize)
+        fallbackFont_loadSize(fontSize);
+    BootStep(2, "Starting graphics");
     gx_init();
 
     _chipViewVram = ChipView::UploadGraphics(_mainObjVram);
@@ -271,6 +362,7 @@ void App::Run()
     classic::SetCurrent(_appSettingsService.GetAppSettings().classicTheme);
     KeySounds::Init();
     KeySounds::SetEnabled(_appSettingsService.GetAppSettings().keySounds);
+    BootStep(3, "Loading theme");
     LoadTheme();
 
     // Made before the vram states are stored, so the texture behind its text is
@@ -279,6 +371,7 @@ void App::Run()
         _theme->GetFontRepository(), &_vblankTextureLoader);
     _toast->InitVram(_mainVramContext);
 
+    BootStep(4, "Building interface");
     _ioTaskQueue.StartThread(1, _ioTaskThreadStack, sizeof(_ioTaskThreadStack));
     _bgTaskQueue.StartThread(2, _bgTaskThreadStack, sizeof(_bgTaskThreadStack));
 
@@ -292,6 +385,7 @@ void App::Run()
 
     StoreVramState(_vramStateAfterMakeBottomScreenView);
 
+    BootStep(5, "Finishing");
     const auto& materialColorScheme = _theme->GetMaterialColorScheme();
 
     auto scrimBlendColor = Rgb<8, 8, 8>(
@@ -305,7 +399,8 @@ void App::Run()
     // off: EndSplashBottom gives both to the browser when the page hands over.
     GFX_PLTT_BG_MAIN[0] = ColorConverter::ToGBGR565(Rgb<8, 8, 8>(255, 255, 255));
     GFX_PLTT_BG_MAIN[31] = ColorConverter::ToGBGR565(materialColorScheme.scrim);
-    REG_DISPCNT = SPLASH_BOTTOM_DISPCNT;
+    // the boot page keeps the status line until the hand-over (EndSplashBottom)
+    REG_DISPCNT = SPLASH_BOTTOM_DISPCNT | 0x0200;
     REG_BG0HOFS = 0;
     REG_BG0VOFS = 0;
     REG_BG0CNT = 3;
@@ -333,6 +428,15 @@ void App::Run()
     });
 
     _fadeAnimator = Animator(16, 0, 16, &md::sys::motion::easing::linear);
+
+    {
+        // the whole start, and its time, in the last line the page shows
+        char detail[48];
+        mini_snprintf(detail, sizeof(detail), "%s took %u ms", sPrevStep, (unsigned)(BootStatus::ElapsedMs() - sStepStartMs));
+        BootStatus::Show(BOOT_STEPS, BOOT_STEPS, "Ready", detail, 100);
+        VBlank::Wait();
+        BootStatus::Flush();
+    }
 
     MainLoop();
     // a save that waited for the one still being written, such as the launch

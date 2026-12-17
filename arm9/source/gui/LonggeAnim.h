@@ -27,6 +27,10 @@ public:
     ///         show the plain boot page instead.
     static bool Play();
 
+    /// @brief A function called once after every frame the boot animation waits for: work the
+    ///        start-up can do meanwhile, a little at a time. Cleared (null) when Play returns.
+    static void SetFrameHook(void (*hook)()) { sFrameHook = hook; }
+
     /// @brief Plays the animation with the sleep sound over the browser's top screen.
     /// @return true when a key pressed during it ended it early. The screen is then back as
     ///         it was; otherwise the animation stays on screen until EndIdle.
@@ -39,4 +43,7 @@ public:
 
 private:
     static inline bool sIdleActive = false;
+
+public:
+    static inline void (*sFrameHook)() = nullptr;
 };
