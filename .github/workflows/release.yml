@@ -24,7 +24,7 @@ jobs:
         run: |
           apt-get -y --no-upgrade install python3 pcf2bdf xfonts-wqy
           mkdir -p _pico/fonts
-          cp tools/assets/fusion-pixel/cjk.nft2 _pico/fonts/cjk.nft2
+          cp tools/assets/fusion-pixel/*px.nft2 _pico/fonts/
           cp licenses/fusion-pixel-OFL.txt _pico/fonts/LICENSE-fusion-pixel.txt
       - name: Publish build to GH Actions
         uses: actions/upload-artifact@v4

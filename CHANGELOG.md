@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v2.0.0-a5]
+
+#### Added
+- START, 界面, 字体大小: the font's pixel size. The fonts are `/_pico/fonts/<N>px.nft2` (10px and 12px come with the launcher; any other size put there can be picked) and the screens are laid out from the font's measured height: a list row is the font's height and 4, as many rows as fit. Picking a size starts the launcher again with it.
+
 ### [enhanced-v2.0.0-a4]
 
 #### Changed

@@ -120,6 +120,12 @@ public:
     void SetShowHiddenGamesEnabled(bool enabled) override;
     int GetClassicTheme() const override;
     void SetClassicTheme(int index) override;
+    int GetFontSize() const override { return _appSettingsService->GetAppSettings().fontSize; }
+    void SetFontSize(int px) override
+    {
+        _appSettingsService->GetAppSettings().fontSize = px;
+        _appSettingsService->Save();
+    }
     bool IsShowUnknownFilesEnabled() const override;
     void SetShowUnknownFilesEnabled(bool enabled) override;
     bool IsSelectedHidden() const override;

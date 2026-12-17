@@ -19,6 +19,8 @@
 #include "romBrowser/viewModels/GlobalSettingsViewModel.h"
 #include "services/settings/RomBrowserDisplaySettings.h"
 #include "ClassicColors.h"
+#include "gui/font/FallbackFont.h"
+#include "App.h"
 #include "ClassicBrowserView.h"
 
 // The window: one 4bpp background (BG1, priority 0) in front of everything, its own tiles from
@@ -63,7 +65,6 @@
 #define B_TEXT_OFF          13          // 3 levels, what is off
 
 #define STRIP_H             16
-#define ROW_H               15
 #define BODY_PAD            3
 
 namespace
@@ -136,7 +137,7 @@ void ClassicBrowserView::OpenPopup(Popup popup)
     {
         _popupTab = sReopenTab;
         _popupSel = sReopenSel;
-        _popupSelFx = _popupSel * ROW_H * 16;
+        _popupSelFx = _popupSel * _popupRowH * 16;
         _popupAnim = 16;
         sReopenTab = -1;
     }
@@ -178,7 +179,7 @@ int ClassicBrowserView::PopupEntryCount() const
     switch (_popup)
     {
         case Popup::Settings:
-            return _popupTab == 0 ? 6 : _popupTab == 1 ? (_controller->HasBacklightLevels() ? 5 : 4) : 2;
+            return _popupTab == 0 ? 7 : _popupTab == 1 ? (_controller->HasBacklightLevels() ? 5 : 4) : 2;
         case Popup::Files:
             return 10;
         case Popup::Game:
@@ -226,6 +227,10 @@ void ClassicBrowserView::GetPopupEntry(int index, Entry& e) const
                 case 5:
                     e.label = "按键音";
                     StringUtil::Copy(e.value, OnOff(vm.IsKeySoundsEnabled()), sizeof(e.value));
+                    break;
+                case 6:
+                    e.label = "字体大小";
+                    mini_snprintf(e.value, sizeof(e.value), "< %dpx >", _controller->GetFontSize());
                     break;
             }
         }
@@ -396,6 +401,23 @@ void ClassicBrowserView::ActivatePopupEntry(int index, int delta)
                 case 3: vm.ToggleShowHiddenGames(); break;
                 case 4: vm.ToggleShowUnknownFiles(); break;
                 case 5: vm.ToggleKeySounds(); break;
+                case 6:
+                {
+                    // the next size of those in /_pico/fonts; the launcher starts again with it
+                    int sizes[8];
+                    int count = fallbackFont_listSizes(sizes, 8);
+                    if (count < 2)
+                        break;
+                    int current = 0;
+                    for (int i = 0; i < count; i++)
+                        if (sizes[i] == _controller->GetFontSize())
+                            current = i;
+                    _controller->SetFontSize(sizes[(current + step + count) % count]);
+                    sReopenTab = 0;
+                    sReopenSel = 6;
+                    gProcessManager.Goto<App>();
+                    break;
+                }
             }
         }
         else if (_popupTab == 1)
@@ -670,19 +692,19 @@ void ClassicBrowserView::DrawPopup()
 
     // the rows, with the selection gliding under them
     const int bodyY = STRIP_H + BODY_PAD;
-    const int rows = (footY - BODY_PAD - bodyY) / ROW_H;
+    const int rows = (footY - BODY_PAD - bodyY) / _popupRowH;
     const int count = PopupEntryCount();
     if (_popupSel < _popupTop)
         _popupTop = _popupSel;
     if (_popupSel >= _popupTop + rows)
         _popupTop = _popupSel - rows + 1;
-    const int selY = bodyY + (_popupSelFx >> 4) - _popupTop * ROW_H;
-    if (count > 0 && selY > bodyY - ROW_H && selY < footY)
+    const int selY = bodyY + (_popupSelFx >> 4) - _popupTop * _popupRowH;
+    if (count > 0 && selY > bodyY - _popupRowH && selY < footY)
     {
-        int y0 = std::max(selY, bodyY - 1), y1 = std::min(selY + ROW_H - 1, footY - 1);
+        int y0 = std::max(selY, bodyY - 1), y1 = std::min(selY + _popupRowH - 1, footY - 1);
         for (int y = y0; y < y1; y++)
         {
-            int inset = (y == selY || y == selY + ROW_H - 2) ? 2 : (y == selY + 1 || y == selY + ROW_H - 3 ? 1 : 0);
+            int inset = (y == selY || y == selY + _popupRowH - 2) ? 2 : (y == selY + 1 || y == selY + _popupRowH - 3 ? 1 : 0);
             canvas.Rect(4 + inset, y, _winW - 8 - inset * 2, 1, y == selY ? B_SEL_LIGHT : B_SEL);
         }
     }
@@ -691,7 +713,7 @@ void ClassicBrowserView::DrawPopup()
         const int index = _popupTop + i;
         Entry e;
         GetPopupEntry(index, e);
-        const int y = bodyY + i * ROW_H;
+        const int y = bodyY + i * _popupRowH;
         const bool selected = index == _popupSel;
         const int base = !e.enabled ? B_TEXT_OFF : (selected ? B_TEXT_SEL : B_TEXT);
         const bool three = !e.enabled;
@@ -710,7 +732,7 @@ void ClassicBrowserView::DrawPopup()
     // the scroll bar of a long menu
     if (count > rows)
     {
-        int track = rows * ROW_H;
+        int track = rows * _popupRowH;
         int thumb = std::max(6, track * rows / count);
         int ty = bodyY + (track - thumb) * _popupTop / (count - rows);
         canvas.Rect(_winW - 4, bodyY, 2, track, B_FRAME);
@@ -750,7 +772,7 @@ void ClassicBrowserView::UpdatePopup()
         _settingsViewModel.reset();
         return;
     }
-    const int target = _popupSel * ROW_H * 16;
+    const int target = _popupSel * _popupRowH * 16;
     if (_popupSelFx != target)
     {
         _popupSelFx = Glide(_popupSelFx, target);

@@ -60,8 +60,6 @@ public:
     static constexpr int kBarHeight = 16;
     static constexpr int kListTop = 16;
     static constexpr int kListBottom = 176;
-    static constexpr int kRowHeight = 16;
-    static constexpr int kVisibleRows = (kListBottom - kListTop) / kRowHeight;
 
 private:
     // ---- the windows of START, SELECT and Y (ClassicPopup.cpp)
@@ -123,6 +121,11 @@ private:
     const IThemeFileIconFactory* _iconFactory;
     const nft2_header_t* _rowFont;
     const nft2_header_t* _barFont;
+    // the layout follows the font: a row is its height and 4, as many rows as fit
+    int _rowH = 16;
+    int _visibleRows = 10;
+    int _popupRowH = 15;
+    u32 _drawnMarks = 0;
     SharedPtr<RomBrowserViewModel> _viewModel;
     int _count = 0;
 
@@ -168,8 +171,6 @@ private:
     void ResetSlots();
     void BindSlot(Slot& slot, int row);
     void RenderRow(Slot& slot);
-    void WriteRowMap(int row, int bank);
-    int RowBank(int row) const;
     void UpdateRows();
     void Select(int index, bool sound);
     void Activate();
@@ -177,5 +178,5 @@ private:
     void DrawPage();
     void UploadPalettes();
     void DrawBarShape(vu16* vram);
-    int FirstRow() const { return (_scrollFx >> 4) / kRowHeight; }
+    int FirstRow() const { return (_scrollFx >> 4) / _rowH; }
 };

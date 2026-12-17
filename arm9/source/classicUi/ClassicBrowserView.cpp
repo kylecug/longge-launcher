@@ -67,6 +67,11 @@
 #define BANK_ROW_SELECTED   13
 #define BANK_ROW_MARKED     14
 
+// the list bank's ramps
+#define ROW_NORMAL          1
+#define ROW_SELECTED        6
+#define ROW_MARKED          11
+
 // Colour numbers in the page and bar banks
 #define C_SHADE0            1                   // page: the gradient, 5 shades
 #define C_GLOSS0            1                   // bars: the gloss, 4 shades from the top
@@ -141,6 +146,10 @@ ClassicBrowserView::ClassicBrowserView(IRomBrowserController* controller,
     const nft2_header_t* pixel = nft2_getFallbackFont();
     _rowFont = pixel ? pixel : fontRepository->GetFont(FontType::Medium11);
     _barFont = _rowFont;
+    const int line = classic::LineHeight(_rowFont);
+    _rowH = std::clamp(line + 4, 10, 16);
+    _visibleRows = (kListBottom - kListTop) / _rowH;
+    _popupRowH = std::clamp(line + 3, 10, 18);
     _page = (u8*)memalign(32, PAGE_SIZE);
     if (_page)
         memset(_page, 0, PAGE_SIZE);
@@ -186,7 +195,7 @@ void ClassicBrowserView::DrawBarShape(vu16* vram)
     static const u8 kInset[4] = { 3, 2, 1, 1 };
     alignas(4) static u8 tiles[8 * 256];
     memset(tiles, 0, sizeof(tiles));
-    const int h = kRowHeight;
+    const int h = _rowH;
     for (int y = 0; y < h; y++)
     {
         int color;
@@ -247,10 +256,10 @@ void ClassicBrowserView::SetViewModel(const SharedPtr<RomBrowserViewModel>& view
         viewModel->SetSelectedItem(_selected);
 
     // the selected row about a third down, as the list keeps it
-    int maxTop = std::max(0, _count - kVisibleRows);
-    _scrollTargetRow = std::clamp(_selected - kVisibleRows / 3, 0, maxTop);
-    _scrollFx = _scrollTargetRow * kRowHeight * 16;
-    _barFx = _selected * kRowHeight * 16;
+    int maxTop = std::max(0, _count - _visibleRows);
+    _scrollTargetRow = std::clamp(_selected - _visibleRows / 3, 0, maxTop);
+    _scrollFx = _scrollTargetRow * _rowH * 16;
+    _barFx = _selected * _rowH * 16;
     _drawnSelected = -1;
     _marquee = 0;
     _marqueeWait = 0;
@@ -274,9 +283,9 @@ void ClassicBrowserView::SetViewModel(const SharedPtr<RomBrowserViewModel>& view
 
     // clear the ring: every row is drawn again as it comes into view
     for (int i = 0; i < 32 * 32; i++)
-        LIST_MAP[i] = 0;
-    for (int i = 0; i < 8; i++)
-        LIST_TILES[i] = 0; // tile 0 stays clear
+        LIST_MAP[i] = (u16)(i | (BANK_ROW << 12));
+    for (int i = 0; i < 1024 * 8; i++)
+        LIST_TILES[i] = 0;
 }
 
 void ClassicBrowserView::ShowToast(const char* text)
@@ -284,27 +293,6 @@ void ClassicBrowserView::ShowToast(const char* text)
     classic::Utf8To16(text, _toast, 64);
     _toastFrames = TOAST_FRAMES;
     _pageKey = 0xFFFFFFFF;
-}
-
-int ClassicBrowserView::RowBank(int row) const
-{
-    if (row == _selected)
-        return BANK_ROW_SELECTED;
-    if (_viewModel.IsValid() && row < _count && _controller->GetMarkedCount() != 0 &&
-        _controller->IsMarked(_viewModel->GetFileInfoManager().GetItem(row).GetFileName()))
-        return BANK_ROW_MARKED;
-    return BANK_ROW;
-}
-
-void ClassicBrowserView::WriteRowMap(int row, int bank)
-{
-    for (int k = 0; k < 2; k++)
-    {
-        int tileRow = (row * 2 + k) & 31;
-        vu16* map = LIST_MAP + tileRow * 32;
-        for (int c = 0; c < 32; c++)
-            map[c] = (u16)((tileRow * 32 + c) | (bank << 12));
-    }
 }
 
 void ClassicBrowserView::RenderRow(Slot& slot)
@@ -321,7 +309,7 @@ void ClassicBrowserView::RenderRow(Slot& slot)
 
     classic::Coverage cov { sRowCoverage, 256, 16 };
     cov.Clear();
-    const int y = (kRowHeight - classic::LineHeight(_rowFont)) / 2;
+    const int y = (_rowH - classic::LineHeight(_rowFont)) / 2;
     const int maxWidth = TEXT_RIGHT - TEXT_X;
     if (row == _selected && classic::Measure(_rowFont, name) > maxWidth)
     {
@@ -336,29 +324,26 @@ void ClassicBrowserView::RenderRow(Slot& slot)
         classic::DrawFit(cov, _rowFont, name, TEXT_X, y, maxWidth);
     }
 
-    // into 4bpp tiles: the 8 levels of the row bank's ramp, 0 where there is no text
-    for (int k = 0; k < 2; k++)
+    // into the ring line by line (a row need not start on a tile), coloured by its state
+    int base = ROW_NORMAL;
+    if (row == _selected)
+        base = ROW_SELECTED;
+    else if (_controller->GetMarkedCount() != 0 && _controller->IsMarked(item.GetFileName()))
+        base = ROW_MARKED;
+    for (int ly = 0; ly < _rowH && ly < 16; ly++)
     {
-        for (int c = 0; c < 32; c++)
+        const int ringLine = (row * _rowH + ly) & 255;
+        vu32* dst = LIST_TILES + (ringLine >> 3) * 32 * 8 + (ringLine & 7);
+        const u8* src = &sRowCoverage[ly * 256];
+        for (int c = 0; c < 32; c++, src += 8)
         {
-            u32* tile = &sRowTiles[(k * 32 + c) * 8];
-            for (int ty = 0; ty < 8; ty++)
-            {
-                const u8* src = &sRowCoverage[(k * 8 + ty) * 256 + c * 8];
-                u32 word = 0;
-                for (int tx = 0; tx < 8; tx++)
-                    word |= (u32)Level(src[tx]) << (tx * 4);
-                tile[ty] = word;
-            }
+            u32 word = 0;
+            for (int tx = 0; tx < 8; tx++)
+                if (src[tx])
+                    word |= (u32)(base + (src[tx] * 5 + 14) / 15 - 1) << (tx * 4);
+            dst[c * 8] = word;
         }
-        int tileRow = (row * 2 + k) & 31;
-        vu32* dst = LIST_TILES + tileRow * 32 * 8;
-        // tile 0 of the ring is the clear tile of an empty map: row 0 starts at its second
-        const u32* src = &sRowTiles[k * 32 * 8];
-        for (int i = 0; i < 32 * 8; i++)
-            dst[i] = src[i];
     }
-    WriteRowMap(row, RowBank(row));
     slot.dirty = false;
 }
 
@@ -439,7 +424,7 @@ void ClassicBrowserView::UpdateRows()
     if (!_viewModel.IsValid() || _count == 0)
         return;
     const int first = std::max(0, FirstRow() - 1);
-    const int last = std::min(_count - 1, FirstRow() + kVisibleRows + 1);
+    const int last = std::min(_count - 1, FirstRow() + _visibleRows + 1);
     for (int row = first; row <= last; row++)
     {
         Slot& slot = _slots[row & 15];
@@ -474,11 +459,11 @@ void ClassicBrowserView::Select(int index, bool sound)
     if (_viewModel.IsValid())
         _viewModel->SetSelectedItem(index);
     // the list keeps a row of room above and below the selection where it can
-    int maxTop = std::max(0, _count - kVisibleRows);
+    int maxTop = std::max(0, _count - _visibleRows);
     if (_selected < _scrollTargetRow + 1)
         _scrollTargetRow = _selected - 1;
-    else if (_selected > _scrollTargetRow + kVisibleRows - 2)
-        _scrollTargetRow = _selected - kVisibleRows + 2;
+    else if (_selected > _scrollTargetRow + _visibleRows - 2)
+        _scrollTargetRow = _selected - _visibleRows + 2;
     _scrollTargetRow = std::clamp(_scrollTargetRow, 0, maxTop);
     _marquee = 0;
     _marqueeWait = 0;
@@ -503,10 +488,10 @@ void ClassicBrowserView::Move(FocusMoveDirection direction)
             Select(_selected + 1, true);
             break;
         case FocusMoveDirection::Left:
-            Select(_selected - (kVisibleRows - 1), true);
+            Select(_selected - (_visibleRows - 1), true);
             break;
         case FocusMoveDirection::Right:
-            Select(_selected + (kVisibleRows - 1), true);
+            Select(_selected + (_visibleRows - 1), true);
             break;
     }
 }
@@ -581,7 +566,7 @@ void ClassicBrowserView::HandlePenDown(const Point& touchPoint, FocusManager& fo
 {
     if (touchPoint.y < kListTop || touchPoint.y >= kListBottom || _count == 0)
         return;
-    int row = ((_scrollFx >> 4) + touchPoint.y - kListTop) / kRowHeight;
+    int row = ((_scrollFx >> 4) + touchPoint.y - kListTop) / _rowH;
     if (row < 0 || row >= _count)
         return;
     if (row == _selected)
@@ -601,8 +586,8 @@ void ClassicBrowserView::Update()
             Select(vmSelected, false);
     }
 
-    _barFx = Glide(_barFx, _selected * kRowHeight * 16);
-    _scrollFx = Glide(_scrollFx, _scrollTargetRow * kRowHeight * 16);
+    _barFx = Glide(_barFx, _selected * _rowH * 16);
+    _scrollFx = Glide(_scrollFx, _scrollTargetRow * _rowH * 16);
 
     if (_slideFrame >= 0)
     {
@@ -645,6 +630,14 @@ void ClassicBrowserView::Update()
         }
     }
 
+    u32 marks = _controller->GetMarkedCount() | (_controller->IsMultiSelect() ? 0x80000000u : 0);
+    if (marks != _drawnMarks)
+    {
+        _drawnMarks = marks;
+        for (auto& slot : _slots)
+            if (slot.row >= 0)
+                slot.dirty = true;
+    }
     UpdateRows();
 
     if (_pressFlash > 0)
@@ -794,7 +787,7 @@ void ClassicBrowserView::DrawPage()
     PageText(page, 0);
 
     // the scroll bar's track
-    if (_count > kVisibleRows)
+    if (_count > _visibleRows)
         PageRect(page, TRACK_X, kListTop + 2, 4, kListBottom - kListTop - 4, C_FG);
 
     // an empty page: a folder and two lines, as the firmware has
@@ -920,12 +913,16 @@ void ClassicBrowserView::UploadPalettes()
     vu16* selected = pal + BANK_ROW_SELECTED * 16;
     vu16* marked = pal + BANK_ROW_MARKED * 16;
     row[0] = selected[0] = marked[0] = mid;
-    for (int i = 0; i < 8; i++)
+    // one bank for the whole ring (rows of the font's height share tiles): 5 levels each of the
+    // text on the page, on the selection bar and of a marked item
+    for (int i = 0; i < 5; i++)
     {
-        row[1 + i] = classic::Mix(mid, t.ft, (i + 1) * 2);
-        selected[1 + i] = classic::Mix(t.hiBlend, t.ft, (i + 1) * 2);
-        marked[1 + i] = classic::Mix(mid, t.hi, (i + 1) * 2);
+        row[ROW_NORMAL + i] = classic::Mix(mid, t.ft, (i + 1) * 16 / 5);
+        row[ROW_SELECTED + i] = classic::Mix(t.hiBlend, t.ft, (i + 1) * 16 / 5);
+        row[ROW_MARKED + i] = classic::Mix(mid, t.hi, (i + 1) * 16 / 5);
     }
+    (void)selected;
+    (void)marked;
     _palettesSet = true;
 }
 
@@ -944,8 +941,8 @@ void ClassicBrowserView::Draw(GraphicsContext& graphicsContext)
         {
             if (slot.row < 0 || !slot.icon)
                 continue;
-            int y = kListTop + slot.row * kRowHeight - scrollPx;
-            if (y < kListTop - 4 || y > kListBottom - kRowHeight + 4)
+            int y = kListTop + slot.row * _rowH - scrollPx;
+            if (y < kListTop - 4 || y > kListBottom - _rowH + 4)
                 continue;
             slot.icon->SetPosition(4 - 8 + dx, y - 8);
             auto before = oamManager.PeekOams();
@@ -965,11 +962,11 @@ void ClassicBrowserView::Draw(GraphicsContext& graphicsContext)
     barColors[5] = classic::Mix(sel, classic::kBlack, 2);
     barColors[6] = classic::Mix(sel, classic::kBlack, 4);
     barColors[7] = classic::Mix(t.hiBlend, classic::kBlack, 1);
-    if (_count > kVisibleRows)
+    if (_count > _visibleRows)
     {
         const int track = kListBottom - kListTop - 4;
-        int thumb = std::max(8, track * kVisibleRows / _count);
-        int maxScroll = (_count - kVisibleRows) * kRowHeight;
+        int thumb = std::max(8, track * _visibleRows / _count);
+        int maxScroll = (_count - _visibleRows) * _rowH;
         int y = kListTop + 2 + (track - thumb) * std::clamp(scrollPx, 0, maxScroll) / maxScroll;
         int pieces = (thumb + 7) / 8;
         u32 rowPal = graphicsContext.GetPaletteManager().AllocRow(DirectPalette(barColors), y, y + thumb);
@@ -986,8 +983,8 @@ void ClassicBrowserView::Draw(GraphicsContext& graphicsContext)
     if (_count > 0)
     {
         int y = kListTop + (_barFx >> 4) - scrollPx;
-        y = std::clamp(y, kListTop, kListBottom - kRowHeight);
-        u32 rowPal = graphicsContext.GetPaletteManager().AllocRow(DirectPalette(barColors), y, y + kRowHeight);
+        y = std::clamp(y, kListTop, kListBottom - _rowH);
+        u32 rowPal = graphicsContext.GetPaletteManager().AllocRow(DirectPalette(barColors), y, y + _rowH);
         auto oams = oamManager.AllocOams(8);
         for (int i = 0; i < 8; i++)
         {

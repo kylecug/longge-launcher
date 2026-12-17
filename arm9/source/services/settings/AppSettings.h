@@ -34,6 +34,8 @@ public:
     bool showUnknownFiles = false;
     /// @brief The colours of the classic screen: one of the firmware's 20 themes (1: Midnight).
     int classicTheme = 1;
+    /// @brief The pixel size of the font, /_pico/fonts/<size>px.nft2.
+    int fontSize = 12;
     /// @brief Which screen shows a GBA cart's picture (DS and DS Lite only).
     bool gbaBottomScreen = true;
     /// @brief Minutes without input before both screens go dark (0 = never).

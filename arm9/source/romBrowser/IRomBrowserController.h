@@ -137,6 +137,9 @@ public:
     /// @brief The colours of the classic screen (see classicUi/ClassicColors.h).
     virtual int GetClassicTheme() const = 0;
     virtual void SetClassicTheme(int index) = 0;
+    /// @brief The font's pixel size; a new one is saved at once (it is loaded when the launcher starts).
+    virtual int GetFontSize() const = 0;
+    virtual void SetFontSize(int px) = 0;
     virtual bool IsShowUnknownFilesEnabled() const = 0;
     virtual void SetShowUnknownFilesEnabled(bool enabled) = 0;
     /// @brief Whether the console has a GBA slot (DS and DS Lite).

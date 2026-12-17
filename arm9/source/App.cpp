@@ -1,5 +1,6 @@
 #include "common.h"
 #include "classicUi/ClassicColors.h"
+#include "gui/font/FallbackFont.h"
 #include "gui/Render2D.h"
 #include "gui/Background2D.h"
 #ifndef DIAG_3D_LINES
@@ -251,6 +252,8 @@ void App::Run()
     bool introAnimation = _appSettingsService.GetAppSettings().bootIntro && LonggeAnim::Begin();
     if (!introAnimation)
         DisplaySplashScreen();
+    // the font of the size picked in START (Fusion Pixel 10 px, 12 px, ...): the screens measure it
+    fallbackFont_loadSize(_appSettingsService.GetAppSettings().fontSize);
     ShowSplashVersion();
     if (introAnimation)
     {

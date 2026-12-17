@@ -2,6 +2,8 @@
 #include <stdlib.h>
 #include <malloc.h>
 #include <string.h>
+#include <stdio.h>
+#include <strings.h>
 #include "fat/File.h"
 #include "nitroFont2.h"
 #include "FallbackFont.h"
@@ -11,6 +13,8 @@
 #define MAX_FONT_SIZE       (2 * 1024 * 1024)
 
 static bool sLoaded = false;
+static void* sData = nullptr;
+static int sSize = 0;
 
 bool fallbackFont_isLoaded()
 {
@@ -73,8 +77,63 @@ bool fallbackFont_load(const char* path)
         return false;
     }
 
+    // the font loaded before goes once the new one is in place
+    void* old = sData;
     nft2_setFallbackFont(font);
+    sData = data;
+    sSize = 0;
+    free(old);
     sLoaded = true;
     LOG_DEBUG("Loaded the fallback font (%u glyphs)\n", font->glyphCount);
     return true;
+}
+
+int fallbackFont_getSize()
+{
+    return sSize;
+}
+
+int fallbackFont_loadSize(int px)
+{
+    if (px > 0 && px == sSize)
+        return px;
+    char path[48];
+    const int tries[2] = { px, 12 };
+    for (int i = 0; i < 2; i++)
+    {
+        if (tries[i] <= 0)
+            continue;
+        snprintf(path, sizeof(path), "/_pico/fonts/%dpx.nft2", tries[i]);
+        if (fallbackFont_load(path))
+        {
+            sSize = tries[i];
+            return sSize;
+        }
+    }
+    if (sLoaded)
+        return sSize;
+    return fallbackFont_load("/_pico/fonts/cjk.nft2") ? (sSize = 12) : 0;
+}
+
+int fallbackFont_listSizes(int* sizes, int max)
+{
+    DIR dir;
+    FILINFO info;
+    int count = 0;
+    if (f_opendir(&dir, "/_pico/fonts") != FR_OK)
+        return 0;
+    while (count < max && f_readdir(&dir, &info) == FR_OK && info.fname[0])
+    {
+        int px = atoi(info.fname);
+        const char* tail = strchr(info.fname, 'p');
+        if (px > 0 && px < 64 && tail && !strcasecmp(tail, "px.nft2"))
+            sizes[count++] = px;
+    }
+    f_closedir(&dir);
+    for (int i = 1; i < count; i++)
+        for (int j = i; j > 0 && sizes[j] < sizes[j - 1]; j--)
+        {
+            int t = sizes[j]; sizes[j] = sizes[j - 1]; sizes[j - 1] = t;
+        }
+    return count;
 }
