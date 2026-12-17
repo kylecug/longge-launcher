@@ -133,8 +133,8 @@ ClassicBrowserView::ClassicBrowserView(IRomBrowserController* controller,
     const IThemeFileIconFactory* iconFactory, const IFontRepository* fontRepository)
     : _controller(controller), _iconFactory(iconFactory)
 {
-    _rowFont = fontRepository->GetFont(FontType::Regular10);
-    _barFont = fontRepository->GetFont(FontType::Medium10);
+    _rowFont = fontRepository->GetFont(FontType::Medium11);
+    _barFont = fontRepository->GetFont(FontType::Medium11);
     _page = (u8*)memalign(32, PAGE_SIZE);
     if (_page)
         memset(_page, 0, PAGE_SIZE);
@@ -641,6 +641,7 @@ void ClassicBrowserView::Update()
 void ClassicBrowserView::UpdatePage()
 {
     // what the page shows: drawn again only when one of these changes
+    Clock::Poll();
     Clock::Now now;
     int minute = Clock::Get(now) ? now.hour * 60 + now.minute : -1;
     u32 key = (u32)_controller->GetPage() | ((u32)_count << 4) | ((u32)(minute & 0x7FF) << 20);
@@ -850,7 +851,7 @@ void ClassicBrowserView::DrawPage()
             for (int i = first; i < hintCount; i++)
             {
                 classic::Utf8To16(hints[i], hint, 16);
-                width += classic::Measure(_barFont, hint) + 8;
+                width += classic::Measure(_barFont, hint) + 10;
             }
             if (width <= 252 - clockWidth - 12)
                 break;
@@ -860,7 +861,7 @@ void ClassicBrowserView::DrawPage()
         for (int i = first; i < hintCount; i++)
         {
             classic::Utf8To16(hints[i], hint, 16);
-            hx = classic::Draw(line, _barFont, hint, hx, barTextY + 1) + 8;
+            hx = classic::Draw(line, _barFont, hint, hx, barTextY + 1) + 10;
         }
     }
     PageText(page, kListBottom);
