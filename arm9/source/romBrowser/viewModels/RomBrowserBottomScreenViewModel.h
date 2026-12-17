@@ -38,6 +38,8 @@ public:
         return _romBrowserController->GetRomBrowserViewModel();
     }
 
+    IRomBrowserController* GetController() const { return _romBrowserController; }
+
     RomBrowserAppBarViewModel* GetRomBrowserAppBarViewModel()
     {
         return &_romBrowserAppBarViewModel;

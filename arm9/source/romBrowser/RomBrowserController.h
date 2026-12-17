@@ -137,6 +137,14 @@ public:
     void MarkAll() override;
     void ClearMarks() override;
     u32 GetMarkedCount() const override { return (u32)_marked.size(); }
+    bool IsMarked(const char* name) const override
+    {
+        for (const auto& marked : _marked)
+            if (marked == name)
+                return true;
+        return false;
+    }
+    const TCHAR* GetCurrentPath() const override { return _cwdPath; }
     u32 GetTargetCount() const override;
     bool IsTargetAGame() const override;
     void CopyToClipboard(bool cut) override;

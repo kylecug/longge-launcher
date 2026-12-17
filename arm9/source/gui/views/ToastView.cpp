@@ -111,8 +111,15 @@ void ToastView::InitVram(const VramContext& vramContext)
     _label->InitVram(vramContext);
 }
 
+void (*ToastView::sSink)(const char* text) = nullptr;
+
 void ToastView::Show(const char* text)
 {
+    if (sSink)
+    {
+        sSink(text);
+        return;
+    }
     _label->SetText(text);
 
     // Sized to the string now that there is one, and centred on the screen.

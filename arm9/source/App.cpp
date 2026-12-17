@@ -58,8 +58,10 @@
 // Display control for the browser, and for the boot page under it: the same
 // mode with every background off, so only the version sprite shows over the
 // white backdrop until the browser takes over.
-#define BROWSER_DISPCNT         0x211F1B
-#define SPLASH_BOTTOM_DISPCNT   (BROWSER_DISPCNT & ~(0x0F << 8))
+// The classic screen: mode 0 (four tiled backgrounds, no 3D), sprites 1D in 128 byte steps,
+// window 0 around the list.
+#define BROWSER_DISPCNT         0x213F10
+#define SPLASH_BOTTOM_DISPCNT   (BROWSER_DISPCNT & ~(0x0F << 8) & ~0x2000)
 #define SPLASH_VERSION_WIDTH    128
 
 App::App(IAppSettingsService& appSettingsService, IBgmService& bgmService, IGameDataService& gameDataService)
@@ -85,13 +87,14 @@ App::App(IAppSettingsService& appSettingsService, IBgmService& bgmService, IGame
 
 void App::InitVramMapping() const
 {
-    mem_setVramAMapping(MEM_VRAM_AB_TEX_SLOT_1);
+    // the classic screen's backgrounds want more than F and G: A is the main background now
+    mem_setVramAMapping(MEM_VRAM_AB_MAIN_BG_00000);
     mem_setVramBMapping(MEM_VRAM_AB_MAIN_OBJ_00000);
     mem_setVramCMapping(MEM_VRAM_C_SUB_BG_00000);
     mem_setVramDMapping(MEM_VRAM_D_TEX_SLOT_0);
     mem_setVramEMapping(MEM_VRAM_E_TEX_PLTT_SLOT_0123);
-    mem_setVramFMapping(MEM_VRAM_FG_MAIN_BG_00000);
-    mem_setVramGMapping(MEM_VRAM_FG_MAIN_BG_04000);
+    mem_setVramFMapping(MEM_VRAM_FG_LCDC);
+    mem_setVramGMapping(MEM_VRAM_FG_LCDC);
     mem_setVramHMapping(MEM_VRAM_H_SUB_BG_EXT_PLTT_SLOT_0123);
     mem_setVramIMapping(MEM_VRAM_I_SUB_OBJ_00000);
 }
@@ -188,8 +191,8 @@ void App::LoadTheme()
     _theme->LoadRomBrowserResources(_mainVramContext, _subVramContext);
     _topBackground = _theme->CreateRomBrowserTopBackground();
     _topBackground->LoadResources(*_theme, _subVramContext);
-    _bottomBackground = _theme->CreateRomBrowserBottomBackground();
-    _bottomBackground->LoadResources(*_theme, _mainVramContext);
+    // the classic screen draws its own page
+    _bottomBackground = nullptr;
 }
 
 void App::VCountIrq()
@@ -284,11 +287,8 @@ void App::Run()
 
     _romBrowserBottomScreenView = RomBrowserBottomScreenView::CreateShared(
         &_romBrowserBottomScreenViewModel,
-        RomBrowserDisplayModeFactory().GetRomBrowserDisplayMode(
-            _romBrowserController.GetRomBrowserDisplaySettings().layout),
         _theme->GetThemeFileIconFactory(),
-        _theme->GetRomBrowserViewFactory(),
-        &_vblankTextureLoader);
+        _theme->GetFontRepository());
     _romBrowserBottomScreenView->InitVram(_mainVramContext);
 
     StoreVramState(_vramStateAfterMakeBottomScreenView);
@@ -921,10 +921,8 @@ void App::HandleChangeDisplayModeTrigger(RomBrowserState newState)
         _romBrowserController.GetRomBrowserDisplaySettings().layout);
     _romBrowserBottomScreenView = RomBrowserBottomScreenView::CreateShared(
         &_romBrowserBottomScreenViewModel,
-        displayMode,
         _theme->GetThemeFileIconFactory(),
-        _theme->GetRomBrowserViewFactory(),
-        &_vblankTextureLoader);
+        _theme->GetFontRepository());
     _romBrowserBottomScreenView->InitVram(_mainVramContext);
     StoreVramState(_vramStateAfterMakeBottomScreenView);
     _romBrowserTopScreenView = RomBrowserTopScreenView::CreateShared(

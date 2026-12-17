@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v2.0.0-a1]
+
+#### Changed
+- New main screen in the style of the Longge SC firmware's classic menu: a glossy top bar with folder tabs for the pages (the open one is a tab in the page colour) and the path, the list with 16x16 icons and a glossy selection bar that glides, and a glossy footer with the keys and the clock; messages show in the footer. A new folder or page slides in and fades over the page. Drawn with two tiled backgrounds and a few sprites (no 3D), so it moves at any refresh rate. Colours: the firmware's Midnight theme for now. The bottom sheets (START, SELECT, Y) are still the old ones; they come next.
+
 ### [enhanced-v1.12.3]
 
 #### Added

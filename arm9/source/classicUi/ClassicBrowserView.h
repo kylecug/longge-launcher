@@ -1,0 +1,138 @@
+#pragma once
+#include <memory>
+#include "core/SharedPtr.h"
+#include "core/task/TaskQueue.h"
+#include "gui/views/View.h"
+#include "romBrowser/BrowserPage.h"
+#include "ClassicText.h"
+
+class IRomBrowserController;
+class RomBrowserViewModel;
+class IThemeFileIconFactory;
+class IFontRepository;
+class FileIcon;
+
+/// @brief The main screen in the style of the Longge SC firmware's classic menu: a glossy bar
+///        with folder tabs for the pages and the path, the list, and a glossy footer with the
+///        keys and the clock.
+///
+/// The screen is two 4bpp tile backgrounds and a few sprites, so moving costs almost nothing:
+/// - BG3 (priority 3) is the page: bars, tabs, the page gradient, the footer. It is drawn into a
+///   buffer only when something on it changes, and copied in the vertical blank.
+/// - BG0 (priority 2) is the list: a ring of 256 lines that the hardware scrolls (BG0VOFS), each
+///   row 16 lines, drawn once when it comes into view. Window 0 keeps it inside the list area.
+/// - Sprites: the selection bar (priority 3, under the text, with the firmware's gloss shades),
+///   the file icons (16x16, the 32x32 icons halved) and the scroll bar's thumb.
+/// Moves glide the way the firmware's do: each frame goes 5/16 of what is left. A new folder or
+/// page slides in 64 px with a cubic ease and fades in over the page.
+class ClassicBrowserView : public View
+{
+    SHARED_ONLY(ClassicBrowserView)
+
+public:
+    ~ClassicBrowserView() override;
+
+    void InitVram(const VramContext& vramContext) override;
+    void Update() override;
+    void Draw(GraphicsContext& graphicsContext) override;
+    void VBlank() override;
+
+    Rectangle GetBounds() const override { return Rectangle(0, 0, 256, 192); }
+
+    bool HandleInput(const InputProvider& inputProvider, FocusManager& focusManager) override;
+    void HandlePenDown(const Point& touchPoint, FocusManager& focusManager) override;
+
+    /// @brief D-pad presses, handed down by the parent (the focus never leaves this view).
+    void Move(FocusMoveDirection direction);
+
+    /// @brief The browser has a new folder or page to show.
+    void SetViewModel(const SharedPtr<RomBrowserViewModel>& viewModel);
+
+    /// @brief Shows a message in the footer for two seconds (the launcher's toasts).
+    void ShowToast(const char* text);
+
+    /// @brief The view that shows toasts now, if any.
+    static ClassicBrowserView* sToastSink;
+
+    static constexpr int kBarHeight = 16;
+    static constexpr int kListTop = 16;
+    static constexpr int kListBottom = 176;
+    static constexpr int kRowHeight = 16;
+    static constexpr int kVisibleRows = (kListBottom - kListTop) / kRowHeight;
+
+private:
+    struct Slot
+    {
+        int row = -1;                       // the list row drawn in this slot of the ring
+        bool dirty = false;                 // drawn again in the next update
+        std::unique_ptr<FileIcon> icon;
+        FileIcon* volatile pendingIcon = nullptr;
+        volatile bool titleReady = false;
+        char16_t pendingTitle[64];
+        char16_t title[64];                 // the game's title, else empty (the file name is used)
+        QueueTask<void> task;
+        vu16* iconVram = nullptr;
+        u32 iconVramOffset = 0;
+        u32 generation = 0;
+    };
+
+    IRomBrowserController* _controller;
+    const IThemeFileIconFactory* _iconFactory;
+    const nft2_header_t* _rowFont;
+    const nft2_header_t* _barFont;
+    SharedPtr<RomBrowserViewModel> _viewModel;
+    int _count = 0;
+
+    // list state, positions in 1/16 pixel
+    int _selected = 0;
+    int _barFx = 0;
+    int _scrollFx = 0;
+    int _scrollTargetRow = 0;
+    int _drawnSelected = -1;
+    int _pressFlash = 0;
+    int _marquee = 0;
+    int _marqueeWait = 0;
+    int _xHeld = 0;
+
+    // the slide of a new folder or page
+    int _slideFrame = -1;
+    int _slideDir = 0;
+    int _slideDx = 0;
+    BrowserPage _lastPage = BrowserPage::NdsSd;
+    int _lastPathLength = 0;
+    bool _haveShown = false;
+
+    Slot _slots[16];
+
+    // the page (BG3): 768 tiles of 4bpp
+    u8* _page = nullptr;
+    bool _pageUpload = false;
+    u32 _pageKey = 0xFFFFFFFF;
+    char _pageText[160] = "";
+    char16_t _toast[64] = u"";
+    int _toastFrames = 0;
+    int _lastMinute = -1;
+
+    // sprites
+    u32 _barVramOffset = 0;
+    u32 _thumbVramOffset = 0;
+    bool _palettesSet = false;
+    bool _blendRestore = false;
+
+    ClassicBrowserView(IRomBrowserController* controller, const IThemeFileIconFactory* iconFactory,
+        const IFontRepository* fontRepository);
+
+    void ResetSlots();
+    void BindSlot(Slot& slot, int row);
+    void RenderRow(Slot& slot);
+    void WriteRowMap(int row, int bank);
+    int RowBank(int row) const;
+    void UpdateRows();
+    void Select(int index, bool sound);
+    void Activate();
+    void UpdatePage();
+    void DrawPage();
+    void UploadPalettes();
+    void DrawBarShape(vu16* vram);
+    int FirstRow() const { return (_scrollFx >> 4) / kRowHeight; }
+};

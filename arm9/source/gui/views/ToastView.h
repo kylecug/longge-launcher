@@ -34,6 +34,9 @@ public:
     /// message is the one they care about least.
     void Show(const char* text);
 
+    /// @brief When set, takes every message instead of the toast (the classic screen shows them in its footer).
+    static void (*sSink)(const char* text);
+
     void InitVram(const VramContext& vramContext) override;
     void Update() override;
     void Draw(GraphicsContext& graphicsContext) override;

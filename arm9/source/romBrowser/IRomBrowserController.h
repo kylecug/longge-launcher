@@ -178,6 +178,9 @@ public:
     virtual bool IsMultiSelect() const = 0;
     virtual void SetMultiSelect(bool multiSelect) = 0;
     virtual void ToggleMark(const char* name) = 0;
+    virtual bool IsMarked(const char* name) const = 0;
+    /// @brief The folder shown, with its drive ("fat:/Games"), or the page's name for the lists.
+    virtual const TCHAR* GetCurrentPath() const = 0;
     virtual void MarkAll() = 0;
     virtual void ClearMarks() = 0;
     virtual u32 GetMarkedCount() const = 0;
