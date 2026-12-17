@@ -3,7 +3,7 @@
 #include "DebugProbe.h"
 
 // the magic is built here, not stored whole, so that the copy of this text in the cartridge is only an initial value
-DebugProbe gDebugProbe = { { 'L', 'G', 'D', 'B', 'G', 'P', 'R', 'O', 'B', 'E', '1', 0 } };
+[[gnu::used]] DebugProbe gDebugProbe = { { 'L', 'G', 'D', 'B', 'G', 'P', 'R', 'O', 'B', 'E', '1', 0 } };
 
 void debugProbe_setProcess(const char* prettyFunction)
 {
@@ -21,4 +21,5 @@ void debugProbe_setProcess(const char* prettyFunction)
         name[n] = 0;
     }
     strncpy(gDebugProbe.process, name, sizeof(gDebugProbe.process) - 1);
+    debugProbe_flush();
 }

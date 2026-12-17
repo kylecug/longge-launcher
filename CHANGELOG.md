@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v0.2.26]
+
+#### Fixed
+- The debug probe stayed empty: nothing in the program reads it, so link time optimisation dropped the stores. They are kept now.
+
 ### [enhanced-v0.2.25]
 
 #### Added

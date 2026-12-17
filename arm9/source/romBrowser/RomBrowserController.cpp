@@ -100,6 +100,7 @@ void RomBrowserController::UpdateDebugProbe()
         p.selectedIndex = -1;
         p.selected[0] = 0;
     }
+    debugProbe_flush();
 }
 
 void RomBrowserController::LaunchFile(const FileInfo& fileInfo, const char* gameCode)
@@ -111,6 +112,7 @@ void RomBrowserController::LaunchFile(const FileInfo& fileInfo, const char* game
         strlcpy(p.lastLaunch, _cwdPath, sizeof(p.lastLaunch));
         strlcat(p.lastLaunch, "|", sizeof(p.lastLaunch));
         strlcat(p.lastLaunch, fileInfo.GetFileName(), sizeof(p.lastLaunch));
+        debugProbe_flush();
     }
     if (_page == BrowserPage::Favorites)
     {

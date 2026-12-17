@@ -24,3 +24,10 @@ extern DebugProbe gDebugProbe;
 
 /// @brief Notes the running process (from a __PRETTY_FUNCTION__ of Goto<T>: the T is cut out).
 void debugProbe_setProcess(const char* prettyFunction);
+
+/// @brief Makes the compiler keep every store made to the probe so far: nothing in the program reads it (the test tools do,
+///        from outside), and link time optimisation would otherwise drop the stores.
+static inline void debugProbe_flush()
+{
+    asm volatile("" : : "r"(&gDebugProbe) : "memory");
+}
