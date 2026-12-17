@@ -29,10 +29,11 @@ bool FrameRate::VBlankIrq()
         else
             hide3D = true;
     }
-    // bit 8 of the main display control shows the 3D layer (BG0)
+    // bit 8 of the main display control shows BG0, the 3D layer only when bit 3 says so: the
+    // classic screen draws its list on BG0 as a tiled background, which stays
     if (hide3D)
     {
-        if (REG_DISPCNT & (1 << 8))
+        if ((REG_DISPCNT & (1 << 8)) && (REG_DISPCNT & (1 << 3)))
         {
             REG_DISPCNT &= ~(1 << 8);
             sBg0Hidden = true;

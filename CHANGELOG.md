@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v0.2.10]
+
+#### Fixed
+- Above 62 Hz the list's text was gone: the refresh rate code hid BG0 on frames without 3D, where the old interface had its 3D layer; the classic screen's list is a tiled BG0, which stays now.
+
 ### [enhanced-v0.2.9]
 
 #### Fixed
