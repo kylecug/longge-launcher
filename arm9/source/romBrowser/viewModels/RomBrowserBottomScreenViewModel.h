@@ -30,8 +30,10 @@ public:
             || state == RomBrowserState::GlobalSettings
             || state == RomBrowserState::FileMenu
             || state == RomBrowserState::Launching
-            // the old list stays while the next folder is read, then is pushed out by it
-            || state == RomBrowserState::LoadingFolder
+            // the old list stays while the next folder is read, then is pushed out by it;
+            // at boot there is no list yet, and nothing may use the empty view model
+            || (state == RomBrowserState::LoadingFolder
+                && _romBrowserController->GetRomBrowserViewModel().IsValid())
             || state == RomBrowserState::GoingToSettingsScreen;
     }
 

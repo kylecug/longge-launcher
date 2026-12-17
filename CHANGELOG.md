@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v0.2.14]
+
+#### Fixed
+- Hang right after the boot animation (since v0.2.11): the browser counted as shown while the first folder was read, so the app used the list before there was one. Now only once a list exists; no keys are taken while a folder loads.
+
 ### [enhanced-v0.2.13]
 
 #### Added

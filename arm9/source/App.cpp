@@ -981,6 +981,7 @@ void App::Update()
     bool isRomBrowserVisible = _romBrowserBottomScreenViewModel.IsRomBrowserVisible();
     if (isRomBrowserVisible && !_exit && !screenSaverBusy &&
         curState != RomBrowserState::Launching &&
+        curState != RomBrowserState::LoadingFolder &&
         curState != RomBrowserState::GoingToSettingsScreen &&
         !_dialogPresenter.IsSwitchingDialog())
     {
