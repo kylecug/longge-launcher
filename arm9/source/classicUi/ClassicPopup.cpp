@@ -16,6 +16,7 @@
 #include "romBrowser/RomBrowserStateMachine.h"
 #include "romBrowser/viewModels/MenuViewModel.h"
 #include "romBrowser/viewModels/FileMenuViewModel.h"
+#include "romBrowser/viewModels/RomBrowserItemViewModel.h"
 #include "romBrowser/viewModels/GlobalSettingsViewModel.h"
 #include "romBrowser/viewModels/RecentsViewModel.h"
 #include "romBrowser/viewModels/StatisticsViewModel.h"
