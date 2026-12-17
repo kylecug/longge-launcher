@@ -138,6 +138,8 @@ public:
     virtual int GetClassicTheme() const = 0;
     virtual void SetClassicTheme(int index) = 0;
     /// @brief The font's pixel size; a new one is saved at once (it is loaded when the launcher starts).
+    virtual bool IsInfoPanelEnabled() const = 0;
+    virtual void SetInfoPanelEnabled(bool enabled) = 0;
     virtual int GetFontSize() const = 0;
     virtual void SetFontSize(int px) = 0;
     virtual bool IsShowUnknownFilesEnabled() const = 0;

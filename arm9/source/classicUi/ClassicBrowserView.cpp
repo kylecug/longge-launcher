@@ -18,6 +18,7 @@
 #include "gui/palette/DirectPalette.h"
 #include "themes/IFontRepository.h"
 #include "services/clock/Clock.h"
+#include "services/gamedata/IGameDataService.h"
 #include "romBrowser/IRomBrowserController.h"
 #include "romBrowser/FileInfoManager.h"
 #include "romBrowser/FileType/FileType.h"
@@ -81,10 +82,13 @@
 #define C_HI                15
 
 #define LIST_X              2
-#define LIST_WIDTH          244
+// the list ends further left when the information panel is on (members, see the constructor)
+#define LIST_WIDTH          (_listRight - LIST_X)
 #define TEXT_X              22
-#define TEXT_RIGHT          242
-#define TRACK_X             249
+#define TEXT_RIGHT          (_listRight - 4)
+#define TRACK_X             (_listRight + 3)
+#define PANEL_X             (_listRight + 10)
+#define PANEL_ICON_Y        26
 
 #define SLIDE_FRAMES        14
 #define SLIDE_DIST          64
@@ -146,6 +150,7 @@ ClassicBrowserView::ClassicBrowserView(IRomBrowserController* controller,
     const nft2_header_t* pixel = nft2_getFallbackFont();
     _rowFont = pixel ? pixel : fontRepository->GetFont(FontType::Medium11);
     _barFont = _rowFont;
+    _listRight = controller->IsInfoPanelEnabled() ? 178 : 246;
     const int line = classic::LineHeight(_rowFont);
     _rowH = std::clamp(line + 4, 10, 16);
     _visibleRows = (kListBottom - kListTop) / _rowH;
@@ -660,6 +665,13 @@ void ClassicBrowserView::UpdatePage()
     const TCHAR* path = _controller->GetCurrentPath();
     for (const TCHAR* p = path; p && *p; p++)
         key = key * 31 + (u8)*p;
+    if (_listRight < 246 && _count > 0)
+    {
+        const Slot& slot = _slots[_selected & 15];
+        key = key * 31 + (u32)_selected;
+        key = key * 31 + (slot.row == _selected && slot.title[0] ? 1 : 0);
+        key = key * 31 + (_viewModel->GetFileInfoManager().IsFileInfoLoaded(_selected) ? 1 : 0);
+    }
     if (key == _pageKey)
         return;
     _pageKey = key;
@@ -825,6 +837,99 @@ void ClassicBrowserView::DrawPage()
         PageText(page, 124);
     }
 
+    // the information panel: the icon (a sprite, see Draw), the title, the code and the play time
+    if (_listRight < 246 && _count > 0 && _viewModel.IsValid())
+    {
+        const int px = PANEL_X, pw = 252 - PANEL_X;
+        PageRect(page, px + 1, 20, pw - 2, 1, C_FG);
+        PageRect(page, px + 1, 171, pw - 2, 1, C_FG);
+        PageRect(page, px, 21, 1, 150, C_FG);
+        PageRect(page, px + pw - 1, 21, 1, 150, C_FG);
+        auto& manager = _viewModel->GetFileInfoManager();
+        const auto& item = manager.GetItem(_selected);
+        const Slot& slot = _slots[_selected & 15];
+        char16_t title[128];
+        if (slot.row == _selected && slot.title[0])
+            memcpy(title, slot.title, sizeof(slot.title));
+        else
+            classic::Utf8To16(item.GetFileName(), title, 128);
+        const int lineH = classic::LineHeight(_barFont) + 2;
+        int y = 62;
+        // the title over up to three lines
+        int start = 0, length = 0;
+        while (title[length])
+            length++;
+        for (int l = 0; l < 3 && start < length; l++)
+        {
+            char16_t part[64];
+            int n = 0, width = 0;
+            while (start + n < length && n < 63)
+            {
+                char16_t one[2] = { title[start + n], 0 };
+                int adv = classic::Measure(_barFont, one);
+                if (width + adv > pw - 6)
+                    break;
+                width += adv;
+                part[n] = title[start + n];
+                n++;
+            }
+            if (n == 0)
+                break;
+            part[n] = 0;
+            if (l == 2 && start + n < length && n > 1)
+                part[n - 1] = u'…';
+            line.Clear();
+            classic::Draw(line, _barFont, part, px + 3, 0);
+            PageText(page, y);
+            y += lineH;
+            start += n;
+        }
+        y += 4;
+        char text[48];
+        const char* rows[4] = { nullptr, nullptr, nullptr, nullptr };
+        char code[16] = "";
+        if (manager.IsFileInfoLoaded(_selected))
+        {
+            const InternalFileInfo* info = manager.GetInternalFileInfo(_selected);
+            if (info && info->GetGameCode())
+                mini_snprintf(code, sizeof(code), "%.4s", info->GetGameCode());
+        }
+        int n = 0;
+        if (code[0])
+            rows[n++] = code;
+        char played[24] = "", launches[24] = "", marks[24] = "";
+        const IGameDataService* data = _controller->GetGameDataService();
+        const auto* entry = data ? data->GetEntry(item.GetFileName()) : nullptr;
+        if (entry)
+        {
+            u32 minutes = entry->playSeconds / 60;
+            if (minutes)
+            {
+                mini_snprintf(played, sizeof(played), "%uh%02um", (unsigned)(minutes / 60), (unsigned)(minutes % 60));
+                rows[n++] = played;
+            }
+            if (entry->launchCount)
+            {
+                mini_snprintf(launches, sizeof(launches), "启动 %u 次", (unsigned)entry->launchCount);
+                rows[n++] = launches;
+            }
+            if (entry->favorite || entry->completed)
+            {
+                mini_snprintf(marks, sizeof(marks), "%s%s", entry->favorite ? "★收藏 " : "", entry->completed ? "✓通关" : "");
+                rows[n++] = marks;
+            }
+        }
+        for (int i = 0; i < n && y < 168 - lineH; i++)
+        {
+            classic::Utf8To16(rows[i], title, 128);
+            line.Clear();
+            classic::DrawFit(line, _barFont, title, px + 3, 0, pw - 6);
+            PageText(page, y);
+            y += lineH;
+        }
+        (void)text;
+    }
+
     // the footer: the keys on the left, the clock on the right; a message takes it over
     PageBar(page, kListBottom, false);
     line.Clear();
@@ -949,6 +1054,17 @@ void ClassicBrowserView::Draw(GraphicsContext& graphicsContext)
             slot.icon->Draw(graphicsContext, Rgb<8, 8, 8>(0, 0, 0));
             auto after = oamManager.PeekOams();
             OamScaler::HalveRange(oamManager, after, before, Point(4 + 8 + dx, y + 8));
+        }
+    }
+
+    // the selected item's icon at full size in the information panel
+    if (_listRight < 246 && _count > 0 && _popup == Popup::None)
+    {
+        Slot& slot = _slots[_selected & 15];
+        if (slot.row == _selected && slot.icon)
+        {
+            slot.icon->SetPosition(PANEL_X + (252 - PANEL_X) / 2 - 16, PANEL_ICON_Y);
+            slot.icon->Draw(graphicsContext, Rgb<8, 8, 8>(0, 0, 0));
         }
     }
 

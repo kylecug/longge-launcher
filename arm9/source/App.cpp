@@ -38,8 +38,6 @@
 #include "romBrowser/viewModels/DeleteConfirmViewModel.h"
 #include "romBrowser/views/deleteconfirm/DeleteConfirmBottomSheetView.h"
 #include "romBrowser/views/menu/MenuBottomSheetView.h"
-#include "romBrowser/views/menu/GlobalSettingsBottomSheetView.h"
-#include "romBrowser/views/menu/FileMenuBottomSheetView.h"
 #include "gui/FrameRate.h"
 #include "romBrowser/views/about/AboutBottomSheetView.h"
 #include "romBrowser/views/savepicker/SavePickerBottomSheetView.h"

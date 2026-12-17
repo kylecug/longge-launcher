@@ -120,6 +120,8 @@ public:
     void SetShowHiddenGamesEnabled(bool enabled) override;
     int GetClassicTheme() const override;
     void SetClassicTheme(int index) override;
+    bool IsInfoPanelEnabled() const override { return _appSettingsService->GetAppSettings().infoPanel; }
+    void SetInfoPanelEnabled(bool enabled) override;
     int GetFontSize() const override { return _appSettingsService->GetAppSettings().fontSize; }
     void SetFontSize(int px) override
     {

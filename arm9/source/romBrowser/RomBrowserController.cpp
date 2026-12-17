@@ -718,6 +718,13 @@ void RomBrowserController::SetBootIntroEnabled(bool enabled)
     SaveAppSettingsAsync();
 }
 
+void RomBrowserController::SetInfoPanelEnabled(bool enabled)
+{
+    _appSettingsService->GetAppSettings().infoPanel = enabled;
+    SaveAppSettingsAsync();
+    _stateMachine.Fire(RomBrowserStateTrigger::ChangeDisplayMode);
+}
+
 int RomBrowserController::GetClassicTheme() const
 {
     return _appSettingsService->GetAppSettings().classicTheme;

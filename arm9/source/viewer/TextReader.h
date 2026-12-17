@@ -41,8 +41,9 @@ private:
     {
         u8 rotation = 0;   // ViewerScreen::Rotation
         u8 spacing = 1;    // compact, normal, loose
-        u8 theme = 0;      // night, paper, green, ink
-        u8 autoTurn = 0;   // off, 10, 20, 30, 60 seconds
+        u8 theme = 1;      // the firmware's eight page colours (night), then the interface's
+        u8 autoTurn = 0;   // off, 5, 10, 20, 30 seconds a page
+        u8 full = 0;       // full screen: no footer
     };
 
     enum class MenuKind { None, Root, Chapters, Bookmarks };

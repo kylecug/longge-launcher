@@ -182,7 +182,7 @@ int ClassicBrowserView::PopupEntryCount() const
     switch (_popup)
     {
         case Popup::Settings:
-            return _popupTab == 0 ? 7 : _popupTab == 1 ? (_controller->HasBacklightLevels() ? 5 : 4) : 2;
+            return _popupTab == 0 ? 8 : _popupTab == 1 ? (_controller->HasBacklightLevels() ? 5 : 4) : 2;
         case Popup::Files:
             return 10;
         case Popup::Game:
@@ -230,6 +230,10 @@ void ClassicBrowserView::GetPopupEntry(int index, Entry& e) const
                 case 5:
                     e.label = "按键音";
                     StringUtil::Copy(e.value, OnOff(vm.IsKeySoundsEnabled()), sizeof(e.value));
+                    break;
+                case 7:
+                    e.label = "信息面板";
+                    StringUtil::Copy(e.value, OnOff(_controller->IsInfoPanelEnabled()), sizeof(e.value));
                     break;
                 case 6:
                     e.label = "字体大小";
@@ -405,6 +409,11 @@ void ClassicBrowserView::ActivatePopupEntry(int index, int delta)
                 case 3: vm.ToggleShowHiddenGames(); break;
                 case 4: vm.ToggleShowUnknownFiles(); break;
                 case 5: vm.ToggleKeySounds(); break;
+                case 7:
+                    sReopenTab = 0;
+                    sReopenSel = 7;
+                    _controller->SetInfoPanelEnabled(!_controller->IsInfoPanelEnabled());
+                    break;
                 case 6:
                 {
                     // the next size of those in /_pico/fonts; the launcher starts again with it

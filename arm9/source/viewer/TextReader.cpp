@@ -8,25 +8,47 @@
 #include "VBlank.h"
 #include "fat/ff.h"
 #include "TextReader.h"
+#include "classicUi/ClassicColors.h"
 
 using namespace vgfx;
 
 #define RGB15(r, g, b) ((u16)((r) | ((g) << 5) | ((b) << 10) | 0x8000))
 
-static const Colors kThemes[] =
+// The Longge SC firmware's eight page colours (page, panel, text, secondary text, from its
+// text reader), then the classic screen's theme. Accent: a blue that reads on all of them.
+static Colors MakeTheme(u16 page, u16 panel, u16 text, u16 dim, u16 accent)
 {
-    // night
-    { RGB15(2, 3, 4), RGB15(27, 27, 28), RGB15(14, 15, 17), RGB15(11, 20, 31), RGB15(5, 6, 8), RGB15(31, 31, 31), RGB15(9, 10, 12) },
-    // paper
-    { RGB15(30, 29, 26), RGB15(5, 4, 3), RGB15(17, 15, 13), RGB15(23, 11, 4), RGB15(28, 27, 24), RGB15(31, 31, 31), RGB15(22, 21, 18) },
-    // green
-    { RGB15(24, 28, 24), RGB15(3, 7, 4), RGB15(11, 15, 11), RGB15(4, 16, 10), RGB15(22, 26, 22), RGB15(31, 31, 31), RGB15(18, 22, 18) },
-    // ink
-    { RGB15(31, 31, 31), RGB15(0, 0, 0), RGB15(13, 13, 13), RGB15(3, 9, 23), RGB15(28, 28, 28), RGB15(31, 31, 31), RGB15(21, 21, 21) },
-};
+    return { (u16)(page | 0x8000), (u16)(text | 0x8000), (u16)(dim | 0x8000), (u16)(accent | 0x8000),
+        (u16)(panel | 0x8000), (u16)0xFFFF, (u16)(classic::Mix(panel, text, 5) | 0x8000) };
+}
 
-static const int kAutoSeconds[] = { 0, 10, 20, 30, 60 };
-static const int kLineHeights[] = { 16, 18, 21 };
+static const u16 kPageColors[8][4] =
+{
+    { 0x7BDE, 0x6739, 0x0C63, 0x56B5 },     // day: near white page, dark grey text
+    { 0x0842, 0x14A5, 0x4E73, 0x2529 },     // night: dark grey page, light grey text
+    { 0x575D, 0x42D9, 0x0CC8, 0x471A },     // parchment: yellowed paper, dark brown ink
+    { 0x6FBE, 0x5F5B, 0x0C85, 0x637C },     // book: cream paper, near black text
+    { 0x67B9, 0x5734, 0x10C3, 0x5B56 },     // eye care: pale green page, dark green text
+    { 0x7FFF, 0x5EF7, 0x0000, 0x4210 },     // unlit LCD: white page, pure black text
+    { 0x0000, 0x00A0, 0x23E8, 0x0940 },     // terminal: black page, phosphor green text
+    { 0x779F, 0x6F1E, 0x184A, 0x5E7C },     // sakura: pink page, dark wine text
+};
+#define READER_THEMES       9               // the eight, then the interface's
+
+static Colors ReaderTheme(int index)
+{
+    if (index >= 0 && index < 8)
+    {
+        const u16* c = kPageColors[index];
+        bool dark = (c[0] & 31) + ((c[0] >> 5) & 31) + ((c[0] >> 10) & 31) < 45;
+        return MakeTheme(c[0], c[1], c[2], c[3], dark ? 0x7E8B : 0x50E4);
+    }
+    const auto& t = classic::Current();
+    return MakeTheme(t.bg, classic::Mix(t.bg, t.fg, 8), t.ft, t.sh, t.hi);
+}
+
+static const int kAutoSeconds[] = { 0, 5, 10, 20, 30 };
+static const int kLineSpace[] = { -1, 0, 2, 4 };    // the firmware's spacings, added to the font
 
 #define T(zh, en) (_zh ? (zh) : (en))
 
@@ -109,8 +131,9 @@ void TextReader::LoadSettings()
         return;
     int v;
     if (iniValue(buf, "rotation", v) && v >= 0 && v <= 2) _settings.rotation = v;
-    if (iniValue(buf, "spacing", v) && v >= 0 && v <= 2) _settings.spacing = v;
-    if (iniValue(buf, "theme", v) && v >= 0 && v <= 3) _settings.theme = v;
+    if (iniValue(buf, "spacing", v) && v >= 0 && v <= 3) _settings.spacing = v;
+    if (iniValue(buf, "theme", v) && v >= 0 && v < READER_THEMES) _settings.theme = v;
+    if (iniValue(buf, "full", v) && v >= 0 && v <= 1) _settings.full = v;
     if (iniValue(buf, "auto", v) && v >= 0 && v <= 4) _settings.autoTurn = v;
 }
 
@@ -121,8 +144,8 @@ void TextReader::SaveSettings()
     if (file.Open("/_pico/reader/reader.ini", FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
         return;
     static char buf[128];
-    int n = snprintf(buf, sizeof(buf), "rotation=%d\nspacing=%d\ntheme=%d\nauto=%d\n",
-        _settings.rotation, _settings.spacing, _settings.theme, _settings.autoTurn);
+    int n = snprintf(buf, sizeof(buf), "rotation=%d\nspacing=%d\ntheme=%d\nauto=%d\nfull=%d\n",
+        _settings.rotation, _settings.spacing, _settings.theme, _settings.autoTurn, _settings.full);
     u32 written;
     file.Write(buf, n, written);
     file.Close();
@@ -220,8 +243,9 @@ void TextReader::ApplyEncoding()
 
 void TextReader::ApplyTheme()
 {
-    BuildPalette(_top.Palette(), kThemes[_settings.theme]);
-    BuildPalette(_bottom.Palette(), kThemes[_settings.theme]);
+    const Colors colors = ReaderTheme(_settings.theme);
+    BuildPalette(_top.Palette(), colors);
+    BuildPalette(_bottom.Palette(), colors);
 }
 
 void TextReader::Close()
@@ -241,8 +265,8 @@ void TextReader::ConfigureLayout()
     int h = _top.Height();
     _marginX = _settings.rotation ? 10 : 12;
     _width = w - 2 * _marginX;
-    _lineHeight = kLineHeights[_settings.spacing];
-    int contentH = h - 8 - 20; // top margin and footer
+    _lineHeight = TextFont::LineHeight() + 1 + kLineSpace[_settings.spacing];
+    int contentH = h - 8 - (_settings.full ? 4 : 20); // top margin and footer (none in full screen)
     _lines = contentH / _lineHeight;
     if (_lines > 24)
         _lines = 24;
@@ -659,6 +683,8 @@ void TextReader::RenderLines(const Canvas8& canvas, u32 start, u32 page, bool fi
 
 void TextReader::RenderFooter(const Canvas8& canvas, u32 page, bool first)
 {
+    if (_settings.full)
+        return; // full screen: the text alone
     int w = canvas.width, h = canvas.height;
     int y = h - 17;
     canvas.FillRect(0, y - 2, w, 19, Bg());
@@ -1181,14 +1207,14 @@ void TextReader::RootRow(void* ctx, int index, char* label, u32 labelSize, char*
 {
     TextReader* r = (TextReader*)ctx;
     bool zh = r->_zh;
-    static const char* const kAutoZh[] = { "关", "10 秒", "20 秒", "30 秒", "60 秒" };
-    static const char* const kAutoEn[] = { "Off", "10 s", "20 s", "30 s", "60 s" };
+    static const char* const kAutoZh[] = { "关", "5 秒", "10 秒", "20 秒", "30 秒" };
+    static const char* const kAutoEn[] = { "Off", "5 s", "10 s", "20 s", "30 s" };
     static const char* const kRotZh[] = { "关", "向左转", "向右转" };
     static const char* const kRotEn[] = { "Off", "Left", "Right" };
-    static const char* const kSpaceZh[] = { "紧凑", "标准", "宽松" };
-    static const char* const kSpaceEn[] = { "Compact", "Normal", "Loose" };
-    static const char* const kThemeZh[] = { "夜间", "纸张", "护眼", "墨水" };
-    static const char* const kThemeEn[] = { "Night", "Paper", "Green", "Ink" };
+    static const char* const kSpaceZh[] = { "紧凑", "标准", "宽松", "很宽" };
+    static const char* const kSpaceEn[] = { "Compact", "Normal", "Loose", "Wide" };
+    static const char* const kThemeZh[] = { "日间", "夜间", "羊皮纸", "书页", "护眼", "无背光屏", "终端", "樱花", "跟随界面" };
+    static const char* const kThemeEn[] = { "Day", "Night", "Parchment", "Book", "Eye care", "Unlit LCD", "Terminal", "Sakura", "Interface" };
     static const char* const kEnc[] = { "UTF-8", "UTF-8", "GBK", "UTF-16", "UTF-16 BE" };
     switch (index)
     {
@@ -1237,9 +1263,13 @@ void TextReader::RootRow(void* ctx, int index, char* label, u32 labelSize, char*
             break;
         }
         case 8:
-            StringUtil::Copy(label, zh ? "另存为 UTF-8" : "Save as UTF-8", labelSize);
+            StringUtil::Copy(label, zh ? "全屏阅读" : "Full screen", labelSize);
+            StringUtil::Copy(value, r->_settings.full ? (zh ? "开" : "On") : (zh ? "关" : "Off"), valueSize);
             break;
         case 9:
+            StringUtil::Copy(label, zh ? "另存为 UTF-8" : "Save as UTF-8", labelSize);
+            break;
+        case 10:
             StringUtil::Copy(label, zh ? "关闭阅读" : "Close", labelSize);
             break;
     }
@@ -1296,7 +1326,7 @@ void TextReader::OpenMenu(MenuKind kind)
         {
             u32 size = _renderSource.Size() ? _renderSource.Size() : 1;
             _gotoPercent = (int)((u64)(_page < _pages.size() ? CurrentOffset() : 0) * 100 / size);
-            _menu.Open(T("阅读菜单", "Reader"), T("B 返回", "B back"), 10, RootRow, this, _menu.IsOpen() ? _menu.GetSelected() : 0);
+            _menu.Open(T("阅读菜单", "Reader"), T("B 返回", "B back"), 11, RootRow, this, _menu.IsOpen() ? _menu.GetSelected() : 0);
             break;
         }
         case MenuKind::Chapters:
@@ -1385,7 +1415,7 @@ void TextReader::ActivateRoot(int row, int delta)
             Relayout();
             break;
         case 5:
-            _settings.spacing = (_settings.spacing + (delta < 0 ? 2 : 1)) % 3;
+            _settings.spacing = (_settings.spacing + (delta < 0 ? 3 : 1)) % 4;
             SaveSettings();
             _menuKind = MenuKind::None;
             _menu.Close();
@@ -1393,7 +1423,7 @@ void TextReader::ActivateRoot(int row, int delta)
             Relayout();
             break;
         case 6:
-            _settings.theme = (_settings.theme + (delta < 0 ? 3 : 1)) % 4;
+            _settings.theme = (_settings.theme + (delta < 0 ? READER_THEMES - 1 : 1)) % READER_THEMES;
             ApplyTheme();
             SaveSettings();
             break;
@@ -1407,6 +1437,14 @@ void TextReader::ActivateRoot(int row, int delta)
             Relayout();
             break;
         case 8:
+            _settings.full = !_settings.full;
+            SaveSettings();
+            _menuKind = MenuKind::None;
+            _menu.Close();
+            _menuAnim = 0;
+            Relayout();
+            break;
+        case 9:
             if (delta == 0)
             {
                 _menuKind = MenuKind::None;
@@ -1415,7 +1453,7 @@ void TextReader::ActivateRoot(int row, int delta)
                 SaveAsUtf8();
             }
             break;
-        case 9:
+        case 10:
             if (delta == 0)
                 _exit = true;
             break;

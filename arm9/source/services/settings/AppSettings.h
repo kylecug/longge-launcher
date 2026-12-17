@@ -36,6 +36,8 @@ public:
     int classicTheme = 1;
     /// @brief The pixel size of the font, /_pico/fonts/<size>px.nft2.
     int fontSize = 12;
+    /// @brief The panel right of the list on the classic screen (icon, title, code, play time).
+    bool infoPanel = true;
     /// @brief Which screen shows a GBA cart's picture (DS and DS Lite only).
     bool gbaBottomScreen = true;
     /// @brief Minutes without input before both screens go dark (0 = never).

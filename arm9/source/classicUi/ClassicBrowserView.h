@@ -123,6 +123,7 @@ private:
     const nft2_header_t* _barFont;
     // the layout follows the font: a row is its height and 4, as many rows as fit
     int _rowH = 16;
+    int _listRight = 246;
     int _visibleRows = 10;
     int _popupRowH = 15;
     u32 _drawnMarks = 0;

@@ -4,6 +4,15 @@
 
 ### [Unreleased]
 
+### [enhanced-v2.0.0-a7]
+
+#### Added
+- Information panel right of the list (START, 界面, 信息面板, on by default), as the firmware's cover panel: the selected item's icon at full size, its title over up to three lines, the game code, play time, launches and the favorite and completed marks. Everything a player needs is on the bottom screen; the top screen only repeats it.
+
+#### Changed
+- Text reader, as the firmware's: its eight page colours (日间, 夜间, 羊皮纸, 书页, 护眼, 无背光屏, 终端, 樱花) and one that follows the interface's theme; four line spacings (the firmware's -1, 0, +2, +4 on the font); full screen (全屏阅读, no footer); auto scroll at 5, 10, 20 or 30 seconds a page.
+- The START and SELECT bottom sheets and the old list view are removed (the classic windows replaced them).
+
 ### [enhanced-v2.0.0-a6]
 
 #### Changed
