@@ -29,6 +29,11 @@
 #include "romBrowser/viewModels/MenuViewModel.h"
 #include "romBrowser/viewModels/FileMenuViewModel.h"
 #include "romBrowser/viewModels/GlobalSettingsViewModel.h"
+#include "romBrowser/viewModels/RecentsViewModel.h"
+#include "romBrowser/viewModels/StatisticsViewModel.h"
+#include "romBrowser/viewModels/SavePickerViewModel.h"
+#include "romBrowser/viewModels/DeleteConfirmViewModel.h"
+#include "romBrowser/viewModels/CheatsViewModel.h"
 #include "ClassicColors.h"
 #include "ClassicBrowserView.h"
 
