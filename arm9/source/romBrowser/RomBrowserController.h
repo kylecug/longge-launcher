@@ -26,6 +26,13 @@ public:
 
     void NavigateUp() override
     {
+        // from a root there is nowhere to go: no reload of it
+        const TCHAR* p = _cwdPath;
+        const TCHAR* colon = strchr(p, ':');
+        if (colon)
+            p = colon + 1;
+        if (!*p || (p[0] == '/' && !p[1]))
+            return;
         NavigateToPath("..");
     }
 

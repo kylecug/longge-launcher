@@ -1228,7 +1228,10 @@ void App::HandleInput()
     // the settings screen. It goes by the same counting as the screenshot, so
     // a press that began before the launcher or during the opening fade does
     // nothing either way.
-    if (_inputRepeater.Released(InputKey::Start) && _screenshotHoldArmed &&
+    // (a press that began while a window was up closed it: its release opens nothing)
+    if (_inputRepeater.Triggered(InputKey::Start))
+        _startOpens = _romBrowserController.GetStateMachine().GetCurrentState() == RomBrowserState::Browser;
+    if (_inputRepeater.Released(InputKey::Start) && _startOpens && _screenshotHoldArmed &&
         _screenshotHoldFrames > 0 && _screenshotHoldFrames < FrameRate::Frames(kScreenshotHoldFrames) &&
         _romBrowserController.GetStateMachine().GetCurrentState() == RomBrowserState::Browser)
     {
@@ -1239,7 +1242,7 @@ void App::HandleInput()
     // rename, ...). SELECT + A stays the random game, so a press of A while it is held spends
     // the press. The layout is picked in the display sheet (START, Display).
     if (_inputRepeater.Triggered(InputKey::Select))
-        _selectChordUsed = false;
+        _selectChordUsed = _romBrowserController.GetStateMachine().GetCurrentState() != RomBrowserState::Browser;
     if (_inputRepeater.Current(InputKey::Select) && _inputRepeater.Triggered(InputKey::A))
         _selectChordUsed = true;
     if (_inputRepeater.Released(InputKey::Select) && !_selectChordUsed && !_fadeIn &&

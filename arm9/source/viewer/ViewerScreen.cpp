@@ -12,15 +12,24 @@ void ViewerScreen::Init(bool mainEngine)
     {
         _buffers[0] = (u8*)0x06000000;
         _buffers[1] = (u8*)0x06010000;
-        _menuBuffer = (u8*)0x06020000;
+        _menuBuffers[0] = (u8*)0x06020000;
+        _menuBuffers[1] = (u8*)0x06030000; // VRAM B is 128 KB: two layers
     }
     else
     {
         _buffers[0] = (u8*)0x06200000;
         _buffers[1] = (u8*)0x06210000;
-        _menuBuffer = nullptr;
+        _menuBuffers[0] = _menuBuffers[1] = nullptr;
     }
     _front = 0;
+    _menuFront = 0;
+}
+
+void ViewerScreen::ClearMenu()
+{
+    for (int i = 0; i < 2; i++)
+        if (_menuBuffers[i])
+            Canvas(_menuBuffers[i]).Fill(vgfx::kClear);
 }
 
 void ViewerScreen::SetRotation(Rotation rotation)
@@ -70,9 +79,9 @@ void ViewerScreen::Apply(int frontShift, int backShift, bool backVisible, int me
 {
     SetLayer(3, _buffers[_front], frontShift, _ring ? _scrollY : 0, true, 1);
     bool bg2 = false;
-    if (menuVisible && _menuBuffer)
+    if (menuVisible && _menuBuffers[0])
     {
-        SetLayer(2, _menuBuffer, 0, menuShift, true, 0);
+        SetLayer(2, _menuBuffers[_menuFront], 0, menuShift, true, 0);
         bg2 = true;
     }
     else if (backVisible)

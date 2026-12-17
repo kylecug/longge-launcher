@@ -705,8 +705,12 @@ void TextReader::RenderFooter(const Canvas8& canvas, u32 page, bool first)
     {
         u32 size = _renderSource.Size() ? _renderSource.Size() : 1;
         u32 offset = page < _pages.size() ? _pages[page] : size;
+        if (_syncPending)
+            offset = _scrollStart; // the page numbers aren't known yet
         int permille = (int)((u64)offset * 1000 / size);
-        if (_indexDone)
+        if (_syncPending)
+            snprintf(right, sizeof(right), "%d.%d%%", permille / 10, permille % 10);
+        else if (_indexDone)
             snprintf(right, sizeof(right), "%u/%u  %d.%d%%", (unsigned)page + 1, (unsigned)_pages.size(), permille / 10, permille % 10);
         else
             snprintf(right, sizeof(right), "%u  %d.%d%%", (unsigned)page + 1, permille / 10, permille % 10);
@@ -730,7 +734,8 @@ void TextReader::RenderEnd(const Canvas8& canvas)
 
 void TextReader::RenderSpread(bool toBack)
 {
-    EnsurePage(_page + 1);
+    if (!_syncPending)
+        EnsurePage(_page + 1);
     ViewerScreen& first = FirstScreen();
     ViewerScreen& second = SecondScreen();
     if (_scrolled)
@@ -905,6 +910,7 @@ void TextReader::EnterSmooth()
     if (_smooth)
         return;
     FinishSlide();
+    SyncIndex();
     u32 start = CurrentOffset();
     _flLo = 0;
     _flHi = -1;
@@ -962,6 +968,7 @@ void TextReader::ExitSmooth()
 /// One line of scroll in \p direction from where the glide is heading.
 void TextReader::ScrollLines(int direction)
 {
+    SyncIndex();
     if (_page >= _pages.size() && !_smooth)
         return;
     EnterSmooth();
@@ -1095,6 +1102,7 @@ void TextReader::Turn(int direction)
 {
     ExitSmooth();
     FinishSlide();
+    SyncIndex();
     if (_scrolled)
     {
         // between pages: the next spread starts where the second screen ends, the one before
@@ -1171,6 +1179,7 @@ void TextReader::JumpToPage(u32 page)
 {
     ExitSmooth();
     FinishSlide();
+    _syncPending = false;
     _scrolled = false;
     EnsurePage(page);
     if (page >= _pages.size())
@@ -1187,17 +1196,69 @@ void TextReader::JumpToPage(u32 page)
 void TextReader::Relayout()
 {
     ExitSmooth();
-    u32 offset = _page < _pages.size() ? CurrentOffset() : 0;
+    u32 offset = (_page < _pages.size() || _syncPending) ? CurrentOffset() : 0;
     FinishSlide();
     _top.SetRotation((ViewerScreen::Rotation)_settings.rotation);
     _bottom.SetRotation((ViewerScreen::Rotation)_settings.rotation);
     _input.SetRotation(_settings.rotation);
     ConfigureLayout();
     ResetIndex();
-    EnsureOffset(offset);
-    _page = PageOfOffset(offset);
+    // the text is shown at once from where it was; the book is laid out behind it (a page at a
+    // time in Update), and the page numbers are put right when that has reached this place
+    IndexStep(24);
     _scrollStart = offset;
-    _scrolled = _page < _pages.size() && _pages[_page] != offset;
+    _syncOffset = offset;
+    if (_indexDone || _indexPos > offset)
+    {
+        _syncPending = true;
+        FinishSync();
+        return;
+    }
+    _syncPending = true;
+    _page = _pages.size();
+    _scrolled = true;
+    RenderSpread(false);
+}
+
+/// The layout of the book has reached the pending place: the page and its number are known.
+void TextReader::FinishSync()
+{
+    if (!_syncPending)
+        return;
+    _syncPending = false;
+    _page = PageOfOffset(_syncOffset);
+    _scrollStart = _syncOffset;
+    _scrolled = _page < _pages.size() && _pages[_page] != _syncOffset;
+    RenderSpread(false);
+}
+
+/// Waits (with the progress card) for the layout to reach the pending place, for what needs the page numbers.
+void TextReader::SyncIndex()
+{
+    if (!_syncPending)
+        return;
+    EnsureOffset(_syncOffset);
+    FinishSync();
+}
+
+/// Turns the text to \p rotation. A half turn keeps its shape, so the pages stay and only the drawing is
+/// turned over; a quarter turn changes the width, and the book is laid out again.
+void TextReader::Rotate(int rotation)
+{
+    rotation &= 3;
+    const bool sameShape = (_settings.rotation == 0 || _settings.rotation == 3) == (rotation == 0 || rotation == 3);
+    _settings.rotation = rotation;
+    SaveSettings();
+    if (!sameShape)
+    {
+        Relayout();
+        return;
+    }
+    ExitSmooth();
+    FinishSlide();
+    _top.SetRotation((ViewerScreen::Rotation)rotation);
+    _bottom.SetRotation((ViewerScreen::Rotation)rotation);
+    _input.SetRotation(rotation);
     RenderSpread(false);
 }
 
@@ -1331,6 +1392,7 @@ void TextReader::OpenMenu(MenuKind kind)
         }
         case MenuKind::Chapters:
         {
+            SyncIndex();
             int current = ChapterOfPage(_page);
             _menu.Open(T("目录", "Contents"), _indexDone ? "" : T("还在扫描", "still reading"),
                 (int)_chapters.size(), ChapterRow, this, current < 0 ? 0 : current);
@@ -1343,8 +1405,8 @@ void TextReader::OpenMenu(MenuKind kind)
             break;
     }
     _menu.Invalidate();
-    // the layer outside the sheet must be clear the moment it shows
-    _bottom.Menu().Fill(kClear);
+    // the layers outside the sheet must be clear the moment they show
+    _bottom.ClearMenu();
     KeySounds::Play(KeySounds::Sound::Open);
 }
 
@@ -1366,6 +1428,7 @@ void TextReader::Toast(const char* text)
     int y = c.height - 52;
     c.Pill(x, y, w, 26, kRampOnAccent);
     TextFont::DrawUtf8(c, x + 14, y + 6, _toastText, kRampOnAccent);
+    _bottom.SwapMenu();
 }
 
 void TextReader::ActivateRoot(int row, int delta)
@@ -1407,12 +1470,10 @@ void TextReader::ActivateRoot(int row, int delta)
             SaveSettings();
             break;
         case 4:
-            _settings.rotation = (_settings.rotation + (delta < 0 ? 3 : 1)) % 4;
-            SaveSettings();
             _menuKind = MenuKind::None;
             _menu.Close();
             _menuAnim = 0;
-            Relayout();
+            Rotate(_settings.rotation + (delta < 0 ? 3 : 1));
             break;
         case 5:
             _settings.spacing = (_settings.spacing + (delta < 0 ? 3 : 1)) % 4;
@@ -1640,6 +1701,9 @@ bool TextReader::Update()
         if (_menuKind == MenuKind::Chapters)
             _menu.SetRowCount(_chapters.size());
     }
+    // the layout has caught up with where a turned page was shown: its number is known now
+    if (_syncPending && _slideFrame < 0 && !_smooth && _menuKind == MenuKind::None && (_indexDone || _indexPos > _syncOffset))
+        FinishSync();
 
     if (_menuKind != MenuKind::None && !_menuClosing)
     {
@@ -1657,7 +1721,13 @@ bool TextReader::Update()
             _exit = true;
             return false;
         }
-        if (down & (ViewerInput::Y | ViewerInput::X | ViewerInput::Start | ViewerInput::Select))
+        if (down & ViewerInput::Select)
+        {
+            // as in the firmware: SELECT turns the text, a quarter at a time
+            KeySounds::Play(KeySounds::Sound::Select);
+            Rotate(_settings.rotation + 1);
+        }
+        else if (down & (ViewerInput::Y | ViewerInput::X | ViewerInput::Start))
             OpenMenu(MenuKind::Root);
         // Left and Right turn the page, Up and Down move the text a line; the directions are the
         // page's own (ViewerInput maps them when the console is held turned)
@@ -1725,7 +1795,10 @@ bool TextReader::Update()
         else if (_menuAnim < 10)
             _menuAnim++;
         if (_menu.IsOpen() && _menu.IsDirty())
+        {
             _menu.Draw(_bottom.Menu());
+            _bottom.SwapMenu(); // drawn out of sight, shown whole
+        }
     }
     else if (_menuAnim > 0 && !_menu.IsOpen())
         _menuAnim = 0;

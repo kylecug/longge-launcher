@@ -4,6 +4,21 @@
 
 ### [Unreleased]
 
+### [enhanced-v0.2.16]
+
+#### Fixed
+- GBA firmware update and rescue: "too big or not enough memory": the 2 MiB image was held whole in the DS's memory. The file on the DS card is now read piece by piece (checked, written and read back that way); a file on the GBA card, which has to be unmounted first, still has to fit in memory and says to copy it to the DS card when it doesn't.
+- The push of a page or folder: the new list was drawn wrapped round on the wrong side of the screen, and its icons and scroll thumb showed before they should and stayed behind. Each list is now cut to where its own content is, the old list is pushed out with its selection bar, and a folder read again (after a delete or paste) just takes its place with no push.
+- B in a root folder no longer reads the root again.
+- START or SELECT pressed again to close its window no longer opens it again when let go.
+- The windows (settings, files, game, ...) drew every box a pixel at a time, so a held direction key crawled; boxes are now filled a byte at a time.
+- The reader's menu no longer flickers: it is drawn on a second layer out of sight and shown whole.
+- Every file shows its own file name in the list and the panel (a game's title is on the top screen).
+
+#### Changed
+- Reader: SELECT turns the text a step, as in the firmware. A half turn only turns the drawing over (no new layout); a quarter turn shows the page at once and lays the book out behind it, with the page numbers following.
+- The top screen has its clock and week back, in a new look: the hours in the text colour and the minutes in the accent, a hairline with an accent mark under the date, and today as a rounded chip in the week.
+
 ### [enhanced-v0.2.15]
 
 #### Fixed

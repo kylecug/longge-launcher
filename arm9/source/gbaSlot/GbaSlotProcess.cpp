@@ -1390,54 +1390,62 @@ int GbaSlotProcess::FindFirmwareFiles(char (*paths)[FILE_PATH_MAX], int max)
     return count;
 }
 
-// Loads a .fw and checks it: NULL with the reason in error when it won't do.
-static u8* loadFirmware(const char* path, u32& size, const char*& error, bool zh)
+// Opens a .fw and checks it: NULL with the reason in error when it won't do. A file on the DS card
+// is read as it is needed (the whole 2 MiB image often won't fit the DS's memory); one on the GBA
+// card, which is unmounted before the write, has to be held in RAM.
+static GbaFwSource* loadFirmware(const char* path, u32& size, const char*& error, bool zh)
 {
     #define TT(en, zhs) (zh ? zhs : en)
-    FIL fil;
-    if (f_open(&fil, path, FA_READ) != FR_OK)
+    FILINFO info;
+    if (f_stat(path, &info) != FR_OK)
     {
         error = TT("Can't open the file", "打不开文件");
         return nullptr;
     }
-    size = f_size(&fil);
-    u8* image = size >= 512 && size <= GBA_FW_MAX_SIZE ? (u8*)malloc(size) : nullptr;
-    if (!image)
+    size = info.fsize;
+    if (size < 512 || size > GBA_FW_MAX_SIZE)
     {
-        f_close(&fil);
-        error = TT("Too big, or not enough memory", "文件太大或者内存不够");
+        error = TT("The file's size is wrong for a firmware", "文件大小不对，不像固件");
         return nullptr;
     }
-    UINT got = 0;
-    bool ok = f_read(&fil, image, size, &got) == FR_OK && got == size;
-    f_close(&fil);
-    if (!ok)
+    GbaFwSource* image = strncmp(path, "gba:", 4) == 0 ? gbaFw_readFile(path) : gbaFw_openFile(path);
+    if (!image)
     {
-        free(image);
+        error = strncmp(path, "gba:", 4) == 0
+            ? TT("Not enough memory to hold it: copy it to the DS card", "内存不够放下它：请复制到 DS 卡上再选")
+            : TT("Can't read the file", "读文件出错");
+        return nullptr;
+    }
+    u8 header[512], mainHeader[512];
+    bool readOk = image->Read(0, header, 512);
+    bool haveMain = size > GBA_FW_RESCUE_OFFSET + 512 && image->Read(GBA_FW_RESCUE_OFFSET, mainHeader, 512);
+    if (!readOk)
+    {
+        delete image;
         error = TT("Can't read the file", "读文件出错");
         return nullptr;
     }
-    GbaFwHeader boot = gbaFw_parseHeader(image);
+    GbaFwHeader boot = gbaFw_parseHeader(header);
     error = nullptr;
     if (!boot.superFw || boot.size != size)
         error = TT("Not a SuperFW firmware", "不是 SuperFW 固件");
     else if (strcmp(boot.variant, "Chis") != 0)
         error = TT("Not for the SuperChis", "不是 SuperChis 版的固件");
-    else if (!gbaFw_checksumOk(image, size))
+    else if (!gbaFw_checksumOkSource(*image, 0, size))
         error = TT("The file is damaged (checksum)", "文件损坏（校验不对）");
-    else if (!boot.rescueVersion || size <= GBA_FW_RESCUE_OFFSET + 512)
+    else if (!boot.rescueVersion || !haveMain)
         error = TT("No rescue loader in it (needs Longge SC v0.59 or later)", "没有救砖程序（要 Longge SC v0.59 以后的版本）");
     else
     {
-        GbaFwHeader main = gbaFw_parseHeader(image + GBA_FW_RESCUE_OFFSET);
+        GbaFwHeader main = gbaFw_parseHeader(mainHeader);
         if (!main.superFw || !main.longgeVersion || main.size < 512
             || GBA_FW_RESCUE_OFFSET + main.size > size
-            || !gbaFw_checksumOk(image + GBA_FW_RESCUE_OFFSET, main.size))
+            || !gbaFw_checksumOkSource(*image, GBA_FW_RESCUE_OFFSET, main.size))
             error = TT("Its main firmware is damaged", "里面的主固件损坏");
     }
     if (error)
     {
-        free(image);
+        delete image;
         return nullptr;
     }
     return image;
@@ -1478,19 +1486,21 @@ void GbaSlotProcess::UpdateFirmware(GbaBrowser& browser)
     ui::Busy(T("Reading the file", "正在读文件"), path_name(paths[choice]));
     u32 size = 0;
     const char* error = nullptr;
-    u8* image = loadFirmware(paths[choice], size, error, _zh);
+    GbaFwSource* image = loadFirmware(paths[choice], size, error, _zh);
     UnmountGba();
     if (!image)
     {
         ui::Alert(T("Can't use this file", "这个文件不能用"), error, ui::AlertKind::Error);
         return;
     }
-    GbaFwHeader newMain = gbaFw_parseHeader(image + GBA_FW_RESCUE_OFFSET);
+    u8 newMainHeader[512];
+    image->Read(GBA_FW_RESCUE_OFFSET, newMainHeader, 512);
+    GbaFwHeader newMain = gbaFw_parseHeader(newMainHeader);
 
     // the card: a rescue loader that stays, and sectors that fit
     if (!FlashReady())
     {
-        free(image);
+        delete image;
         return;
     }
     ui::Busy(T("Reading the flash", "正在读闪存"));
@@ -1507,7 +1517,7 @@ void GbaSlotProcess::UpdateFirmware(GbaBrowser& browser)
                    "卡里还没有救砖程序：先在卡上自己升级一次（v0.59 以后）");
     if (refuse)
     {
-        free(image);
+        delete image;
         ui::Alert(T("Not updating", "不升级"), refuse, ui::AlertKind::Warning);
         return;
     }
@@ -1522,7 +1532,7 @@ void GbaSlotProcess::UpdateFirmware(GbaBrowser& browser)
         || !ui::Confirm(T("Sure? Keep the power on", "真的升级？中途别断电"),
             path_name(paths[choice]), T("Yes, update", "确定升级"), T("Cancel", "取消"), true))
     {
-        free(image);
+        delete image;
         return;
     }
 
@@ -1531,7 +1541,7 @@ void GbaSlotProcess::UpdateFirmware(GbaBrowser& browser)
     FileResult copied = gbaFlash_backup(GBA_FW_MAX_SIZE, backup, sizeof(backup), &browser);
     if (copied != FileResult::Ok)
     {
-        free(image);
+        delete image;
         ui::Alert(T("Flash copy failed, not updating", "闪存备份失败，不升级"), GbaBrowser::ResultText(copied),
             ui::AlertKind::Error);
         return;
@@ -1541,8 +1551,8 @@ void GbaSlotProcess::UpdateFirmware(GbaBrowser& browser)
         { "Erasing", "Writing", "Checking" },
         { "擦除", "写入", "校验" } };
     browser.SetOperation(T("Updating the firmware", "正在升级固件"), false);
-    GbaFwUpdateResult result = gbaFw_writeMain(image, newMain.size, flash, &browser, steps[_zh ? 1 : 0]);
-    free(image);
+    GbaFwUpdateResult result = gbaFw_writeMain(*image, newMain.size, flash, &browser, steps[_zh ? 1 : 0]);
+    delete image;
     if (result == GbaFwUpdateResult::Ok)
     {
         _cart = GbaCart::Detect();
@@ -1750,10 +1760,10 @@ void GbaSlotProcess::RescueFirmware(GbaBrowser& browser)
     static char paths[7][FILE_PATH_MAX];
     ui::Busy(T("Looking for .fw files", "正在找 .fw 文件"));
     int count = FindFirmwareFiles(paths, 7);
-    UnmountGba();
     ui::EndPanel();
     if (!count)
     {
+        UnmountGba();
         ui::Alert(T("No .fw file", "没找到 .fw 文件"),
             T("Put it in the DS card root or /_pico/longge", "放到 DS 卡的根目录或 /_pico/longge"), ui::AlertKind::Warning);
         return;
@@ -1768,12 +1778,15 @@ void GbaSlotProcess::RescueFirmware(GbaBrowser& browser)
     }
     int choice = ui::Choose(T("Which firmware?", "用哪个固件？"), options, count);
     if (choice < 0)
+    {
+        UnmountGba();
         return;
+    }
 
     ui::Busy(T("Reading the file", "正在读文件"), path_name(paths[choice]));
     u32 size = 0;
     const char* error = nullptr;
-    u8* image = loadFirmware(paths[choice], size, error, _zh);
+    GbaFwSource* image = loadFirmware(paths[choice], size, error, _zh);
     UnmountGba();
     ui::EndPanel();
     if (!image)
@@ -1789,7 +1802,7 @@ void GbaSlotProcess::RescueFirmware(GbaBrowser& browser)
         || !ui::Confirm(T("Sure? Don't turn off or pull the card", "真的写？中途别关机、别拔卡"),
             path_name(paths[choice]), T("Yes, write", "确定写入"), T("Cancel", "取消"), true))
     {
-        free(image);
+        delete image;
         return;
     }
 
@@ -1797,8 +1810,8 @@ void GbaSlotProcess::RescueFirmware(GbaBrowser& browser)
         { "Erasing", "Writing", "Checking" },
         { "擦除", "写入", "校验" } };
     browser.SetOperation(T("Writing the firmware", "正在写入固件"), false);
-    GbaFwUpdateResult result = gbaFw_writeFull(image, size, flash, &browser, steps[_zh ? 1 : 0]);
-    free(image);
+    GbaFwUpdateResult result = gbaFw_writeFull(*image, size, flash, &browser, steps[_zh ? 1 : 0]);
+    delete image;
     if (result == GbaFwUpdateResult::Ok)
     {
         _cart = GbaCart::Detect();

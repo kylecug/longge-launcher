@@ -166,7 +166,8 @@ private:
     int _oldDx = 0;
     u16 _oldVofs = 0;
     BrowserPage _lastPage = BrowserPage::NdsSd;
-    int _lastPathLength = 0;
+    char _lastPath[260] = "";
+    int _oldBarY = -1; // where the old list's selection bar was (-1: none)
     bool _haveShown = false;
 
     Slot _slots[16];

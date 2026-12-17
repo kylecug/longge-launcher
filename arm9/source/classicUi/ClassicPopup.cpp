@@ -715,11 +715,35 @@ namespace
                 *b = (*b & 0xF0) | color;
         }
 
+        // a filled box, a byte (two pixels) at a time: the window is drawn again on every frame the
+        // selection moves, so this has to be quick or the repeat of a held key crawls
         void Rect(int x, int y, int w, int h, int color) const
         {
-            for (int yy = y; yy < y + h; yy++)
-                for (int xx = x; xx < x + w; xx++)
-                    Pixel(xx, yy, color);
+            int x1 = std::min(x + w, tw * 8);
+            int y1 = std::min(y + h, th * 8);
+            x = std::max(x, 0);
+            y = std::max(y, 0);
+            if (x >= x1 || y >= y1)
+                return;
+            const u8 pair = (u8)(color | (color << 4));
+            for (int yy = y; yy < y1; yy++)
+            {
+                u8* row = tiles + (yy >> 3) * tw * 32 + (yy & 7) * 4;
+                int xx = x;
+                if (xx & 1)
+                {
+                    u8* b = row + (xx >> 3) * 32 + ((xx & 7) >> 1);
+                    *b = (*b & 0x0F) | (color << 4);
+                    xx++;
+                }
+                for (; xx + 1 < x1; xx += 2)
+                    row[(xx >> 3) * 32 + ((xx & 7) >> 1)] = pair;
+                if (xx < x1)
+                {
+                    u8* b = row + (xx >> 3) * 32 + ((xx & 7) >> 1);
+                    *b = (*b & 0xF0) | color;
+                }
+            }
         }
 
         // the coverage strip at (x, y): level4 or level3 of the colour ramp starting at base

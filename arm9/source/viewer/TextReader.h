@@ -120,6 +120,9 @@ private:
     void SaveBook();
     void ApplyEncoding();
     void Relayout();
+    void Rotate(int rotation);
+    void SyncIndex();
+    void FinishSync();
     void SaveAsUtf8();
 
     ViewerScreen& _top;
@@ -146,6 +149,10 @@ private:
     std::vector<Chapter> _chapters;
     u32 _indexPos = 0;
     bool _indexDone = false;
+    // after a quarter turn the page is shown at once, from where it was, and the page numbers follow
+    // when the layout of the book has caught up to that place
+    bool _syncPending = false;
+    u32 _syncOffset = 0;
     Line _lineBuf[24];
 
     u32 _page = 0;            // page on the first screen

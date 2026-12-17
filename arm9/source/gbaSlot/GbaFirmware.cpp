@@ -5,6 +5,7 @@
 #include "common.h"
 #include <string.h>
 #include <stdlib.h>
+#include <new>
 #include "core/mini-printf.h"
 #include "VBlank.h"
 #include "fat/ff.h"
@@ -73,6 +74,111 @@ static void checksumStart(SHA256_State* st, const u8* header)
     sha256_transform(st, header, HDR_CHECKSUM);
     sha256_transform(st, kZero, 16);
     sha256_transform(st, header + HDR_MAGIC, 512 - HDR_MAGIC);
+}
+
+namespace
+{
+class FileSource : public GbaFwSource
+{
+public:
+    FIL fil = {};
+    ~FileSource() { f_close(&fil); }
+    bool Read(u32 offset, void* dst, u32 size) override
+    {
+        UINT got = 0;
+        if (f_lseek(&fil, offset) != FR_OK || f_read(&fil, dst, size, &got) != FR_OK)
+            return false;
+        if (got == size)
+            return true;
+        // the odd last byte of an image is written as a halfword: the rest reads as zero
+        if (offset + got != f_size(&fil))
+            return false;
+        memset((u8*)dst + got, 0, size - got);
+        return true;
+    }
+};
+
+class RamSource : public GbaFwSource
+{
+public:
+    u8* data = nullptr;
+    u32 size = 0;
+    ~RamSource() { free(data); }
+    bool Read(u32 offset, void* dst, u32 n) override
+    {
+        if (offset > size || offset + n > size + 1)
+            return false;
+        u32 have = size - offset < n ? size - offset : n;
+        memcpy(dst, data + offset, have);
+        memset((u8*)dst + have, 0, n - have);
+        return true;
+    }
+};
+
+}
+
+GbaFwSource* gbaFw_openFile(const char* path)
+{
+    FileSource* source = new (std::nothrow) FileSource();
+    if (!source)
+        return nullptr;
+    if (f_open(&source->fil, path, FA_READ) != FR_OK)
+    {
+        delete source; // f_close on a FIL that never opened is refused harmlessly
+        return nullptr;
+    }
+    return source;
+}
+
+GbaFwSource* gbaFw_readFile(const char* path)
+{
+    FIL fil;
+    if (f_open(&fil, path, FA_READ) != FR_OK)
+        return nullptr;
+    RamSource* source = new (std::nothrow) RamSource();
+    u32 size = f_size(&fil);
+    if (!source || !(source->data = (u8*)malloc(size)))
+    {
+        delete source;
+        f_close(&fil);
+        return nullptr;
+    }
+    UINT got = 0;
+    bool ok = f_read(&fil, source->data, size, &got) == FR_OK && got == size;
+    f_close(&fil);
+    source->size = size;
+    if (!ok)
+    {
+        delete source;
+        return nullptr;
+    }
+    return source;
+}
+
+bool gbaFw_checksumOkSource(GbaFwSource& source, u32 base, u32 size)
+{
+    u8 header[512];
+    if (size < 512 || !source.Read(base, header, 512) || read32(header + HDR_SIZE) != size)
+        return false;
+    SHA256_State st;
+    checksumStart(&st, header);
+    u8* chunk = (u8*)malloc(4096);
+    if (!chunk)
+        return false;
+    bool ok = true;
+    for (u32 off = 512; off < size && ok; off += 4096)
+    {
+        u32 n = size - off < 4096 ? size - off : 4096;
+        ok = source.Read(base + off, chunk, n);
+        if (ok)
+            sha256_transform(&st, chunk, n);
+    }
+    free(chunk);
+    if (!ok)
+        return false;
+    u8 hash[32];
+    sha256_finalize(&st, hash);
+    return memcmp(hash, header + HDR_CHECKSUM, 16) == 0;
 }
 
 bool gbaFw_checksumOk(const u8* image, u32 size)
@@ -234,12 +340,19 @@ static bool verify(u32 offset, const u8* src, u32 size)
     return true;
 }
 
-GbaFwUpdateResult gbaFw_writeMain(const u8* image, u32 mainSize, const GbaFlashInfo& flash,
+GbaFwUpdateResult gbaFw_writeMain(GbaFwSource& image, u32 mainSize, const GbaFlashInfo& flash,
     IFileProgress* progress, const char* const* stepNames)
 {
-    const u8* main = image + GBA_FW_RESCUE_OFFSET;
     const u32 base = GBA_FW_RESCUE_OFFSET;
     mainSize = (mainSize + 1) & ~1;
+    // the pieces come from the source: read the header first, and the buffer, before anything is erased
+    u8* chunk = (u8*)malloc(16 * 1024);
+    u8 header[512];
+    if (!chunk || !image.Read(base, header, 512))
+    {
+        free(chunk);
+        return GbaFwUpdateResult::WriteError;
+    }
     const u32 sectors = (mainSize + flash.blockSize - 1) / flash.blockSize;
     GbaFwUpdateResult result = GbaFwUpdateResult::Ok;
 
@@ -268,13 +381,13 @@ GbaFwUpdateResult gbaFw_writeMain(const u8* image, u32 mainSize, const GbaFlashI
             progress->Progress(stepNames[1], off, mainSize, 1, 3);
             setMode(SC_MODE_FLASH_WE);
             u32 n = mainSize - off < step ? mainSize - off : step;
-            if (!program(base + off, main + off, n, flash.writeBuffer))
+            if (!image.Read(base + off, chunk, n) || !program(base + off, chunk, n, flash.writeBuffer))
             {
                 result = GbaFwUpdateResult::WriteError;
                 break;
             }
         }
-        if (result == GbaFwUpdateResult::Ok && !program(base, main, 512, flash.writeBuffer))
+        if (result == GbaFwUpdateResult::Ok && !program(base, header, 512, flash.writeBuffer))
             result = GbaFwUpdateResult::WriteError;
     }
 
@@ -283,12 +396,14 @@ GbaFwUpdateResult gbaFw_writeMain(const u8* image, u32 mainSize, const GbaFlashI
     {
         setMode(SC_MODE_FLASH);
         flashReset();
-        const u32 step = 64 * 1024;
+        const u32 step = 16 * 1024;
         for (u32 off = 0; off < mainSize; off += step)
         {
             progress->Progress(stepNames[2], off, mainSize, 2, 3);
             u32 n = mainSize - off < step ? mainSize - off : step;
-            if (!verify(base + off, main + off, n))
+            // the file is read with the flash in its read mode: reading the card's SD is not
+            // possible with the GBA bus on the flash, so a file source must be on the DS card
+            if (!image.Read(base + off, chunk, n) || !verify(base + off, chunk, n))
             {
                 result = GbaFwUpdateResult::VerifyError;
                 break;
@@ -297,6 +412,7 @@ GbaFwUpdateResult gbaFw_writeMain(const u8* image, u32 mainSize, const GbaFlashI
     }
     flashReset();
     setMode(SC_MODE_FLASH);
+    free(chunk);
     return result;
 }
 
@@ -404,7 +520,7 @@ FileResult gbaFlash_backup(u32 size, char* path, int pathSize, IFileProgress* pr
     return result;
 }
 
-GbaFwUpdateResult gbaFw_writeFull(const u8* image, u32 size, const GbaFlashInfo& flash,
+GbaFwUpdateResult gbaFw_writeFull(GbaFwSource& image, u32 size, const GbaFlashInfo& flash,
     IFileProgress* progress, const char* const* stepNames)
 {
     size = (size + 1) & ~1;
@@ -413,6 +529,13 @@ GbaFwUpdateResult gbaFw_writeFull(const u8* image, u32 size, const GbaFlashInfo&
     const u32 sectors = (size + flash.blockSize - 1) / flash.blockSize;
     if (sectors * flash.blockSize > GBA_FW_MAX_SIZE)
         return GbaFwUpdateResult::EraseError; // the NOR table and games start there
+    u8* chunk = (u8*)malloc(16 * 1024);
+    u8 header[512];
+    if (!chunk || !image.Read(0, header, 512))
+    {
+        free(chunk);
+        return GbaFwUpdateResult::WriteError;
+    }
     GbaFwUpdateResult result = GbaFwUpdateResult::Ok;
 
     GbaCart::ClaimSlot();
@@ -440,14 +563,14 @@ GbaFwUpdateResult gbaFw_writeFull(const u8* image, u32 size, const GbaFlashInfo&
             progress->Progress(stepNames[1], off, size, 1, 3);
             setMode(SC_MODE_FLASH_WE);
             u32 n = size - off < step ? size - off : step;
-            if (!program(off, image + off, n, flash.writeBuffer))
+            if (!image.Read(off, chunk, n) || !program(off, chunk, n, flash.writeBuffer))
             {
                 result = GbaFwUpdateResult::WriteError;
                 break;
             }
         }
         setMode(SC_MODE_FLASH_WE);
-        if (result == GbaFwUpdateResult::Ok && !program(0, image, 512, flash.writeBuffer))
+        if (result == GbaFwUpdateResult::Ok && !program(0, header, 512, flash.writeBuffer))
             result = GbaFwUpdateResult::WriteError;
     }
 
@@ -456,12 +579,12 @@ GbaFwUpdateResult gbaFw_writeFull(const u8* image, u32 size, const GbaFlashInfo&
     {
         setMode(SC_MODE_FLASH);
         flashReset();
-        const u32 step = 64 * 1024;
+        const u32 step = 16 * 1024;
         for (u32 off = 0; off < size; off += step)
         {
             progress->Progress(stepNames[2], off, size, 2, 3);
             u32 n = size - off < step ? size - off : step;
-            if (!verify(off, image + off, n))
+            if (!image.Read(off, chunk, n) || !verify(off, chunk, n))
             {
                 result = GbaFwUpdateResult::VerifyError;
                 break;
@@ -470,5 +593,6 @@ GbaFwUpdateResult gbaFw_writeFull(const u8* image, u32 size, const GbaFlashInfo&
     }
     flashReset();
     setMode(SC_MODE_FLASH);
+    free(chunk);
     return result;
 }

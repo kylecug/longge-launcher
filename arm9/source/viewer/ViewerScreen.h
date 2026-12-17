@@ -32,8 +32,12 @@ public:
     vgfx::Canvas8 Front() const { return Canvas(_buffers[_front]); }
     /// The other layer, where the next page is drawn before it slides in.
     vgfx::Canvas8 Back() const { return Canvas(_buffers[_front ^ 1]); }
-    /// The menu layer (bottom screen only).
-    vgfx::Canvas8 Menu() const { return Canvas(_menuBuffer); }
+    /// The menu layer (bottom screen only), the one to draw on: it is not the one on show. Two
+    /// are kept and swapped after a draw, so a menu drawn again never shows half done.
+    vgfx::Canvas8 Menu() const { return Canvas(_menuBuffers[_menuFront ^ 1]); }
+    void SwapMenu() { _menuFront ^= 1; }
+    /// Both menu layers transparent.
+    void ClearMenu();
     void SwapLayers() { _front ^= 1; }
 
     /// Smooth scrolling: the page layer is a 256 row ring that wraps, shown from row \p y.
@@ -58,7 +62,8 @@ private:
     bool _main = true;
     Rotation _rotation = Rotation::None;
     u8* _buffers[2] = { nullptr, nullptr };
-    u8* _menuBuffer = nullptr;
+    u8* _menuBuffers[2] = { nullptr, nullptr };
+    int _menuFront = 0;
     int _front = 0;
     int _scrollY = 0;
     bool _ring = false;

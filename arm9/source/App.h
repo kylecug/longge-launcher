@@ -89,6 +89,7 @@ private:
     /// @brief Whether A was pressed while SELECT was held, which makes the
     ///        press the random game chord rather than a change of layout.
     bool _selectChordUsed = true;
+    bool _startOpens = false;
 
     /// Whether the fade the launcher opens with is still running. A member
     /// rather than a local of the loop because the screenshot shortcut has to

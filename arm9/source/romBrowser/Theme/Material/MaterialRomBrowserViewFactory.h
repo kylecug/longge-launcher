@@ -12,6 +12,7 @@
 #include "romBrowser/views/DenseListItemView.h"
 #include "romBrowser/views/SelectionHighlights.h"
 #include "romBrowser/views/SpriteHighlights.h"
+#include "romBrowser/views/TopClockView.h"
 
 class MaterialColorScheme;
 class IFontRepository;
@@ -83,9 +84,18 @@ public:
             themeFileIconFactory, this, vblankTextureLoader, &viewModel->GetCoverRepository());
     }
 
+    // the classic screen's top: the clock and the week at the left, a cover (when the game has
+    // one) at the right, the game's card under both
+    SharedPtr<View> CreateTopClockView() const override
+    {
+        auto view = TopClockView::CreateShared(_materialColorScheme, _fontRepository);
+        view->SetPosition(14, 10);
+        return view;
+    }
+
     Point GetTopCoverPosition() const override
     {
-        return Point(75, 18);
+        return Point(142, 12);
     }
 
     TopStripElementLayout GetTopLaunchInfoLayout() const override

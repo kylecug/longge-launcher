@@ -58,7 +58,9 @@
 #define R_BG3HOFS           (*(vu16*)0x0400001C)
 #define R_BG3VOFS           (*(vu16*)0x0400001E)
 #define R_WIN0H             (*(vu16*)0x04000040)
+#define R_WIN1H             (*(vu16*)0x04000042)
 #define R_WIN0V             (*(vu16*)0x04000044)
+#define R_WIN1V             (*(vu16*)0x04000046)
 #define R_WININ             (*(vu16*)0x04000048)
 #define R_WINOUT            (*(vu16*)0x0400004A)
 #define R_BLDCNT            (*(vu16*)0x04000050)
@@ -270,6 +272,8 @@ void ClassicBrowserView::SetViewModel(const SharedPtr<RomBrowserViewModel>& view
 {
     // where the old list was scrolled to (the scroll registers can't be read back)
     const u16 oldVofs = (u16)(((_scrollFx >> 4) - kListTop) & 255);
+    const int oldBarY = _count > 0
+        ? std::clamp(kListTop + (_barFx >> 4) - (_scrollFx >> 4), kListTop, kListBottom - _rowH) : -1;
     ResetSlots();
     _viewModel = viewModel;
     _count = viewModel.IsValid() ? (int)viewModel->GetFileInfoManager().GetItemCount() : 0;
@@ -288,29 +292,31 @@ void ClassicBrowserView::SetViewModel(const SharedPtr<RomBrowserViewModel>& view
     _marquee = 0;
     _marqueeWait = 0;
 
-    // the old list, as it is on screen, onto BG1, to be pushed out by the new one
-    if (_haveShown)
+    // which way it comes in: a later page or a deeper folder from the right. Only a page or a
+    // folder that really changed is a push: the same folder read again (after a delete, a paste)
+    // just takes its place
+    BrowserPage page = _controller->GetPage();
+    const TCHAR* path = _controller->GetCurrentPath();
+    if (!path)
+        path = "";
+    const bool changed = page != _lastPage || strncmp(path, _lastPath, sizeof(_lastPath) - 1) != 0;
+    if (_haveShown && changed)
     {
+        // the old list, as it is on screen, onto BG1, to be pushed out by the new one
         dma_ntrCopy32(3, (const void*)LIST_TILES, (void*)(0x06000000 + OLD_TILE_BASE * 0x4000), 1024 * 32);
         dma_ntrCopy32(3, (const void*)LIST_MAP, (void*)(0x06000000 + OLD_MAP_BASE * 0x800), 32 * 32 * 2);
         _oldVofs = oldVofs;
-    }
-
-    // which way it comes in: a later page or a deeper folder from the right
-    BrowserPage page = _controller->GetPage();
-    const TCHAR* path = _controller->GetCurrentPath();
-    int pathLength = path ? strlen(path) : 0;
-    if (_haveShown)
-    {
+        _oldBarY = oldBarY;
         if (page != _lastPage)
             _slideDir = (int)page > (int)_lastPage ? 1 : -1;
         else
-            _slideDir = pathLength >= _lastPathLength ? 1 : -1;
+            _slideDir = strlen(path) >= strlen(_lastPath) ? 1 : -1;
         _slideFrame = 0;
     }
     _haveShown = true;
     _lastPage = page;
-    _lastPathLength = pathLength;
+    strncpy(_lastPath, path, sizeof(_lastPath) - 1);
+    _lastPath[sizeof(_lastPath) - 1] = 0;
     _pageKey = 0xFFFFFFFF;
 
     // clear the ring: every row is drawn again as it comes into view
@@ -334,11 +340,9 @@ void ClassicBrowserView::RenderRow(Slot& slot)
     if (row < 0 || row >= _count || !_viewModel.IsValid())
         return;
     const auto& item = _viewModel->GetFileInfoManager().GetItem(row);
+    // always the file's own name, whatever the type (a game's title is on the top screen)
     char16_t name[128];
-    if (slot.title[0])
-        memcpy(name, slot.title, sizeof(slot.title));
-    else
-        classic::Utf8To16(item.GetFileName(), name, 128);
+    classic::Utf8To16(item.GetFileName(), name, 128);
 
     classic::Coverage cov { sRowCoverage, 256, 16 };
     cov.Clear();
@@ -474,8 +478,6 @@ void ClassicBrowserView::UpdateRows()
         rtos_restoreIrqs(irqs);
         if (icon)
             slot.icon.reset(icon);
-        if (titleReady && slot.title[0])
-            slot.dirty = true;
         if (slot.dirty)
             RenderRow(slot);
     }
@@ -702,9 +704,7 @@ void ClassicBrowserView::UpdatePage()
         key = key * 31 + (u8)*p;
     if (_listRight < 246 && _count > 0)
     {
-        const Slot& slot = _slots[_selected & 15];
         key = key * 31 + (u32)_selected;
-        key = key * 31 + (slot.row == _selected && slot.title[0] ? 1 : 0);
         key = key * 31 + (_viewModel->GetFileInfoManager().IsFileInfoLoaded(_selected) ? 1 : 0);
     }
     if (key == _pageKey)
@@ -881,12 +881,8 @@ void ClassicBrowserView::DrawPage()
         PageRect(page, px + pw - 1, 21, 1, 150, C_FG);
         auto& manager = _viewModel->GetFileInfoManager();
         const auto& item = manager.GetItem(_selected);
-        const Slot& slot = _slots[_selected & 15];
         char16_t title[128];
-        if (slot.row == _selected && slot.title[0])
-            memcpy(title, slot.title, sizeof(slot.title));
-        else
-            classic::Utf8To16(item.GetFileName(), title, 128);
+        classic::Utf8To16(item.GetFileName(), title, 128);
         const int lineH = classic::LineHeight(_barFont) + 2;
         int y = 62;
         // the title over up to three lines
@@ -1096,7 +1092,7 @@ void ClassicBrowserView::Draw(GraphicsContext& graphicsContext)
     }
 
     // the selected item's icon at full size in the information panel
-    if (_listRight < 246 && _count > 0 && _popup == Popup::None)
+    if (_listRight < 246 && _count > 0 && _popup == Popup::None && _slideFrame < 0)
     {
         Slot& slot = _slots[_selected & 15];
         if (slot.row == _selected && slot.icon)
@@ -1116,7 +1112,8 @@ void ClassicBrowserView::Draw(GraphicsContext& graphicsContext)
     barColors[5] = classic::Mix(sel, classic::kBlack, 2);
     barColors[6] = classic::Mix(sel, classic::kBlack, 4);
     barColors[7] = classic::Mix(t.hiBlend, classic::kBlack, 1);
-    if (_count > _visibleRows)
+    // (during a push the thumb waits: the sprites are cut to the two lists' areas by the windows)
+    if (_count > _visibleRows && _slideFrame < 0)
     {
         const int track = kListBottom - kListTop - 4;
         int thumb = std::max(8, track * _visibleRows / _count);
@@ -1128,7 +1125,7 @@ void ClassicBrowserView::Draw(GraphicsContext& graphicsContext)
         for (int i = 0; i < pieces; i++)
         {
             int py = std::min(y + i * 8, y + thumb - 8);
-            OamBuilder::OamWithSize<8, 8>(TRACK_X + dx, py, _thumbVramOffset >> 7)
+            OamBuilder::OamWithSize<8, 8>(TRACK_X, py, _thumbVramOffset >> 7)
                 .WithPalette16(rowPal).WithPriority(2).Build(oams[i]);
         }
     }
@@ -1143,6 +1140,17 @@ void ClassicBrowserView::Draw(GraphicsContext& graphicsContext)
         for (int i = 0; i < 8; i++)
         {
             OamBuilder::OamWithSize<32, 16>(LIST_X + i * 32 + dx, y, (_barVramOffset + i * 256) >> 7)
+                .WithPalette16(rowPal).WithPriority(3).Build(oams[i]);
+        }
+    }
+    // the old list's selection bar, pushed out with its list
+    if (_slideFrame >= 0 && _oldBarY >= 0)
+    {
+        u32 rowPal = graphicsContext.GetPaletteManager().AllocRow(DirectPalette(barColors), _oldBarY, _oldBarY + _rowH);
+        auto oams = oamManager.AllocOams(8);
+        for (int i = 0; i < 8; i++)
+        {
+            OamBuilder::OamWithSize<32, 16>(LIST_X + i * 32 + _oldDx, _oldBarY, (_barVramOffset + i * 256) >> 7)
                 .WithPalette16(rowPal).WithPriority(3).Build(oams[i]);
         }
     }
@@ -1212,12 +1220,27 @@ void ClassicBrowserView::VBlank()
     }
     if (_slideFrame >= 0)
     {
-        // the push: the old list on BG1 next to the new one, both kept to the list's width
-        R_WIN0H = (u16)((0 << 8) | (_listRight + 2));
+        // the push: the old list on BG1 next to the new one. A layer is 256 wide and wraps, so
+        // each list is cut to where its own content is: the new one in window 0 (with the
+        // sprites), the old one in window 1, and nothing of either anywhere else
+        auto span = [this] (int shift, u16& reg)
+        {
+            int lo = std::max(0, shift);
+            int hi = std::min(_listRight + 2, shift + _listRight + 2);
+            reg = lo < hi ? (u16)((lo << 8) | hi) : (u16)((255 << 8) | 255);
+        };
+        u16 h0, h1;
+        span(_slideDx, h0);
+        span(_oldDx, h1);
+        R_WIN0H = h0;
+        R_WIN1H = h1;
+        R_WIN1V = (kListTop << 8) | kListBottom;
+        R_WININ = 0x3A39;   // window 0: BG0 BG3 sprites; window 1: BG1 BG3 sprites
+        R_WINOUT = 0x2C;    // elsewhere: the page only, no sprites
         R_BG1CNT = BGCNT(2, OLD_TILE_BASE, OLD_MAP_BASE);
         R_BG1HOFS = (u16)(-_oldDx);
         R_BG1VOFS = _oldVofs;
-        R_WINOUT = 0x3C;
+        dispcnt |= 0x4000;
     }
     else
     {

@@ -32,6 +32,25 @@ struct GbaFwHeader
     u16 rescueVersion = 0;   // 0: no rescue loader in front
 };
 
+/// @brief Where a firmware image is read from while it is checked and written: the file is read
+///        piece by piece (the whole 2 MiB image won't always fit the DS's main memory), or held in RAM
+///        when it comes from a card that is unmounted before the write.
+class GbaFwSource
+{
+public:
+    virtual ~GbaFwSource() {}
+    virtual bool Read(u32 offset, void* dst, u32 size) = 0;
+};
+
+/// @brief A source on a mounted file (opened here, closed with the source). NULL: can't open.
+GbaFwSource* gbaFw_openFile(const char* path);
+
+/// @brief A source holding the whole file in RAM (read here). NULL: can't read it or no memory.
+GbaFwSource* gbaFw_readFile(const char* path);
+
+/// @brief The same as gbaFw_checksumOk, over size bytes of the source from base.
+bool gbaFw_checksumOkSource(GbaFwSource& source, u32 base, u32 size);
+
 /// @brief What firmware a header (512 bytes) describes.
 GbaFwHeader gbaFw_parseHeader(const u8* header);
 
@@ -71,12 +90,12 @@ enum class GbaFwUpdateResult
 ///        the flash: erase, write (its header last), read back. The caller has
 ///        checked everything. progress gets stepNames[0..2] (erase, write,
 ///        check) as the name, and its answer is ignored: it cannot stop.
-GbaFwUpdateResult gbaFw_writeMain(const u8* image, u32 mainSize, const GbaFlashInfo& flash,
+GbaFwUpdateResult gbaFw_writeMain(GbaFwSource& image, u32 mainSize, const GbaFlashInfo& flash,
     IFileProgress* progress, const char* const* stepNames);
 
 /// @brief Rescue: writes the whole image (rescue loader, header and all) from the start of the
 ///        flash, with no regard for what the card holds now. For a card whose start was erased
 ///        and that nothing recognises any more. Erase, write (the first 512 bytes last), read
 ///        back. Never past GBA_FW_MAX_SIZE, so the NOR games stay.
-GbaFwUpdateResult gbaFw_writeFull(const u8* image, u32 size, const GbaFlashInfo& flash,
+GbaFwUpdateResult gbaFw_writeFull(GbaFwSource& image, u32 size, const GbaFlashInfo& flash,
     IFileProgress* progress, const char* const* stepNames);

@@ -49,8 +49,15 @@ enum ColorSet : u32
     COLOR_DIGITS = 1,
     COLOR_TEXT,
     COLOR_WEEKEND,
-    COLOR_TODAY
+    COLOR_TODAY,
+    COLOR_ON_TODAY,   // text on the accent: from the accent to its contrast colour
+    COLOR_RULE        // the hairline under the time
 };
+
+// the week strip
+#define CHIP_Y              55
+#define CHIP_HEIGHT         32
+#define RULE_Y              51
 
 TopClockView::TopClockView(const MaterialColorScheme* materialColorScheme, const IFontRepository* fontRepository)
     : _materialColorScheme(materialColorScheme)
@@ -227,9 +234,9 @@ void TopClockView::Redraw()
     // the colon's cell is a digit's width with the colon in the middle
     DrawDigit(COLON_GLYPH, x - (DIGIT_ADVANCE - COLON_ADVANCE) / 2, 0, COLOR_DIGITS);
     x += COLON_ADVANCE;
-    DrawDigit(_now.minute / 10, x, 0, COLOR_DIGITS);
+    DrawDigit(_now.minute / 10, x, 0, COLOR_TODAY);
     x += DIGIT_ADVANCE;
-    DrawDigit(_now.minute % 10, x, 0, COLOR_DIGITS);
+    DrawDigit(_now.minute % 10, x, 0, COLOR_TODAY);
 
     // the date
     static const char* const kWeekDaysChinese[7] = { "日", "一", "二", "三", "四", "五", "六" };
@@ -243,6 +250,13 @@ void TopClockView::Redraw()
     else
         mini_snprintf(text, sizeof(text), "%s, %s %d", kWeekDaysEnglish[_now.weekDay], kMonthsEnglish[_now.month - 1], _now.day);
     DrawText(_dateFont, text, 0, DATE_Y, kWidth, false, COLOR_TEXT);
+
+    // a hairline under the date with a short accent at its start, then the week
+    for (int px = 0; px < kWidth; px++)
+        _canvas[RULE_Y * kWidth + px] = COLOR_RULE * 16 + 7;
+    for (int py = RULE_Y - 1; py <= RULE_Y; py++)
+        for (int px = 0; px < 28; px++)
+            _canvas[py * kWidth + px] = COLOR_TODAY * 16 + 15;
 
     // this week, Monday first, which may start in last month
     static const char* const kInitialsChinese[kDays] = { "一", "二", "三", "四", "五", "六", "日" };
@@ -263,13 +277,23 @@ void TopClockView::Redraw()
     for (int i = 0; i < kDays; i++)
     {
         bool today = i == todayColumn;
-        u32 colorSet = today ? COLOR_TODAY : i >= 5 ? COLOR_WEEKEND : COLOR_TEXT;
+        u32 colorSet = today ? COLOR_ON_TODAY : i >= 5 ? COLOR_WEEKEND : COLOR_TEXT;
         int columnX = i * COLUMN_WIDTH;
+        if (today)
+        {
+            // today is a rounded chip in the accent colour
+            for (int py = 0; py < CHIP_HEIGHT; py++)
+            {
+                int inset = (py == 0 || py == CHIP_HEIGHT - 1) ? 3 : (py == 1 || py == CHIP_HEIGHT - 2) ? 2 : (py == 2 || py == CHIP_HEIGHT - 3) ? 1 : 0;
+                for (int px = 1 + inset; px < COLUMN_WIDTH - 1 - inset; px++)
+                    _canvas[(CHIP_Y + py) * kWidth + columnX + px] = COLOR_TODAY * 16 + 15;
+            }
+        }
         DrawText(_initialFont, _chinese ? kInitialsChinese[i] : kInitialsEnglish[i],
-            columnX, INITIALS_Y, COLUMN_WIDTH, true, colorSet);
+            columnX, INITIALS_Y + 3, COLUMN_WIDTH, true, colorSet);
         char number[4];
         mini_snprintf(number, sizeof(number), "%d", day);
-        DrawText(today ? _todayFont : _numberFont, number, columnX, NUMBERS_Y, COLUMN_WIDTH, true, colorSet);
+        DrawText(today ? _todayFont : _numberFont, number, columnX, NUMBERS_Y + 3, COLUMN_WIDTH, true, colorSet);
         if (++day > Clock::DaysInMonth(year, month))
         {
             day = 1;
@@ -345,6 +369,8 @@ void TopClockView::VBlank()
         RgbMixer::MakeGradientPalette(palette + COLOR_TEXT * 16, background, scheme.onSurfaceVariant);
         RgbMixer::MakeGradientPalette(palette + COLOR_WEEKEND * 16, background, scheme.outline);
         RgbMixer::MakeGradientPalette(palette + COLOR_TODAY * 16, background, scheme.primary);
+        RgbMixer::MakeGradientPalette(palette + COLOR_ON_TODAY * 16, scheme.primary, scheme.onPrimary);
+        RgbMixer::MakeGradientPalette(palette + COLOR_RULE * 16, background, scheme.outline);
         mem_setVramHMapping(MEM_VRAM_H_SUB_BG_EXT_PLTT_SLOT_0123);
         _palettePending = false;
     }
