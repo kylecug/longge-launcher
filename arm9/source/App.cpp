@@ -172,13 +172,10 @@ void App::EndSplashBottom()
 
 void App::LoadTheme()
 {
+    // always the built-in theme: the classic screen draws itself, and a theme folder left in the
+    // settings from before (a custom theme's graphics) would overwrite its layers in VRAM
     ThemeInfoFactory themeInfoFactory;
-    auto themeInfo = themeInfoFactory.CreateFromThemeFolder(_appSettingsService.GetAppSettings().theme);
-    if (!themeInfo)
-    {
-        LOG_DEBUG("Failed to load theme '%s'. Using fallback theme.\n", _appSettingsService.GetAppSettings().theme.GetString());
-        themeInfo = themeInfoFactory.CreateFallbackTheme();
-    }
+    auto themeInfo = themeInfoFactory.CreateFallbackTheme();
     _theme = ThemeFactory().CreateFromThemeInfo(themeInfo.get());
     themeInfo.reset();
     // the classic theme's colours for everything still drawn from the Material scheme

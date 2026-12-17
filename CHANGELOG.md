@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v0.2.15]
+
+#### Fixed
+- An old theme folder still named in settings.json (from before the classic screen, e.g. raspberry) loaded its graphics over the classic screen's layers: only the icons and the bar were left. The built-in theme is always used now.
+
 ### [enhanced-v0.2.14]
 
 #### Fixed
