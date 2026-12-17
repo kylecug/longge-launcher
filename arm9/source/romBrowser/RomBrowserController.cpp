@@ -53,7 +53,26 @@ RomBrowserController::RomBrowserController(
 
 void RomBrowserController::NavigateToPath(const TCHAR* name)
 {
-    StringUtil::Copy(_navigatePath, name, sizeof(_navigatePath) / sizeof(_navigatePath[0]));
+    if (_page == BrowserPage::GbaSd && !strchr(name, ':'))
+    {
+        // the Supercard's card is never the default drive (the launcher's own files are read
+        // from the DS card by paths without a drive), so its folders are always named in full
+        TCHAR full[256];
+        if (!strcmp(name, ".."))
+        {
+            StringUtil::Copy(full, _cwdPath, sizeof(full) / sizeof(TCHAR));
+            TCHAR* slash = strrchr(full, '/');
+            if (slash && slash > full + 4)
+                *slash = 0;
+            else
+                StringUtil::Copy(full, "gba:/", sizeof(full) / sizeof(TCHAR));
+        }
+        else
+            path_join(full, sizeof(full) / sizeof(TCHAR), _cwdPath, name);
+        StringUtil::Copy(_navigatePath, full, sizeof(_navigatePath) / sizeof(_navigatePath[0]));
+    }
+    else
+        StringUtil::Copy(_navigatePath, name, sizeof(_navigatePath) / sizeof(_navigatePath[0]));
     _stateMachine.Fire(RomBrowserStateTrigger::Navigate);
 }
 
@@ -1384,6 +1403,7 @@ void RomBrowserController::HandleNavigateTrigger()
         // directory is read here, on the IO thread, because that is the thread
         // that owns the cwd - f_chdir below runs here too, and reading the card
         // from the main thread is unreliable.
+        bool gbaPath = !strncmp(_navigatePath, "gba:", 4);
         if (strcmp(_navigatePath, "..") == 0)
         {
             TCHAR currentPath[256];
@@ -1409,7 +1429,7 @@ void RomBrowserController::HandleNavigateTrigger()
             FILINFO fileInfo;
             if (f_stat(_navigatePath, &fileInfo) != FR_OK)
             {
-                StringUtil::Copy(_navigatePath, "/", sizeof(_navigatePath) / sizeof(_navigatePath[0]));
+                StringUtil::Copy(_navigatePath, gbaPath ? "gba:/" : "/", sizeof(_navigatePath) / sizeof(_navigatePath[0]));
             }
             else if (!(fileInfo.fattrib & AM_DIR))
             {
@@ -1417,9 +1437,19 @@ void RomBrowserController::HandleNavigateTrigger()
                 _navigateFileName[-1] = 0;
             }
         }
+        SdFolderFactory sdFolderFactory { &_fileTypeProvider };
+        if (gbaPath)
+        {
+            // listed by its full name; nothing below may read the DS card for it
+            StringUtil::Copy(_cwdPath, _navigatePath, sizeof(_cwdPath) / sizeof(TCHAR));
+            if (!strcmp(_cwdPath, "gba:"))
+                StringUtil::Copy(_cwdPath, "gba:/", sizeof(_cwdPath) / sizeof(TCHAR));
+            _newSdFolder = sdFolderFactory.CreateFromPath(_cwdPath);
+            _bgmService->UpdateBgmForFolder(nullptr);
+            return TaskResult<void>::Completed();
+        }
         f_chdir(_navigatePath);
         f_getcwd(_cwdPath, sizeof(_cwdPath) / sizeof(TCHAR));
-        SdFolderFactory sdFolderFactory { &_fileTypeProvider };
         _newSdFolder = sdFolderFactory.CreateFromPath(".");
         if (_newSdFolder)
         {
@@ -1526,6 +1556,8 @@ void RomBrowserController::BackfillFavoritePaths()
 {
     // cheap O(entries) gate: once every mark is navigable, skip the
     // O(files x entries) folder scan entirely (steady state on a big library)
+    if (!strncmp(_cwdPath, "gba:", 4))
+        return;
     if (!_sdFolder || !_gameDataService->HasUnpathedFlaggedEntry())
         return;
     bool changed = false;

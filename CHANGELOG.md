@@ -4,6 +4,11 @@
 
 ### [Unreleased]
 
+### [enhanced-v1.12.2]
+
+#### Fixed
+- The GBA SD page listed the DS card: the Supercard's card is not the default drive, so its folders are now listed and entered by their full `gba:/` names.
+
 ### [enhanced-v1.12.1]
 
 #### Fixed
