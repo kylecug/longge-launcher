@@ -10,7 +10,6 @@
 #include "settings/SettingsProcess.h"
 #include "viewer/ViewerProcess.h"
 #include "gbaSlot/GbaSlotProcess.h"
-#include "fileOps/FileOpsProcess.h"
 #include "ProcessFactory.h"
 
 namespace di = boost::di;
@@ -32,12 +31,7 @@ static auto diConfig = [] { return di::make_injector<injected_and_bound>(
     di::bind<RandomGenerator>().to((RandomGenerator&)*gRandomGenerator),
     di::bind<IAudioStreamPlayer>().to<AudioStreamPlayer>(),
     di::bind<IBgmService>().in(di::singleton).to<BgmService>(),
-#ifdef LONGGE_APP
-    // the stand-alone app keeps its own settings, so it never touches the launcher's
-    di::bind<>().to((const char*)"/_pico/longge/settings.json"),
-#else
     di::bind<>().to((const char*)"/_pico/settings.json"),
-#endif
     di::bind<IAppSettingsService>().in(di::singleton).to<JsonAppSettingsService>(),
     di::bind<IGameDataService>().in(di::singleton).to<JsonGameDataService>()
 ); };
@@ -49,4 +43,3 @@ REGISTER_PROCESS(PicoLoaderProcess);
 REGISTER_PROCESS(SettingsProcess);
 REGISTER_PROCESS(ViewerProcess);
 REGISTER_PROCESS(GbaSlotProcess);
-REGISTER_PROCESS(FileOpsProcess);

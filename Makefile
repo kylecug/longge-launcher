@@ -58,17 +58,15 @@ ARM7DIR		:= arm7
 # Build artfacts
 # --------------
 
-# The stand-alone Longge DS app ("make longge-ds") builds in its own folder
 BUILDROOT	?= build
 export BUILDROOT
-export LONGGE_APP
 
 ROM		:= $(NAME).nds
 
 # Targets
 # -------
 
-.PHONY: all clean arm9 arm7 dldipatch sdimage checklibtwl longge-ds
+.PHONY: all clean arm9 arm7 dldipatch sdimage checklibtwl
 
 all: $(ROM)
 
@@ -76,7 +74,7 @@ clean:
 	@echo "  CLEAN"
 	$(V)$(MAKE) -f Makefile.arm9 clean --no-print-directory
 	$(V)$(MAKE) -f Makefile.arm7 clean --no-print-directory
-	$(V)$(RM) $(ROM) build build-longge LONGGE_DS.nds $(SDIMAGE)
+	$(V)$(RM) $(ROM) build $(SDIMAGE)
 
 arm9: checklibtwl
 	$(V)+$(MAKE) -f Makefile.arm9 --no-print-directory
@@ -108,12 +106,6 @@ $(ROM): arm9 arm7
 		-7 $(BUILDROOT)/arm7.elf -9 $(BUILDROOT)/arm9.elf \
 		-b $(GAME_ICON) "$(GAME_FULL_TITLE)" \
 		$(NDSTOOL_ARGS)
-
-# Longge DS: a normal NDS app (start it from any launcher, DLDI or DSpico) that
-# opens on the GBA slot page and boots the cart in the GBA slot
-longge-ds:
-	$(V)+$(MAKE) --no-print-directory BUILDROOT=build-longge LONGGE_APP=1 ROM=LONGGE_DS.nds \
-		GAME_TITLE="Longge DS" GAME_SUBTITLE="GBA slot launcher" GAME_AUTHOR="kylecug"
 
 sdimage:
 	@echo "  MKFATIMG $(SDIMAGE) $(SDROOT)"

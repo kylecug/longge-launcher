@@ -5,6 +5,8 @@
 #include "core/StringUtil.h"
 #include "services/clock/Clock.h"
 #include "gui/KeySounds.h"
+#include <libtwl/sys/sysPower.h>
+#include "backlightIpc.h"
 #include "VBlank.h"
 #include "fat/ff.h"
 #include "TextReader.h"
@@ -20,8 +22,11 @@ using namespace vgfx;
 // text reader), then the classic screen's theme. Accent: a blue that reads on all of them.
 static Colors MakeTheme(u16 page, u16 panel, u16 text, u16 dim, u16 accent)
 {
+    // the text on the accent is white on a dark accent and near black on a light one
+    int brightness = (accent & 31) + ((accent >> 5) & 31) + ((accent >> 10) & 31);
+    u16 onAccent = brightness > 48 ? 0x8421 : 0xFFFF;
     return { (u16)(page | 0x8000), (u16)(text | 0x8000), (u16)(dim | 0x8000), (u16)(accent | 0x8000),
-        (u16)(panel | 0x8000), (u16)0xFFFF, (u16)(classic::Mix(panel, text, 5) | 0x8000) };
+        (u16)(panel | 0x8000), onAccent, (u16)(classic::Mix(panel, text, 5) | 0x8000) };
 }
 
 static const u16 kPageColors[8][4] =
@@ -149,6 +154,7 @@ void TextReader::LoadSettings()
     if (iniValue(buf, "full", v) && v >= 0 && v <= 1) _settings.full = v;
     if (iniValue(buf, "auto", v) && v >= 0 && v <= 4) _settings.autoTurn = v;
     if (iniValue(buf, "hz75", v) && v >= 0 && v <= 1) _settings.hz75 = v;
+    if (iniValue(buf, "screens", v) && v >= 0 && v <= 2) _settings.screens = v;
 }
 
 void TextReader::SaveSettings()
@@ -158,8 +164,9 @@ void TextReader::SaveSettings()
     if (file.Open("/_pico/reader/reader.ini", FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
         return;
     static char buf[128];
-    int n = snprintf(buf, sizeof(buf), "rotation=%d\nspacing=%d\ntheme=%d\nauto=%d\nfull=%d\nhz75=%d\n",
-        _settings.rotation, _settings.spacing, _settings.theme, _settings.autoTurn, _settings.full, _settings.hz75);
+    int n = snprintf(buf, sizeof(buf), "rotation=%d\nspacing=%d\ntheme=%d\nauto=%d\nfull=%d\nhz75=%d\nscreens=%d\n",
+        _settings.rotation, _settings.spacing, _settings.theme, _settings.autoTurn, _settings.full, _settings.hz75,
+        _settings.screens);
     u32 written;
     file.Write(buf, n, written);
     file.Close();
@@ -231,6 +238,7 @@ bool TextReader::Open(const char* path)
 
     ApplyTheme();
     ApplyRefresh();
+    ApplyScreens();
     _top.SetRotation((ViewerScreen::Rotation)_settings.rotation);
     _bottom.SetRotation((ViewerScreen::Rotation)_settings.rotation);
     _input.SetRotation(_settings.rotation);
@@ -252,6 +260,19 @@ void TextReader::ApplyEncoding()
     _indexSource.SetEncoding(e);
 }
 
+/// Both screens, or one of them: the other is switched off (its backlight) to save power. With one screen the main
+/// engine, which carries the menu, is shown on the screen picked.
+void TextReader::ApplyScreens()
+{
+    const int mode = _settings.screens;
+    _screens = mode == 0 ? 2 : 1;
+    if (mode == 1)
+        REG_POWCNT |= POWCNT_DISP_MAIN_TOP_SUB_BOTTOM;
+    else
+        REG_POWCNT &= ~POWCNT_DISP_MAIN_TOP_SUB_BOTTOM;
+    backlight_setScreens(mode != 2, mode != 1);
+}
+
 void TextReader::ApplyRefresh()
 {
     FrameRate::SetFrameUses3D(false);   // no 3D here: all the frame's lines but the blank ones are free for 75 Hz
@@ -267,6 +288,9 @@ void TextReader::ApplyTheme()
 
 void TextReader::Close()
 {
+    // both screens lit and the screens as the browser has them
+    REG_POWCNT &= ~POWCNT_DISP_MAIN_TOP_SUB_BOTTOM;
+    backlight_setScreens(true, true);
     _input.SetRotation(0);
     SaveBook();
     _renderSource.Close();
@@ -785,7 +809,7 @@ void TextReader::DrawFlowLine(int screen, int n)
 
 void TextReader::DrawOverlay()
 {
-    for (int screen = 0; screen < 2; screen++)
+    for (int screen = 0; screen < _screens; screen++)
     {
         ViewerScreen& s = screen == 0 ? FirstScreen() : SecondScreen();
         Canvas8 back = s.Back();
@@ -823,11 +847,11 @@ void TextReader::StartFlow(u32 start)
     _flBof = false;
     _flFirstKnown = false;
     // the line the place starts with comes first, then the lines the screens show
-    for (int i = 0; i < 2 * _lines + 3 && GenForward(); i++) { }
+    for (int i = 0; i < _screens * _lines + 3 && GenForward(); i++) { }
     if (_flHi < 0)
     {
         // an empty book: two clear pages
-        for (int screen = 0; screen < 2; screen++)
+        for (int screen = 0; screen < _screens; screen++)
         {
             Canvas8 canvas = (screen == 0 ? FirstScreen() : SecondScreen()).Front();
             canvas.height = 256;
@@ -843,7 +867,7 @@ void TextReader::StartFlow(u32 start)
     _targetFx = 0;
     _autoAcc = 0;
     _footerKey = 0xFFFFFFFFu;
-    for (int screen = 0; screen < 2; screen++)
+    for (int screen = 0; screen < _screens; screen++)
     {
         Canvas8 canvas = (screen == 0 ? FirstScreen() : SecondScreen()).Front();
         canvas.height = 256;
@@ -866,7 +890,7 @@ void TextReader::ScrollBy(int count)
     else
         target = (base == line * lh256 ? line + count : line + count + 1) * lh256;
     // a screenful of lines at most (a page turn is two screens' worth)
-    const int limit = (count > 1 || count < -1 ? 2 * _lines : _lines) * lh256;
+    const int limit = (count > 1 || count < -1 ? _screens * _lines : _lines) * lh256;
     if (target - _posFx > limit) target = _posFx + limit;
     if (_posFx - target > limit) target = _posFx - limit;
     _targetFx = target;
@@ -878,16 +902,16 @@ void TextReader::SmoothStep(int direction)
 {
     _flowC += direction;
     int c = _flowC;
-    while (_flHi < c + 2 * _lines + 1 && GenForward()) { }
+    while (_flHi < c + _screens * _lines + 1 && GenForward()) { }
     while (_flLo > c - 2 && GenBack()) { }
-    for (int screen = 0; screen < 2; screen++)
+    for (int screen = 0; screen < _screens; screen++)
     {
         int n = direction > 0 ? c + screen * _lines + _lines : c + screen * _lines - 1;
         DrawFlowLine(screen, n);
     }
     // the footers follow the reading: when its tenth of a percent, or its chapter, changes
     const u32 size = _renderSource.Size() ? _renderSource.Size() : 1;
-    const u32 key = (u32)((u64)FooterOffset(1) * 1000 / size) * 64 + (u32)(ChapterOfOffset(FooterOffset(1)) + 1) % 64;
+    const u32 key = (u32)((u64)FooterOffset(_screens - 1) * 1000 / size) * 64 + (u32)(ChapterOfOffset(FooterOffset(_screens - 1)) + 1) % 64;
     if (key != _footerKey)
     {
         _footerKey = key;
@@ -899,7 +923,7 @@ void TextReader::SmoothFrame()
     int lh256 = _lineHeight << 8;
     int autoSeconds = kAutoSeconds[_settings.autoTurn];
     int d = _targetFx - _posFx;
-    if (d == 0 && autoSeconds > 0 && _menuKind == MenuKind::None)
+    if (d == 0 && autoSeconds > 0 && _autoRunning && _menuKind == MenuKind::None)
     {
         // a page's height over the seconds it is given, a fraction of a row a frame
         int rate = _lines * lh256 / (int)FrameRate::Frames(autoSeconds * 60);
@@ -925,7 +949,7 @@ void TextReader::SmoothFrame()
     int c = _posFx >= 0 ? _posFx / lh256 : -((-_posFx + lh256 - 1) / lh256);
     // the ends of the book stop it: the last line lands on the bottom of the second screen
     int minC = _flFirstKnown ? _flFirstIdx : -0x7FFFFFF;
-    int maxC = _flEof ? _flHi - (2 * _lines - 1) : 0x7FFFFFF;
+    int maxC = _flEof ? _flHi - (_screens * _lines - 1) : 0x7FFFFFF;
     if (maxC < _flowC && _flEof)
         maxC = _flowC;
     int guard = 0;
@@ -1071,7 +1095,7 @@ void TextReader::Turn(int direction)
     if (_flHi < _flLo)
         return;
     // a page: the two screens' worth of lines, glided to (SuperFW scrolls its text a screenful at a time)
-    ScrollBy(direction * 2 * _lines);
+    ScrollBy(direction * _screens * _lines);
     KeySounds::Play(KeySounds::Sound::Move);
 }
 void TextReader::JumpToOffset(u32 offset)
@@ -1131,6 +1155,9 @@ void TextReader::RootRow(void* ctx, int index, char* label, u32 labelSize, char*
         case 3:
             StringUtil::Copy(label, zh ? "自动滚动" : "Auto scroll", labelSize);
             StringUtil::Copy(value, (zh ? kAutoZh : kAutoEn)[r->_settings.autoTurn], valueSize);
+            // it starts stopped: A runs and stops it
+            if (r->_settings.autoTurn > 0 && !r->_autoRunning)
+                strlcat(value, zh ? " 已暂停" : " paused", valueSize);
             break;
         case 4:
             StringUtil::Copy(label, zh ? "阅读方向" : "Orientation", labelSize);
@@ -1166,9 +1193,17 @@ void TextReader::RootRow(void* ctx, int index, char* label, u32 labelSize, char*
             StringUtil::Copy(value, r->_settings.hz75 ? "75 Hz" : "60 Hz", valueSize);
             break;
         case 10:
+        {
+            static const char* const kScreenZh[] = { "双屏", "只用上屏", "只用下屏" };
+            static const char* const kScreenEn[] = { "Both", "Top only", "Bottom only" };
+            StringUtil::Copy(label, zh ? "显示屏幕" : "Screens", labelSize);
+            StringUtil::Copy(value, (zh ? kScreenZh : kScreenEn)[r->_settings.screens], valueSize);
+            break;
+        }
+        case 11:
             StringUtil::Copy(label, zh ? "另存为 UTF-8" : "Save as UTF-8", labelSize);
             break;
-        case 11:
+        case 12:
             StringUtil::Copy(label, zh ? "关闭阅读" : "Close", labelSize);
             break;
     }
@@ -1227,7 +1262,7 @@ void TextReader::OpenMenu(MenuKind kind)
         {
             u32 size = _renderSource.Size() ? _renderSource.Size() : 1;
             _gotoPercent = (int)((u64)CurrentOffset() * 100 / size);
-            _menu.Open(T("阅读菜单", "Reader"), T("B 返回", "B back"), 12, RootRow, this, _menu.IsOpen() ? _menu.GetSelected() : 0);
+            _menu.Open(T("阅读菜单", "Reader"), T("START / B 关闭", "START / B close"), 13, RootRow, this, _menu.IsOpen() ? _menu.GetSelected() : 0);
             break;
         }
         case MenuKind::Chapters:
@@ -1294,32 +1329,28 @@ void TextReader::ActivateRoot(int row, int delta)
             }
             else
             {
+                // the menu stays: only START and B close it
                 u32 offset = (u32)((u64)_renderSource.Size() * _gotoPercent / 100);
-                _menuKind = MenuKind::None;
-                _menu.Close();
-                _menuAnim = 0;
                 JumpToOffset(offset);
             }
             break;
         }
         case 3:
             _settings.autoTurn = (_settings.autoTurn + (delta < 0 ? 4 : 1)) % 5;
+            _autoRunning = _settings.autoTurn > 0; // picked just now: it runs when the menu is closed
             _autoFrames = 0;
             SaveSettings();
             break;
         case 4:
-            _menuKind = MenuKind::None;
-            _menu.Close();
-            _menuAnim = 0;
+            // the menu stays: the page turns behind it, and the sheet is drawn again for the new screen shape
             Rotate(rotationStep(_settings.rotation, delta < 0 ? -1 : 1));
+            _bottom.ClearMenu();
             break;
         case 5:
             _settings.spacing = (_settings.spacing + (delta < 0 ? 3 : 1)) % 4;
             SaveSettings();
-            _menuKind = MenuKind::None;
-            _menu.Close();
-            _menuAnim = 0;
             Relayout();
+            _bottom.ClearMenu();
             break;
         case 6:
             _settings.theme = (_settings.theme + (delta < 0 ? READER_THEMES - 1 : 1)) % READER_THEMES;
@@ -1331,18 +1362,14 @@ void TextReader::ActivateRoot(int row, int delta)
             ApplyEncoding();
             ResetChapters(); // other characters: the chapters are looked for again
             _dirtyPosition = true;
-            _menuKind = MenuKind::None;
-            _menu.Close();
-            _menuAnim = 0;
             Relayout();
+            _bottom.ClearMenu();
             break;
         case 8:
             _settings.full = !_settings.full;
             SaveSettings();
-            _menuKind = MenuKind::None;
-            _menu.Close();
-            _menuAnim = 0;
             Relayout();
+            _bottom.ClearMenu();
             break;
         case 9:
             // the screens run at 75 Hz (a frame of 210 lines instead of 263), the reader draws in 2D only
@@ -1351,15 +1378,21 @@ void TextReader::ActivateRoot(int row, int delta)
             SaveSettings();
             break;
         case 10:
-            if (delta == 0)
-            {
-                _menuKind = MenuKind::None;
-                _menu.Close();
-                _menuAnim = 0;
-                SaveAsUtf8();
-            }
+            _settings.screens = (_settings.screens + (delta < 0 ? 2 : 1)) % 3;
+            ApplyScreens();
+            SaveSettings();
+            Relayout();
+            _bottom.ClearMenu();
             break;
         case 11:
+            if (delta == 0)
+            {
+                SaveAsUtf8();
+                Relayout(); // the progress card covered the page
+                _bottom.ClearMenu();
+            }
+            break;
+        case 12:
             if (delta == 0)
                 _exit = true;
             break;
@@ -1369,8 +1402,14 @@ void TextReader::ActivateRoot(int row, int delta)
 
 void TextReader::HandleMenu()
 {
+    // START closes the menu, from any of its lists; nothing else does but B
+    if (_input.Pressed() & ViewerInput::Start)
+    {
+        CloseMenu();
+        return;
+    }
     Point touch = _bottom.ToPage(_input.TouchPos());
-    ViewerMenu::Action action = _menu.Update(_input, _input.TouchDown(), touch, _bottom.Height());
+    ViewerMenu::Action action = _menu.Update(_input, _input.TouchDown() && TouchLit(), touch, _bottom.Height());
     int before = _menu.GetSelected();
     (void)before;
     switch (_menuKind)
@@ -1393,10 +1432,7 @@ void TextReader::HandleMenu()
             {
                 KeySounds::Play(KeySounds::Sound::Select);
                 u32 offset = _chapters[_menu.GetSelected()].offset;
-                _menuKind = MenuKind::None;
-                _menu.Close();
-                _menuAnim = 0;
-                JumpToOffset(offset);
+                JumpToOffset(offset); // the menu stays
             }
             break;
         case MenuKind::Bookmarks:
@@ -1422,18 +1458,12 @@ void TextReader::HandleMenu()
                         SaveBook();
                     }
                     _menu.SetRowCount(1 + _bookmarks.size());
-                    _menuKind = MenuKind::None;
-                    _menu.Close();
-                    _menuAnim = 0;
-                    Toast(T("已加书签", "Bookmarked"));
+                    _menu.Invalidate();
                 }
                 else
                 {
                     u32 offset = _bookmarks[sel - 1];
-                    _menuKind = MenuKind::None;
-                    _menu.Close();
-                    _menuAnim = 0;
-                    JumpToOffset(offset);
+                    JumpToOffset(offset); // the menu stays
                 }
             }
             else if (action == ViewerMenu::Action::Delete)
@@ -1567,7 +1597,14 @@ bool TextReader::Update()
             OpenMenu(MenuKind::Root);
         // Left and Right move the text a page (two screens' worth of lines), Up and Down a line; the directions are
         // the page's own (ViewerInput maps them when the console is held turned)
-        else if (rep & (ViewerInput::A | ViewerInput::Right | ViewerInput::R))
+        else if ((down & ViewerInput::A) && _settings.autoTurn > 0)
+        {
+            // with the automatic scrolling set, A runs and stops it (it starts stopped)
+            _autoRunning = !_autoRunning;
+            KeySounds::Play(KeySounds::Sound::Select);
+            Toast(_autoRunning ? T("自动滚动：继续", "Auto scroll: on") : T("自动滚动：暂停", "Auto scroll: paused"));
+        }
+        else if (rep & ((_settings.autoTurn > 0 ? 0u : (u32)ViewerInput::A) | ViewerInput::Right | ViewerInput::R))
             Turn(1);
         else if (rep & (ViewerInput::Left | ViewerInput::L))
             Turn(-1);
@@ -1575,7 +1612,7 @@ bool TextReader::Update()
             ScrollBy(1);
         else if (rep & ViewerInput::Up)
             ScrollBy(-1);
-        else if (_input.TouchDown())
+        else if (_input.TouchDown() && TouchLit())
         {
             Point p = _bottom.ToPage(_input.TouchPos());
             int w = _bottom.Width();

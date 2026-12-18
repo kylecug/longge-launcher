@@ -5,6 +5,7 @@
 #include "gui/views/View.h"
 #include "romBrowser/BrowserPage.h"
 #include "ClassicText.h"
+#include "fileOps/FileJob.h"
 
 class IRomBrowserController;
 class RomBrowserViewModel;
@@ -71,7 +72,7 @@ public:
 
 private:
     // ---- the windows of START, SELECT and Y (ClassicPopup.cpp)
-    enum class Popup { None, Settings, Files, Game, Recents, Favorites, Statistics, About, Saves, Delete, Cheats, GbaLaunch, Loading };
+    enum class Popup { None, Settings, Files, Game, Recents, Favorites, Statistics, About, Saves, Delete, Cheats, GbaLaunch, Loading, Job };
 
     struct Entry
     {
@@ -85,6 +86,32 @@ private:
     bool _gbaAsk = false;
     bool _gbaAskNor = false;
     char _gbaAskName[96] = "";
+
+    // ---- the windows of a job: a file action or a tool for the cart in the GBA slot (FileJob). A job asks
+    // through them, and shows its progress; the rows are copied here when a dialog comes up
+    u32 _jobGen = 0xFFFFFFFFu;
+    JobKind _jobKind = JobKind::None;
+    char _jobTitle[64] = "";
+    char _jobRows[10][96];
+    bool _jobButton[10] = {};
+    int _jobRowCount = 0;
+    int _jobFirstButton = 0;
+    bool _jobCancellable = false;
+    u32 _jobShownKey = 0;
+    char _jobEdit[256] = "";
+    int _jobEditMax = 0;
+    int _kbRow = 1;
+    int _kbCol = 0;
+    bool _kbShift = false;
+    void LoadJobDialog();
+    void AddJobText(const char* text, int maxRows);
+    void AddJobButton(const char* label);
+    bool JobCurrent(const FileJob* job) const;
+    bool JobInput(const InputProvider& inputProvider);
+    void JobKeyboardMove(FocusMoveDirection direction);
+    void JobKeyboardPress(FileJob* job, int row, int col);
+    void JobKeyboardTouch(const Point& touchPoint);
+    void UpdateJobPopup();
 
     Popup _popup = Popup::None;
     Popup _popupDrawn = Popup::None;

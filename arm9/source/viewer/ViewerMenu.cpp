@@ -178,7 +178,7 @@ void ViewerMenu::Draw(const Canvas8& canvas)
     if (_hint[0])
     {
         int hw = TextFont::MeasureUtf8(_hint);
-        TextFont::DrawUtf8(canvas, w - 12 - hw, top + 8, _hint, kRampPanelDim);
+        TextFont::DrawUtf8(canvas, w - 12 - hw, top + 8, _hint, kRampPanelText);
     }
     canvas.FillRect(10, top + kHeaderHeight - 2, w - 20, 1, kRampTrack + 8);
 
@@ -204,7 +204,9 @@ void ViewerMenu::Draw(const Canvas8& canvas)
             _rowFunc(_context, i, label, sizeof(label), value, sizeof(value));
         bool onHighlight = y + kRowHeight / 2 > hy && y + kRowHeight / 2 < hy + kRowHeight;
         u8 textRamp = onHighlight ? kRampOnAccent : kRampPanelText;
-        u8 dimRamp = onHighlight ? kRampOnAccent : kRampPanelDim;
+        // the values are in the text colour: the secondary colour of a theme is made for its page, and
+        // on the panel it is as dark as the panel (night) or as light (day)
+        u8 dimRamp = onHighlight ? kRampOnAccent : kRampPanelText;
         int valueW = value[0] ? TextFont::MeasureUtf8(value) : 0;
         if (value[0])
             TextFont::DrawUtf8(list, w - 16 - valueW, y + 4, value, dimRamp);

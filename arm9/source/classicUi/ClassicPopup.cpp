@@ -29,6 +29,7 @@
 #include "ClassicColors.h"
 #include "gui/font/FallbackFont.h"
 #include "App.h"
+#include "gbaSlot/GbaTools.h"
 #include "ClassicBrowserView.h"
 
 // The window: one 4bpp background (BG1, priority 0) in front of everything, its own tiles from
@@ -121,6 +122,9 @@ namespace
 
 ClassicBrowserView::Popup ClassicBrowserView::WantedPopup() const
 {
+    // a file action or a tool for the cart in the GBA slot has the windows while it runs
+    if (_controller->GetFileJob())
+        return Popup::Job;
     if (_gbaAsk)
         return Popup::GbaLaunch;
     // the launch is being prepared (the card is read for the save, the cheats...): say so, the screen would look frozen
@@ -220,6 +224,11 @@ void ClassicBrowserView::OpenPopup(Popup popup)
     _winH = popup == Popup::Loading ? 64 : 152;
     _winX = ((256 - _winW) / 2) & ~7;
     _winY = popup == Popup::Loading ? 64 : 24;
+    if (popup == Popup::Job)
+    {
+        _jobGen = 0xFFFFFFFFu;
+        LoadJobDialog();
+    }
     if (!_win)
         _win = (u8*)memalign(32, WIN_MAX_TILES * 32);
     _popupMapDirty = true;
@@ -258,6 +267,7 @@ const char* ClassicBrowserView::PopupTitle() const
         case Popup::GbaLaunch: return "在 GBA 卡里运行？";
         case Popup::Loading: return "正在启动";
         case Popup::Cheats: return "金手指";
+        case Popup::Job: return _jobTitle;
         default: return "设置";
     }
 }
@@ -287,6 +297,8 @@ int ClassicBrowserView::PopupEntryCount() const
             return 4;
         case Popup::Loading:
             return 2;
+        case Popup::Job:
+            return _jobKind == JobKind::Text ? 0 : _jobRowCount;
         case Popup::Cheats:
         {
             if (!_cheatsViewModel.IsValid() || _cheatsViewModel->GetState() != CheatsViewModel::State::DisplayCheats)
@@ -600,7 +612,12 @@ void ClassicBrowserView::ActivatePopupEntry(int index, int delta)
                 case 0:
                 case 6: case 7: case 8: case 9: case 10:
                     if (delta == 0)
+                    {
+                        // the tool's windows come up in place of this one, which is back where it was when they go
+                        sReopenTab = _popupTab;
+                        sReopenSel = index;
                         _controller->GotoGbaTool(index == 0 ? 0 : index - 5);
+                    }
                     break;
                 case 1: vm.ToggleGbaScreen(); break;
                 case 2: _controller->SetGbaBacklight((_controller->GetGbaBacklight() + step + 4) % 4); break;
@@ -684,6 +701,25 @@ void ClassicBrowserView::ClosePopup()
 
 void ClassicBrowserView::PopupMove(FocusMoveDirection direction)
 {
+    if (_popup == Popup::Job)
+    {
+        if (_jobKind == JobKind::Text)
+            JobKeyboardMove(direction);
+        else if ((_jobKind == JobKind::Confirm || _jobKind == JobKind::Choice) && _jobRowCount > _jobFirstButton)
+        {
+            // only the buttons are picked, not the lines of text above them
+            const int first = _jobFirstButton, last = _jobRowCount - 1;
+            if (direction == FocusMoveDirection::Up)
+                _popupSel = _popupSel > first ? _popupSel - 1 : last;
+            else if (direction == FocusMoveDirection::Down)
+                _popupSel = _popupSel < last ? _popupSel + 1 : first;
+            else
+                return;
+            KeySounds::Play(KeySounds::Sound::Move);
+            _popupDrawn = Popup::None;
+        }
+        return;
+    }
     const int count = PopupEntryCount();
     if (count == 0)
         return;
@@ -711,6 +747,8 @@ void ClassicBrowserView::PopupMove(FocusMoveDirection direction)
 
 bool ClassicBrowserView::PopupInput(const InputProvider& inputProvider)
 {
+    if (_popup == Popup::Job)
+        return JobInput(inputProvider);
     if (_popup == Popup::Cheats && _cheatsViewModel.IsValid())
     {
         if (inputProvider.Triggered(InputKey::B) && _cheatsViewModel->NavigateUp())
@@ -824,6 +862,87 @@ namespace
     };
 }
 
+// ---------------------------------------------------------------- the keyboard of a job's window
+
+namespace
+{
+    // ten keys a row, then Shift, Space, Delete, Cancel and OK (the stand-alone app's keyboard)
+    const char* const kKbRows[2][4] =
+    {
+        { "1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm_.(" },
+        { "!#$%&'@+=)", "QWERTYUIOP", "ASDFGHJKL~", "ZXCVBNM,;[" }
+    };
+    constexpr int kKbTop = 40;
+
+    int KbColumns(int row) { return row < 4 ? 10 : 5; }
+
+    void KbRect(int row, int col, int& x, int& y, int& w, int& h)
+    {
+        h = 15;
+        if (row < 4)
+        {
+            x = 9 + col * 19;
+            y = kKbTop + row * 16;
+            w = 18;
+        }
+        else
+        {
+            x = 9 + col * 38;
+            y = kKbTop + 4 * 16 + 4;
+            w = 37;
+        }
+    }
+
+    void KeyboardBody(const WinCanvas& canvas, classic::Coverage& cov, const nft2_header_t* font, int textY, int winW,
+        const char* edit, int row, int col, bool shift, bool caret)
+    {
+        char16_t text[64];
+        // the field, with the end of the text in view and a caret
+        canvas.Rect(8, 19, winW - 16, 16, B_FRAME);
+        canvas.Rect(9, 20, winW - 18, 14, B_BG);
+        cov.Clear();
+        classic::Utf8To16(edit, text, 64);
+        int shown = classic::DrawFitEnd(cov, font, text, 0, textY, winW - 28);
+        canvas.Text(12, 19, winW - 24, B_TEXT, false);
+        if (caret)
+            canvas.Rect(std::min(12 + shown + 1, winW - 12), 22, 1, 10, B_TEXT + 3);
+        for (int r = 0; r < 5; r++)
+        {
+            for (int k = 0; k < KbColumns(r); k++)
+            {
+                int x, y, w, h;
+                KbRect(r, k, x, y, w, h);
+                const bool selected = r == row && k == col;
+                if (selected)
+                {
+                    canvas.Rect(x, y, w, h, B_SEL);
+                }
+                else
+                {
+                    canvas.Rect(x, y, w, h, B_FRAME);
+                    canvas.Rect(x + 1, y + 1, w - 2, h - 2, B_BG);
+                }
+                char label[8];
+                if (r < 4)
+                {
+                    label[0] = kKbRows[shift ? 1 : 0][r][k];
+                    label[1] = 0;
+                }
+                else
+                {
+                    static const char* const kSpecial[5] = { "大写", "空格", "删字", "取消", "好" };
+                    StringUtil::Copy(label, k == 0 && shift ? "小写" : kSpecial[k], sizeof(label));
+                }
+                classic::Utf8To16(label, text, 64);
+                const int tw = classic::Measure(font, text);
+                cov.Clear();
+                classic::Draw(cov, font, text, 0, textY);
+                canvas.Text(x + (w - tw) / 2, y - 1, tw + 2, selected ? B_TEXT_SEL : B_TEXT, false);
+            }
+        }
+    }
+}
+
 void ClassicBrowserView::DrawPopup()
 {
     if (!_win)
@@ -921,6 +1040,17 @@ void ClassicBrowserView::DrawPopup()
         keys = "B 关闭";
     else if (_popup == Popup::Loading)
         keys = "读卡中，不是卡住了";
+    else if (_popup == Popup::Job)
+    {
+        switch (_jobKind)
+        {
+            case JobKind::Alert: keys = "A 确定"; break;
+            case JobKind::Progress: keys = _jobCancellable ? "B 停止" : "进行中，请别断电或拔卡"; break;
+            case JobKind::Text: keys = "B 删字  X 大小写  Y 取消  START 好"; break;
+            case JobKind::Usb: keys = "B 关机"; break;
+            default: keys = "A 选择  B 取消"; break;
+        }
+    }
     classic::Utf8To16(keys, text, 64);
     int kw = classic::Measure(_barFont, text);
     classic::Draw(cov, _barFont, text, 0, textY);
@@ -935,7 +1065,8 @@ void ClassicBrowserView::DrawPopup()
     if (_popupSel >= _popupTop + rows)
         _popupTop = _popupSel - rows + 1;
     const int selY = bodyY + (_popupSelFx >> 4) - _popupTop * _popupRowH;
-    if (count > 0 && _popup != Popup::Loading && selY > bodyY - _popupRowH && selY < footY)
+    const bool selectable = _popup != Popup::Job || (_popupSel < _jobRowCount && _jobButton[_popupSel]);
+    if (count > 0 && _popup != Popup::Loading && selectable && selY > bodyY - _popupRowH && selY < footY)
     {
         int y0 = std::max(selY, bodyY - 1), y1 = std::min(selY + _popupRowH - 1, footY - 1);
         for (int y = y0; y < y1; y++)
@@ -945,6 +1076,11 @@ void ClassicBrowserView::DrawPopup()
             if (x1 > x0)
                 canvas.Rect(x0, y, x1 - x0, 1, y == selY ? B_SEL_LIGHT : B_SEL);
         }
+    }
+    if (_popup == Popup::Job && _jobKind == JobKind::Text)
+    {
+        KeyboardBody(canvas, cov, _barFont, textY, _winW, _jobEdit, _kbRow, _kbCol, _kbShift,
+            (VBlank::GetFrames() / 30) & 1);
     }
     for (int i = 0; i < rows && _popupTop + i < count; i++)
     {
@@ -966,6 +1102,20 @@ void ClassicBrowserView::DrawPopup()
         }
         // the coverage is 16 lines; the row is 15
         canvas.Text(_paneDx, y - 1, _winW, base, three);
+    }
+    // the bar of a job that counts: under its two lines
+    if (_popup == Popup::Job && _jobKind == JobKind::Progress)
+    {
+        const FileJob* job = _controller->GetFileJob();
+        if (job && job->GetDialog().total)
+        {
+            const JobDialog& d = job->GetDialog();
+            const int barX = 10, barW = _winW - 20, barY = bodyY + 2 * _popupRowH + 2;
+            int fill = (int)((u64)d.done * (barW - 2) / d.total);
+            canvas.Rect(barX, barY, barW, 8, B_FRAME);
+            canvas.Rect(barX + 1, barY + 1, barW - 2, 6, B_BG);
+            canvas.Rect(barX + 1, barY + 1, std::min(fill, barW - 2), 6, B_SEL);
+        }
     }
     // the scroll bar of a long menu
     if (count > rows)
@@ -1041,6 +1191,8 @@ void ClassicBrowserView::UpdatePopup()
     // the dots of the loading window move
     if (_popup == Popup::Loading && (VBlank::GetFrames() % 20) == 0)
         _popupDrawn = Popup::None;
+    if (_popup == Popup::Job && open)
+        UpdateJobPopup();
     if (_popupDrawn != _popup || _palettesSet == false)
     {
         DrawPopup();
@@ -1274,6 +1426,41 @@ bool ClassicBrowserView::GetMorePopupEntry(int index, Entry& e) const
             }
             e.enabled = false;
             return true;
+        case Popup::Job:
+        {
+            if (index >= _jobRowCount)
+                return true;
+            StringUtil::Copy(e.labelText, _jobRows[index], sizeof(e.labelText));
+            e.enabled = _jobButton[index];
+            if (_jobKind == JobKind::Progress)
+            {
+                // the window's own rows are filled with what the job reports now
+                const FileJob* job = _controller->GetFileJob();
+                if (job)
+                {
+                    const JobDialog& d = job->GetDialog();
+                    if (index == 0)
+                        StringUtil::Copy(e.labelText, d.name, sizeof(e.labelText));
+                    else if (index == 1)
+                    {
+                        const u32 total = d.total;
+                        const int percent = total ? (int)((u64)d.done * 100 / total) : 0;
+                        if (total && d.items > 1)
+                            mini_snprintf(e.labelText, sizeof(e.labelText), "第 %d / %d 项  %d%%", (int)d.item + 1, (int)d.items, percent);
+                        else if (total)
+                            mini_snprintf(e.labelText, sizeof(e.labelText), "%d%%", percent);
+                        else
+                        {
+                            static const char* const kDots[] = { "请稍候", "请稍候 .", "请稍候 . .", "请稍候 . . ." };
+                            StringUtil::Copy(e.labelText, kDots[(VBlank::GetFrames() / 20) & 3], sizeof(e.labelText));
+                        }
+                    }
+                    else
+                        e.labelText[0] = 0;
+                }
+            }
+            return true;
+        }
         case Popup::Cheats:
         {
             if (!_cheatsViewModel.IsValid())
@@ -1333,6 +1520,7 @@ bool ClassicBrowserView::ActivateMorePopupEntry(int index)
             }
             return true;
         case Popup::Loading:
+        case Popup::Job:
             return true;
         case Popup::GbaLaunch:
             if (index == 2)
@@ -1364,4 +1552,384 @@ bool ClassicBrowserView::ActivateMorePopupEntry(int index)
         default:
             return false;
     }
+}
+
+
+// ---------------------------------------------------------------- the windows of a job
+
+void ClassicBrowserView::AddJobButton(const char* label)
+{
+    if (_jobRowCount >= 10)
+        return;
+    StringUtil::Copy(_jobRows[_jobRowCount], label, sizeof(_jobRows[0]));
+    _jobButton[_jobRowCount++] = true;
+}
+
+// Adds the text as lines of the window's width, at most maxRows of them: a new line where the text has one,
+// else at the last space that fits, else wherever the line is full.
+void ClassicBrowserView::AddJobText(const char* text, int maxRows)
+{
+    const int limit = _winW - 20;
+    int added = 0;
+    const char* p = text;
+    while (*p && added < maxRows && _jobRowCount < 10)
+    {
+        char line[96];
+        int length = 0;
+        int lastSpace = -1;
+        const char* q = p;
+        bool broke = false;
+        while (*q && *q != '\n')
+        {
+            const u8 lead = (u8)*q;
+            const int n = lead < 0x80 ? 1 : (lead & 0xE0) == 0xC0 ? 2 : (lead & 0xF0) == 0xE0 ? 3 : 4;
+            if (length + n >= (int)sizeof(line))
+            {
+                broke = true;
+                break;
+            }
+            memcpy(line + length, q, n);
+            line[length + n] = 0;
+            if (length > 0 && classic::Measure(_barFont, line) > limit)
+            {
+                broke = true;
+                break;
+            }
+            length += n;
+            q += n;
+            if (lead == ' ')
+                lastSpace = length;
+        }
+        if (broke && lastSpace > 0)
+        {
+            length = lastSpace - 1; // the space itself is dropped
+            q = p + lastSpace;
+        }
+        line[length] = 0;
+        StringUtil::Copy(_jobRows[_jobRowCount], line, sizeof(_jobRows[0]));
+        _jobButton[_jobRowCount++] = false;
+        added++;
+        p = q;
+        if (*p == '\n')
+            p++;
+        while (*p == ' ')
+            p++;
+    }
+}
+
+// Reads the dialog the job has up and lays the window out for it: rows of text, buttons, or the keyboard.
+void ClassicBrowserView::LoadJobDialog()
+{
+    const FileJob* job = _controller->GetFileJob();
+    if (!job)
+        return;
+    const JobDialog& d = job->GetDialog();
+    const JobKind kind = d.kind;
+    if (kind == JobKind::None)
+        return;
+    _jobGen = d.generation;
+    _jobKind = kind;
+    _jobRowCount = 0;
+    _jobFirstButton = 0;
+    _jobCancellable = false;
+    _jobShownKey = 0;
+    int selected = 0;
+    _winW = kind == JobKind::Text ? 208 : 192;
+    switch (kind)
+    {
+        case JobKind::Confirm:
+            StringUtil::Copy(_jobTitle, d.title, sizeof(_jobTitle));
+            AddJobText(d.text, 4);
+            _jobFirstButton = _jobRowCount;
+            AddJobButton(d.yes);
+            AddJobButton(d.no);
+            selected = d.danger ? _jobFirstButton + 1 : _jobFirstButton; // the safe one first for a dangerous question
+            break;
+        case JobKind::Choice:
+            StringUtil::Copy(_jobTitle, d.title, sizeof(_jobTitle));
+            AddJobText(d.text, 2);
+            _jobFirstButton = _jobRowCount;
+            for (int i = 0; i < d.labelCount && _jobRowCount < 9; i++)
+                AddJobButton(d.labels[i]);
+            selected = _jobFirstButton + std::clamp(d.initial, 0, std::max(0, d.labelCount - 1));
+            break;
+        case JobKind::Alert:
+            StringUtil::Copy(_jobTitle, d.title, sizeof(_jobTitle));
+            AddJobText(d.text, 5);
+            _jobFirstButton = _jobRowCount;
+            AddJobButton("确定");
+            selected = _jobFirstButton;
+            break;
+        case JobKind::Progress:
+            StringUtil::Copy(_jobTitle, d.operation, sizeof(_jobTitle));
+            _jobCancellable = d.cancellable;
+            // the name, the count and the bar's place: the first two are written as it goes (GetMorePopupEntry)
+            for (int i = 0; i < 3; i++)
+            {
+                _jobRows[i][0] = 0;
+                _jobButton[i] = false;
+            }
+            _jobRowCount = 3;
+            break;
+        case JobKind::Text:
+            StringUtil::Copy(_jobTitle, d.title, sizeof(_jobTitle));
+            StringUtil::Copy(_jobEdit, d.edit, sizeof(_jobEdit));
+            _jobEditMax = d.editMax;
+            _kbRow = 1;
+            _kbCol = 0;
+            _kbShift = false;
+            break;
+        case JobKind::Usb:
+            StringUtil::Copy(_jobTitle, d.title, sizeof(_jobTitle));
+            for (int i = 0; i < 6; i++)
+            {
+                _jobRows[i][0] = 0;
+                _jobButton[i] = false;
+            }
+            _jobRowCount = 6;
+            break;
+        default:
+            break;
+    }
+    // as tall as its rows, in the middle of the screen
+    int height = kind == JobKind::Text ? 152 : (38 + _jobRowCount * _popupRowH + 7) & ~7;
+    _winH = std::clamp(height, 64, 152);
+    _winX = ((256 - _winW) / 2) & ~7;
+    _winY = ((192 - _winH) / 2) & ~7;
+    _popupSel = selected;
+    _popupTop = 0;
+    _popupSelFx = selected * _popupRowH * 16;
+    _popupMapDirty = true;
+    _popupDrawn = Popup::None;
+    if (kind == JobKind::Usb)
+        _jobShownKey = 0xFFFFFFFFu; // read at once
+}
+
+// Per frame: a new dialog is laid out, the progress and the USB lines are drawn again when they changed.
+void ClassicBrowserView::UpdateJobPopup()
+{
+    FileJob* job = _controller->GetFileJob();
+    if (!job)
+        return;
+    const JobDialog& d = job->GetDialog();
+    const JobKind kind = d.kind;
+    if (kind != JobKind::None && d.generation != _jobGen)
+    {
+        LoadJobDialog();
+        return;
+    }
+    if (kind == JobKind::Progress)
+    {
+        const u32 total = d.total;
+        // the percent, the item and the name's length: what shows
+        u32 key = (total ? (u32)((u64)d.done * 100 / total) : 0) | ((u32)d.item << 8) | ((u32)strlen(d.name) << 16) | (total ? 1u << 24 : 0);
+        if (!total)
+            key |= (VBlank::GetFrames() / 20) << 25; // the dots move
+        if (key != _jobShownKey)
+        {
+            _jobShownKey = key;
+            _popupDrawn = Popup::None;
+        }
+    }
+    else if (kind == JobKind::Usb)
+    {
+        const u32 tick = VBlank::GetFrames() / 30; // twice a second: the counts change all the time
+        if (tick != _jobShownKey)
+        {
+            _jobShownKey = tick;
+            GbaTools::UsbStatus status;
+            GbaTools::ReadUsb(status);
+            for (int i = 0; i < 6; i++)
+                StringUtil::Copy(_jobRows[i], i < status.lineCount ? status.lines[i] : "", sizeof(_jobRows[0]));
+            _popupDrawn = Popup::None;
+        }
+    }
+    else if (kind == JobKind::Text)
+    {
+        const u32 tick = VBlank::GetFrames() / 30; // the caret blinks
+        if (tick != _jobShownKey)
+        {
+            _jobShownKey = tick;
+            _popupDrawn = Popup::None;
+        }
+    }
+}
+
+// Whether the dialog on show is the one the job has up now: an answer to an older one would land on the next.
+bool ClassicBrowserView::JobCurrent(const FileJob* job) const
+{
+    const JobDialog& d = job->GetDialog();
+    return d.kind == _jobKind && d.generation == _jobGen;
+}
+
+void ClassicBrowserView::JobKeyboardMove(FocusMoveDirection direction)
+{
+    const int oldRow = _kbRow, oldCol = _kbCol;
+    switch (direction)
+    {
+        case FocusMoveDirection::Up: _kbRow = (_kbRow + 4) % 5; break;
+        case FocusMoveDirection::Down: _kbRow = (_kbRow + 1) % 5; break;
+        case FocusMoveDirection::Left: _kbCol = (_kbCol + KbColumns(_kbRow) - 1) % KbColumns(_kbRow); break;
+        case FocusMoveDirection::Right: _kbCol = (_kbCol + 1) % KbColumns(_kbRow); break;
+    }
+    // between the long bottom keys and the rows above: keep the place
+    if (_kbRow != oldRow)
+    {
+        if (oldRow == 4 && _kbRow != 4)
+            _kbCol = _kbCol * 2;
+        else if (_kbRow == 4 && oldRow != 4)
+            _kbCol = _kbCol / 2;
+    }
+    _kbCol = std::min(_kbCol, KbColumns(_kbRow) - 1);
+    if (_kbRow != oldRow || _kbCol != oldCol)
+    {
+        KeySounds::Play(KeySounds::Sound::Move);
+        _popupDrawn = Popup::None;
+    }
+}
+
+void ClassicBrowserView::JobKeyboardPress(FileJob* job, int row, int col)
+{
+    int length = (int)strlen(_jobEdit);
+    if (row < 4)
+    {
+        if (length < _jobEditMax)
+        {
+            _jobEdit[length] = kKbRows[_kbShift ? 1 : 0][row][col];
+            _jobEdit[length + 1] = 0;
+            KeySounds::Play(KeySounds::Sound::Select);
+        }
+    }
+    else if (col == 0)
+    {
+        _kbShift = !_kbShift;
+        KeySounds::Play(KeySounds::Sound::Open);
+    }
+    else if (col == 1)
+    {
+        if (length < _jobEditMax)
+        {
+            _jobEdit[length] = ' ';
+            _jobEdit[length + 1] = 0;
+            KeySounds::Play(KeySounds::Sound::Select);
+        }
+    }
+    else if (col == 2)
+    {
+        // one whole character, also a Chinese one
+        while (length > 0 && ((u8)_jobEdit[length - 1] & 0xC0) == 0x80)
+            length--;
+        if (length > 0)
+        {
+            length--;
+            KeySounds::Play(KeySounds::Sound::Back);
+        }
+        _jobEdit[length] = 0;
+    }
+    else if (col == 3)
+    {
+        job->Answer(0);
+    }
+    else
+    {
+        // no empty names
+        const char* start = _jobEdit;
+        while (*start == ' ')
+            start++;
+        if (!*start)
+        {
+            KeySounds::Play(KeySounds::Sound::Back);
+        }
+        else
+        {
+            job->SetEditText(_jobEdit);
+            KeySounds::Play(KeySounds::Sound::Select);
+            job->Answer(1);
+        }
+    }
+    _popupDrawn = Popup::None;
+}
+
+void ClassicBrowserView::JobKeyboardTouch(const Point& touchPoint)
+{
+    FileJob* job = _controller->GetFileJob();
+    if (!job || _jobKind != JobKind::Text || !JobCurrent(job))
+        return;
+    const int px = touchPoint.x - _winX, py = touchPoint.y - _winY;
+    for (int r = 0; r < 5; r++)
+    {
+        for (int k = 0; k < KbColumns(r); k++)
+        {
+            int x, y, w, h;
+            KbRect(r, k, x, y, w, h);
+            if (px >= x - 1 && px < x + w + 1 && py >= y - 1 && py < y + h + 1)
+            {
+                _kbRow = r;
+                _kbCol = k;
+                JobKeyboardPress(job, r, k);
+                return;
+            }
+        }
+    }
+}
+
+bool ClassicBrowserView::JobInput(const InputProvider& in)
+{
+    FileJob* job = _controller->GetFileJob();
+    if (!job || !JobCurrent(job))
+        return true; // between two dialogs: the keys wait
+    switch (_jobKind)
+    {
+        case JobKind::Confirm:
+            if (in.Triggered(InputKey::B))
+                job->Answer(0);
+            else if (in.Triggered(InputKey::A))
+            {
+                KeySounds::Play(KeySounds::Sound::Select);
+                job->Answer(_popupSel == _jobFirstButton ? 1 : 0);
+            }
+            break;
+        case JobKind::Choice:
+            if (in.Triggered(InputKey::B))
+                job->Answer(-1);
+            else if (in.Triggered(InputKey::A))
+            {
+                KeySounds::Play(KeySounds::Sound::Select);
+                job->Answer(_popupSel - _jobFirstButton);
+            }
+            break;
+        case JobKind::Alert:
+            if (in.Triggered(InputKey::A) || in.Triggered(InputKey::B))
+                job->Answer(0);
+            break;
+        case JobKind::Progress:
+            if (_jobCancellable && in.Triggered(InputKey::B))
+            {
+                job->RequestCancel();
+                KeySounds::Play(KeySounds::Sound::Back);
+            }
+            break;
+        case JobKind::Usb:
+            if (in.Triggered(InputKey::B))
+                job->Answer(0); // the console switches off
+            break;
+        case JobKind::Text:
+            if (in.Triggered(InputKey::A))
+                JobKeyboardPress(job, _kbRow, _kbCol);
+            else if (in.Triggered(InputKey::B))
+                JobKeyboardPress(job, 4, 2); // delete
+            else if (in.Triggered(InputKey::X))
+                JobKeyboardPress(job, 4, 0); // case
+            else if (in.Triggered(InputKey::Y))
+                job->Answer(0);
+            else if (in.Triggered(InputKey::Start))
+                JobKeyboardPress(job, 4, 4); // OK
+            break;
+        default:
+            break;
+    }
+    if (in.Triggered(InputKey::A) || in.Triggered(InputKey::B) || in.Triggered(InputKey::X) ||
+        in.Triggered(InputKey::Y) || in.Triggered(InputKey::Start))
+        _popupDrawn = Popup::None;
+    return true;
 }

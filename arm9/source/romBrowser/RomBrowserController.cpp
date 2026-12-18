@@ -35,7 +35,8 @@
 #include "fileOps/GbaVolume.h"
 #include "gbaSlot/GbaNor.h"
 #include "FileType/Nor/NorFileType.h"
-#include "fileOps/FileOpsProcess.h"
+#include "fileOps/FileJob.h"
+#include "gbaSlot/GbaTools.h"
 #include "services/process/ProcessManager.h"
 
 RomBrowserController::RomBrowserController(
@@ -139,8 +140,7 @@ void RomBrowserController::LaunchFile(const FileInfo& fileInfo, const char* game
         strlcat(gamePath, fileInfo.GetFileName(), sizeof(gamePath) / sizeof(TCHAR));
         _appSettingsService->GetAppSettings().gbaGame = gamePath;
         SaveAppSettingsAsync();
-        GbaSlotProcess::SetRequest(GbaSlotProcess::Request::Launch);
-        GotoGbaSlot();
+        BeginGbaLaunch();
         return;
     }
     if (_page == BrowserPage::GbaSd)
@@ -151,9 +151,7 @@ void RomBrowserController::LaunchFile(const FileInfo& fileInfo, const char* game
         path_join(gamePath, sizeof(gamePath) / sizeof(TCHAR), _cwdPath, fileInfo.GetFileName());
         _appSettingsService->GetAppSettings().gbaGame = gamePath;
         SaveAppSettingsAsync();
-        GbaVolume::Unmount();
-        GbaSlotProcess::SetRequest(GbaSlotProcess::Request::Launch);
-        GotoGbaSlot();
+        BeginGbaLaunch();
         return;
     }
     // a file shown only because "Unknown" is on: nothing opens it, the SELECT menu manages it
@@ -875,8 +873,31 @@ void RomBrowserController::GotoGbaTool(int tool)
         _appSettingsService->GetAppSettings().gbaGame = ""; // the Supercard's own menu
         SaveAppSettingsAsync();
     }
-    GbaSlotProcess::SetRequest((GbaSlotProcess::Request)(tool + 1));
-    GotoGbaSlot();
+    if (_fileJob)
+        return;
+    if (tool == 0)
+    {
+        BeginGbaLaunch();
+        return;
+    }
+    static const GbaTools::Tool kTools[] = { GbaTools::Tool::Check, GbaTools::Tool::Backup, GbaTools::Tool::Update,
+        GbaTools::Tool::Rescue, GbaTools::Tool::Usb };
+    const GbaTools::Tool wanted = kTools[std::clamp(tool - 1, 0, 4)];
+    _fileJob = std::make_unique<FileJob>();
+    _fileJob->Start([wanted] (FileJob& job) { GbaTools::Run(job, wanted); });
+}
+
+// The switch to GBA mode: the job asks what needs asking (the cart, the firmware, the save backup) in the
+// windows of this screen, then the process that does the switch takes over.
+void RomBrowserController::BeginGbaLaunch()
+{
+    if (_fileJob)
+        return;
+    const auto& settings = _appSettingsService->GetAppSettings();
+    std::string game = settings.gbaGame.GetString();
+    const bool saveBackup = settings.gbaSaveBackup;
+    _fileJob = std::make_unique<FileJob>();
+    _fileJob->Start([game, saveBackup] (FileJob& job) { GbaTools::Prepare(job, game.c_str(), saveBackup); });
 }
 
 int RomBrowserController::GetGbaBacklight() const
@@ -1066,15 +1087,15 @@ void RomBrowserController::RunFileAction(FileAction action)
                 request.items.resize(1);
             break;
     }
-    gFileActionRequest = request;
-    gFileResume.valid = true;
-    gFileResume.page = _page;
-    gFileResume.path = _cwdPath;
+    if (_fileJob)
+        return;
     _marked.clear();
     _multiSelect = false;
-    // the settings are saved, since the launcher starts again when the process is done
-    _appSettingsService->Save();
-    gProcessManager.Goto<FileOpsProcess>();
+    // the menu goes down and the job's windows come up in its place
+    if (_stateMachine.GetCurrentState() == RomBrowserState::FileMenu)
+        _stateMachine.Fire(RomBrowserStateTrigger::HideFileMenu);
+    _fileJob = std::make_unique<FileJob>();
+    _fileJob->Start([request] (FileJob& job) { fileActions_run(job, request); });
 }
 
 bool RomBrowserController::IsPageAvailable(BrowserPage page) const
@@ -1298,6 +1319,21 @@ void RomBrowserController::SavePendingGameData()
 void RomBrowserController::Update()
 {
     SavePendingGameData();
+    if (_fileJob && _fileJob->Update())
+    {
+        const bool refresh = _fileJob->TakeRefresh();
+        const bool launch = _fileJob->TakeLaunch();
+        _fileJob.reset();
+        if (launch)
+            GotoGbaSlot(); // the cart is ready for the switch: the process that does it takes over
+        else if (refresh)
+        {
+            // what the job did shows in the folder: read again by its full name (the card's page needs the drive)
+            TCHAR here[300];
+            StringUtil::Copy(here, _cwdPath, sizeof(here) / sizeof(TCHAR));
+            NavigateToPath(here);
+        }
+    }
     if (_deleteCompleted)
     {
         _deleteCompleted = false;
@@ -1333,15 +1369,7 @@ void RomBrowserController::Update()
                 _autoStartPending = _appSettingsService->GetAppSettings().autoStart &&
                     strlen(lastUsed.GetString()) != 0 && !BootKeys::IsHeld(1 << 1);
             }
-            if (gFileResume.valid)
-            {
-                // back from a file action: the page and the folder it was started in
-                gFileResume.valid = false;
-                _autoStartPending = false;
-                _page = gFileResume.page;
-                NavigateToPath(gFileResume.path.c_str());
-            }
-            else if (strlen(lastUsed.GetString()) != 0)
+            if (strlen(lastUsed.GetString()) != 0)
             {
                 NavigateToPath(lastUsed.GetString());
             }

@@ -24,12 +24,6 @@ AUDIODIRS	:=
 
 DEFINES		:= -DLIBTWL_ARM9
 
-# "make longge-ds" builds the stand-alone Longge DS app: it opens straight on
-# the GBA slot page and keeps its settings apart from the launcher's.
-ifeq ($(LONGGE_APP),1)
-    DEFINES	+= -DLONGGE_APP
-endif
-
 # The commit this is built from, for the version line on the boot page and in
 # the about sheet, with a "+" when the tree has uncommitted changes. Left
 # out, quietly, when there is no git or no repository: the version still shows,

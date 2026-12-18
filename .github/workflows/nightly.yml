@@ -27,7 +27,6 @@ jobs:
       - name: Run build script
         run: |
           make
-          make longge-ds
       - name: Build the CJK fallback font
         run: |
           mkdir -p _pico/fonts
@@ -39,5 +38,4 @@ jobs:
           path: |
             _pico/
             LAUNCHER.nds
-            LONGGE_DS.nds
           name: Pico_Launcher

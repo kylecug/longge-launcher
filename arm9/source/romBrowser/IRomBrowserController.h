@@ -1,6 +1,7 @@
 #pragma once
 #include "BrowserPage.h"
 #include "fileOps/FileAction.h"
+#include "fileOps/FileJob.h"
 #include "core/SharedPtr.h"
 #include "services/settings/AppSettings.h"
 #include "picoLoader7.h"
@@ -211,8 +212,10 @@ public:
     virtual bool IsTargetAGame() const = 0;
     virtual void CopyToClipboard(bool cut) = 0;
     virtual u32 GetClipboardCount() const = 0;
-    /// @brief Hands the screens to FileOpsProcess for the action, which gives them back.
+    /// @brief Does the action as a job: the windows of the main screen ask and show how it goes.
     virtual void RunFileAction(FileAction action) = 0;
+    /// @brief The job that has the windows now (a file action or a tool for the GBA cart), or null.
+    virtual FileJob* GetFileJob() = 0;
 
     virtual void Update() = 0;
 

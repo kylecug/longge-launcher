@@ -46,6 +46,7 @@ private:
         u8 autoTurn = 0;   // off, 5, 10, 20, 30 seconds a page
         u8 full = 0;       // full screen: no footer
         u8 hz75 = 1;       // the screens at 75 Hz
+        u8 screens = 0;    // both screens, the top one only, the bottom one only (the other is switched off)
     };
 
     enum class MenuKind { None, Root, Chapters, Bookmarks };
@@ -69,8 +70,15 @@ private:
     void ApplyRefresh();
     void RenderFooter(const vgfx::Canvas8& canvas, u32 offset, bool first);
     // turned right or upside down, the touch screen comes first
-    ViewerScreen& FirstScreen() { return _settings.rotation >= 2 ? _bottom : _top; }
+    // one screen only: the main engine, which has the menu's layer; it is shown on the screen the reader picked
+    ViewerScreen& FirstScreen() { return _screens == 1 ? _bottom : (_settings.rotation >= 2 ? _bottom : _top); }
     ViewerScreen& SecondScreen() { return _settings.rotation >= 2 ? _top : _bottom; }
+    /// How many screens show the text (1 or 2), and whether the touch screen is the one that is lit.
+    int _screens = 2;
+    bool TouchLit() const { return _settings.screens != 1; }
+    /// A runs and stops the automatic scrolling; it starts stopped.
+    bool _autoRunning = false;
+    void ApplyScreens();
 
     // turning
     /// Left and Right: the text glides a page (two screens' worth of lines).

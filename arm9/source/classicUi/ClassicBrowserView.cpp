@@ -560,6 +560,9 @@ void ClassicBrowserView::Activate()
 
 bool ClassicBrowserView::HandleInput(const InputProvider& inputProvider, FocusManager& focusManager)
 {
+    // a job has the screen: its window comes up on the next frame, the keys are not the list's meanwhile
+    if (_popup == Popup::None && _controller->GetFileJob())
+        return true;
     if (_popup != Popup::None)
         return WantedPopup() == _popup ? PopupInput(inputProvider) : true;
     if (inputProvider.Triggered(InputKey::A))
@@ -616,6 +619,14 @@ bool ClassicBrowserView::HandleInput(const InputProvider& inputProvider, FocusMa
 
 void ClassicBrowserView::HandlePenDown(const Point& touchPoint, FocusManager& focusManager)
 {
+    if (_popup == Popup::Job)
+    {
+        if (_jobKind == JobKind::Text && _popupAnim == 16)
+            JobKeyboardTouch(touchPoint);
+        return;
+    }
+    if (_popup != Popup::None)
+        return;
     if (touchPoint.y < kListTop || touchPoint.y >= kListBottom || _count == 0)
         return;
     int row = ((_scrollFx >> 4) + touchPoint.y - kListTop) / _rowH;

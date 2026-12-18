@@ -184,6 +184,7 @@ public:
     void CopyToClipboard(bool cut) override;
     u32 GetClipboardCount() const override { return (u32)gFileClipboard.items.size(); }
     void RunFileAction(FileAction action) override;
+    FileJob* GetFileJob() override { return _fileJob.get(); }
 
     void Update() override;
     /// @brief Writes the browser's state into the debug probe (probe/DebugProbe.h), once a frame.
@@ -260,6 +261,8 @@ private:
     IAppSettingsService* _appSettingsService;
     IGameDataService* _gameDataService;
     IBgmService* _bgmService;
+    std::unique_ptr<FileJob> _fileJob;
+    void BeginGbaLaunch();
     TaskQueueBase* _ioTaskQueue;
     TaskQueueBase* _bgTaskQueue;
     bool _favoritesFilter = false;

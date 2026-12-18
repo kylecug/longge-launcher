@@ -3,7 +3,7 @@
 #include <vector>
 #include "romBrowser/BrowserPage.h"
 
-/// @brief What SELECT's file menu asks FileOpsProcess to do.
+/// @brief What SELECT's file menu asks of a FileJob.
 enum class FileAction
 {
     None,
@@ -16,8 +16,7 @@ enum class FileAction
     Info
 };
 
-/// @brief The request, written by the launcher right before it hands the screens to the
-///        process (which brings them back) and kept in main memory meanwhile.
+/// @brief The request, as the launcher gathers it when a file action is picked.
 struct FileActionRequest
 {
     FileAction action = FileAction::None;
@@ -28,21 +27,16 @@ struct FileActionRequest
     bool cut = false;
 };
 
-/// @brief What is on the clipboard: it outlives the process that pastes it.
+/// @brief What is on the clipboard.
 struct FileClipboard
 {
     std::vector<std::string> items;
     bool cut = false;
 };
 
-/// @brief Where the launcher shows its list again after the process: the page and the folder.
-struct FileResume
-{
-    bool valid = false;
-    BrowserPage page = BrowserPage::NdsSd;
-    std::string path;
-};
-
-extern FileActionRequest gFileActionRequest;
 extern FileClipboard gFileClipboard;
-extern FileResume gFileResume;
+
+class FileJob;
+
+/// @brief Does the action on the job thread, asking through the job's windows.
+void fileActions_run(FileJob& job, const FileActionRequest& request);
