@@ -36,6 +36,7 @@
 #include "gbaSlot/GbaNor.h"
 #include "FileType/Nor/NorFileType.h"
 #include "fileOps/FileJob.h"
+#include "services/launchLog/LaunchLog.h"
 #include "gbaSlot/GbaTools.h"
 #include "services/process/ProcessManager.h"
 
@@ -1835,10 +1836,30 @@ void RomBrowserController::BeginLaunch()
         u32 t2 = VBlank::GetFrames();
         LoadCheats();
         u32 t3 = VBlank::GetFrames();
-        LOG_ERROR("launch timing (frames, %u lines a frame): check %u, game data %u, last path %u, loader params %u, cheats %u, in all %u",
-            (unsigned)FrameRate::Lines(), (unsigned)(sLaunchFrameChecked ? sLaunchFrameChecked - sLaunchFrameA : 0),
+        // one line per launch in /_pico/launches.log (bounded, see LaunchLog.h): the game, then the steps in frames
+        char name[48];
+        StringUtil::Copy(name, _triggerFileInfo.GetFileName(), sizeof(name));
+        // the copy may end inside a UTF-8 character: drop the part of it
+        for (int pos = 0; name[pos]; )
+        {
+            const u8 lead = (u8)name[pos];
+            const int length = lead < 0x80 ? 1 : (lead & 0xE0) == 0xC0 ? 2 : (lead & 0xF0) == 0xE0 ? 3 : 4;
+            bool whole = true;
+            for (int k = 1; k < length; k++)
+                whole &= name[pos + k] != 0;
+            if (!whole)
+            {
+                name[pos] = 0;
+                break;
+            }
+            pos += length;
+        }
+        char line[160];
+        mini_snprintf(line, sizeof(line), "%s | check %u data %u path %u params %u cheats %u total %u | %u lines",
+            name, (unsigned)(sLaunchFrameChecked ? sLaunchFrameChecked - sLaunchFrameA : 0),
             (unsigned)(t0 - sLaunchFrameBegin), (unsigned)(t1 - t0), (unsigned)(t2 - t1), (unsigned)(t3 - t2),
-            (unsigned)(t3 - sLaunchFrameA));
+            (unsigned)(t3 - sLaunchFrameA), (unsigned)FrameRate::Lines());
+        LaunchLog::Append(line);
         return TaskResult<void>::Completed();
     });
 }
