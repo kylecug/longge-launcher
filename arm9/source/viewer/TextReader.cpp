@@ -1130,7 +1130,7 @@ void TextReader::RootRow(void* ctx, int index, char* label, u32 labelSize, char*
     static const char* const kAutoEn[] = { "Off", "5 s", "10 s", "20 s", "30 s" };
     static const char* const kRotZh[] = { "0°", "90°", "270°", "180°" };   // by the value: none, left, right, upside down
     static const char* const kRotEn[] = { "0°", "90°", "270°", "180°" };
-    static const char* const kSpaceZh[] = { "紧凑", "标准", "宽松", "很宽" };
+    static const char* const kSpaceZh[] = { "紧凑", "标准", "宽松", "超宽" };
     static const char* const kSpaceEn[] = { "Compact", "Normal", "Loose", "Wide" };
     static const char* const kThemeZh[] = { "日间", "夜间", "羊皮纸", "书页", "护眼", "无背光屏", "终端", "樱花", "跟随界面" };
     static const char* const kThemeEn[] = { "Day", "Night", "Parchment", "Book", "Eye care", "Unlit LCD", "Terminal", "Sakura", "Interface" };
@@ -1149,7 +1149,7 @@ void TextReader::RootRow(void* ctx, int index, char* label, u32 labelSize, char*
             snprintf(value, valueSize, "%d", (int)r->_bookmarks.size());
             break;
         case 2:
-            StringUtil::Copy(label, zh ? "跳到进度" : "Go to", labelSize);
+            StringUtil::Copy(label, zh ? "跳转到进度" : "Go to", labelSize);
             snprintf(value, valueSize, "◀ %d%% ▶", r->_gotoPercent);
             break;
         case 3:
@@ -1238,7 +1238,7 @@ void TextReader::BookmarkRow(void* ctx, int index, char* label, u32 labelSize, c
     TextReader* r = (TextReader*)ctx;
     if (index == 0)
     {
-        StringUtil::Copy(label, r->_zh ? "+ 在这一页加书签" : "+ Bookmark this page", labelSize);
+        StringUtil::Copy(label, r->_zh ? "+ 为当前页添加书签" : "+ Bookmark this page", labelSize);
         return;
     }
     u32 offset = r->_bookmarks[index - 1];
@@ -1268,7 +1268,7 @@ void TextReader::OpenMenu(MenuKind kind)
         case MenuKind::Chapters:
         {
             int current = ChapterOfOffset(CurrentOffset());
-            _menu.Open(T("目录", "Contents"), _chapDone ? "" : T("还在扫描", "still reading"),
+            _menu.Open(T("目录", "Contents"), _chapDone ? "" : T("仍在扫描", "still reading"),
                 (int)_chapters.size(), ChapterRow, this, current < 0 ? 0 : current);
             break;
         }
@@ -1549,9 +1549,9 @@ void TextReader::SaveAsUtf8()
     const char* name = strrchr(outPath, '/');
     char msg[64];
     if (ok)
-        snprintf(msg, sizeof(msg), T("已存为 %s", "Saved %s"), name ? name + 1 : outPath);
+        snprintf(msg, sizeof(msg), T("已保存为 %s", "Saved %s"), name ? name + 1 : outPath);
     else
-        StringUtil::Copy(msg, T("SD 卡写满了？没存完", "Couldn't finish writing"), sizeof(msg));
+        StringUtil::Copy(msg, T("SD 卡空间不足，未能完成写入", "Couldn't finish writing"), sizeof(msg));
     Toast(msg);
 }
 

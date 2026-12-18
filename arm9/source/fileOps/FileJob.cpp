@@ -192,7 +192,7 @@ FileConflict FileJob::Conflict(const char* targetPath, bool isDir)
         return FileConflict::Skip;
     }
     static const char* const kLabels[5] = { "覆盖", "跳过", "全部覆盖", "全部跳过", "取消" };
-    int choice = Choose(isDir ? "已经有同名的文件夹" : "已经有同名的文件", path_name(targetPath), kLabels, 5, 1);
+    int choice = Choose(isDir ? "已存在同名文件夹" : "已存在同名文件", path_name(targetPath), kLabels, 5, 1);
     switch (choice)
     {
         case 0: return FileConflict::Overwrite;
@@ -209,12 +209,12 @@ const char* FileJob::ResultText(FileResult result)
     {
         case FileResult::Ok: return "完成";
         case FileResult::Cancelled: return "已取消";
-        case FileResult::ReadError: return "读不了文件";
-        case FileResult::WriteError: return "写入出错";
-        case FileResult::VerifyError: return "写入后读回来对不上";
-        case FileResult::NoSpace: return "卡的空间满了";
-        case FileResult::NotFound: return "找不到文件";
-        case FileResult::Exists: return "已经存在同名的文件或文件夹";
+        case FileResult::ReadError: return "无法读取文件";
+        case FileResult::WriteError: return "写入失败";
+        case FileResult::VerifyError: return "写入后校验不一致";
+        case FileResult::NoSpace: return "存储卡空间不足";
+        case FileResult::NotFound: return "未找到文件";
+        case FileResult::Exists: return "已存在同名的文件或文件夹";
     }
     return "";
 }

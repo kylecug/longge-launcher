@@ -979,15 +979,15 @@ void ClassicBrowserView::DrawPage()
         switch (current)
         {
             case BrowserPage::Favorites:
-                first = "还没有收藏";
-                second = "在游戏上按 X 加入收藏";
+                first = "暂无收藏";
+                second = "在游戏上按 X 可加入收藏";
                 break;
             case BrowserPage::GbaNor:
-                first = "NOR 里没有游戏";
-                second = "用 GBA 卡的菜单写入 NOR";
+                first = "NOR 中没有游戏";
+                second = "请通过 GBA 卡的菜单写入 NOR";
                 break;
             default:
-                first = "空白目录";
+                first = "空目录";
                 second = "按 B 返回上一级";
                 break;
         }

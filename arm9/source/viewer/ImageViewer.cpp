@@ -767,11 +767,11 @@ void ImageViewer::RenderMessage(u16* dst)
     const char* reason;
     switch (_error)
     {
-        case PictureError::Unsupported: reason = "不支持这种图片格式"; break;
+        case PictureError::Unsupported: reason = "不支持该图片格式"; break;
         case PictureError::Progressive: reason = "不支持渐进式 JPEG"; break;
-        case PictureError::OutOfMemory: reason = "图片太大，内存装不下"; break;
-        case PictureError::OpenFailed: reason = "读不出这个文件"; break;
-        default: reason = "文件好像坏了"; break;
+        case PictureError::OutOfMemory: reason = "图片过大，内存不足"; break;
+        case PictureError::OpenFailed: reason = "无法读取该文件"; break;
+        default: reason = "文件可能已损坏"; break;
     }
     int cw = vw - 40, ch = 86;
     int cx = 20, cy = (vh - ch) / 2;
@@ -779,11 +779,11 @@ void ImageViewer::RenderMessage(u16* dst)
     // a round mark with "!"
     panel16(dst, vw, vh, vw / 2 - 9, cy + 10, 18, 18, 9, RGB15C(31, 17, 9), 16);
     text16(dst, vw, vh, vw / 2 - measure("!") / 2, cy + 11, "!", kText);
-    int tw = measure("打不开这张图片");
-    text16(dst, vw, vh, (vw - tw) / 2, cy + 33, "打不开这张图片", kText);
+    int tw = measure("无法打开该图片");
+    text16(dst, vw, vh, (vw - tw) / 2, cy + 33, "无法打开该图片", kText);
     int rw = measure(reason);
     text16(dst, vw, vh, (vw - rw) / 2, cy + 52, reason, kDim);
-    const char* hint = _count > 1 ? "L / R 换一张    B 返回" : "B 返回";
+    const char* hint = _count > 1 ? "L / R 切换图片    B 返回" : "B 返回";
     int hw = measure(hint);
     text16(dst, vw, vh, (vw - hw) / 2, cy + ch + 10, hint, kDim);
 }
@@ -840,7 +840,7 @@ void ImageViewer::RenderTopStatic()
     else
     {
         panel16(dst, 256, 192, kThumbBoxX + 48, kThumbBoxY + 6, kThumbBoxW - 96, kThumbBoxH - 12, 10, RGB15C(5, 6, 8), 16);
-        const char* msg = _error != PictureError::None && _progressShown < 0 && !_loadingFull ? "打不开" : "…";
+        const char* msg = _error != PictureError::None && _progressShown < 0 && !_loadingFull ? "无法打开" : "…";
         int mw = measure(msg);
         text16(dst, 256, 192, 128 - mw / 2, kThumbBoxY + kThumbBoxH / 2 - 8, msg, kDim);
     }
@@ -877,8 +877,8 @@ void ImageViewer::RenderTopStatic()
     int x = 12;
     x = hint(dst, x, 176, "A", "适应");
     x = hint(dst, x, 176, "X/Y", "缩放");
-    x = hint(dst, x, 176, "L/R", "换图");
-    x = hint(dst, x, 176, "ST", "转向");
+    x = hint(dst, x, 176, "L/R", "切换图片");
+    x = hint(dst, x, 176, "ST", "旋转");
     hint(dst, x, 176, "B", "返回");
 }
 

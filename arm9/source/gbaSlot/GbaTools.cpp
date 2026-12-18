@@ -36,7 +36,7 @@ namespace
     void formatVersion(char* dst, int size, const GbaFwHeader& h)
     {
         if (!h.superFw)
-            mini_snprintf(dst, size, "%s", "没有 SuperFW");
+            mini_snprintf(dst, size, "%s", "无 SuperFW");
         else if (h.longgeVersion)
             mini_snprintf(dst, size, "Longge SC v0.%02u", h.longgeVersion);
         else
@@ -49,7 +49,7 @@ namespace
         GbaCartInfo cart = GbaCart::Detect();
         if (Environment::IsDsiMode() || !cart.present)
         {
-            job.Alert("没有 GBA 卡", "GBA 槽要插 Supercard", AlertKind::Warning);
+            job.Alert("未检测到 GBA 卡", "请在 GBA 卡槽插入 Supercard", AlertKind::Warning);
             return false;
         }
         GbaVolume::Unmount();
@@ -95,19 +95,19 @@ namespace
         FILINFO info;
         if (f_stat(path, &info) != FR_OK)
         {
-            error = "打不开文件";
+            error = "无法打开文件";
             return nullptr;
         }
         size = info.fsize;
         if (size < 512 || size > GBA_FW_MAX_SIZE)
         {
-            error = "文件大小不对，不像固件";
+            error = "文件大小不符，不是有效的固件";
             return nullptr;
         }
         GbaFwSource* image = strncmp(path, "gba:", 4) == 0 ? gbaFw_readFile(path) : gbaFw_openFile(path);
         if (!image)
         {
-            error = strncmp(path, "gba:", 4) == 0 ? "内存不够放下它：请复制到 DS 卡上再选" : "读文件出错";
+            error = strncmp(path, "gba:", 4) == 0 ? "内存不足以载入该文件，请复制到 DS 卡后重新选择" : "读取文件出错";
             return nullptr;
         }
         u8 header[512], mainHeader[512];
@@ -116,7 +116,7 @@ namespace
         if (!readOk)
         {
             delete image;
-            error = "读文件出错";
+            error = "读取文件出错";
             return nullptr;
         }
         GbaFwHeader boot = gbaFw_parseHeader(header);
@@ -124,18 +124,18 @@ namespace
         if (!boot.superFw || boot.size != size)
             error = "不是 SuperFW 固件";
         else if (strcmp(boot.variant, "Chis") != 0)
-            error = "不是 SuperChis 版的固件";
+            error = "不是 SuperChis 版固件";
         else if (!gbaFw_checksumOkSource(*image, 0, size))
-            error = "文件损坏（校验不对）";
+            error = "文件已损坏（校验不符）";
         else if (!boot.rescueVersion || !haveMain)
-            error = "没有救砖程序（要 Longge SC v0.59 以后的版本）";
+            error = "缺少恢复程序（需要 Longge SC v0.59 及以后的版本）";
         else
         {
             GbaFwHeader main = gbaFw_parseHeader(mainHeader);
             if (!main.superFw || !main.longgeVersion || main.size < 512
                 || GBA_FW_RESCUE_OFFSET + main.size > size
                 || !gbaFw_checksumOkSource(*image, GBA_FW_RESCUE_OFFSET, main.size))
-                error = "里面的主固件损坏";
+                error = "其中的主固件已损坏";
         }
         if (error)
         {
@@ -156,14 +156,14 @@ namespace
                 strncmp(paths[i], "gba:", 4) == 0 ? "GBA 卡：" : "DS 卡：", path_name(paths[i]));
             pointers[i] = labels[i];
         }
-        return job.Choose("用哪个固件？", "", pointers, count);
+        return job.Choose("选择固件", "", pointers, count);
     }
 
     void check(FileJob& job)
     {
         if (!flashReady(job))
             return;
-        job.Busy("正在读闪存");
+        job.Busy("正在读取闪存");
         GbaFlashInfo flash = gbaFlash_identify();
         job.SetOperation("正在校验固件", false);
         GbaFwFlashCheck result = gbaFw_checkFlash(&job);
@@ -173,13 +173,13 @@ namespace
             mini_snprintf(line1, sizeof(line1), "闪存 %08lx，%lu MiB，扇区 %lu KiB",
                 flash.deviceId, flash.size >> 20, flash.blockSize >> 10);
         else
-            mini_snprintf(line1, sizeof(line1), "%s", "闪存没有应答（读不到 CFI）");
+            mini_snprintf(line1, sizeof(line1), "%s", "闪存无应答（无法读取 CFI）");
         formatVersion(version, sizeof(version), result.main);
-        const char* sum = !result.mainChecked ? "没校验" : result.mainOk ? "校验通过" : "校验失败！";
+        const char* sum = !result.mainChecked ? "未校验" : result.mainOk ? "校验通过" : "校验失败";
         if (result.boot.rescueVersion)
-            mini_snprintf(line2, sizeof(line2), "%s，%s\n救砖程序 %u", version, sum, result.boot.rescueVersion);
+            mini_snprintf(line2, sizeof(line2), "%s，%s\n恢复程序 %u", version, sum, result.boot.rescueVersion);
         else
-            mini_snprintf(line2, sizeof(line2), "%s，%s\n没有救砖程序", version, sum);
+            mini_snprintf(line2, sizeof(line2), "%s，%s\n无恢复程序", version, sum);
         char detail[260];
         mini_snprintf(detail, sizeof(detail), "%s\n%s", line1, line2);
         bool good = flash.ok && result.mainOk && result.boot.rescueVersion;
@@ -204,12 +204,12 @@ namespace
         if (Environment::IsDsiMode())
             return;
         static char paths[7][FILE_PATH_MAX];
-        job.Busy("正在找 .fw 文件");
+        job.Busy("正在查找 .fw 文件");
         int count = findFirmwareFiles(paths, 7);
         if (!count)
         {
             GbaVolume::Unmount();
-            job.Alert("没找到 .fw 文件", "放到 DS 卡的根目录或 /_pico/longge，或者 GBA 卡 SD 卡的根目录", AlertKind::Warning);
+            job.Alert("未找到 .fw 文件", "请放入 DS 卡的根目录或 /_pico/longge，或 GBA 卡 SD 卡的根目录", AlertKind::Warning);
             return;
         }
         int choice = pickFirmware(job, paths, count);
@@ -219,14 +219,14 @@ namespace
             return;
         }
 
-        job.Busy("正在读文件", path_name(paths[choice]));
+        job.Busy("正在读取文件", path_name(paths[choice]));
         u32 size = 0;
         const char* error = nullptr;
         GbaFwSource* image = loadFirmware(paths[choice], size, error);
         GbaVolume::Unmount();
         if (!image)
         {
-            job.Alert("这个文件不能用", error, AlertKind::Error);
+            job.Alert("该文件无法使用", error, AlertKind::Error);
             return;
         }
         u8 newMainHeader[512];
@@ -239,30 +239,30 @@ namespace
             delete image;
             return;
         }
-        job.Busy("正在读闪存");
+        job.Busy("正在读取闪存");
         GbaFlashInfo flash = gbaFlash_identify();
         job.SetOperation("正在校验固件", false);
         GbaFwFlashCheck result = gbaFw_checkFlash(&job);
         const char* refuse = nullptr;
         if (!flash.ok || flash.regions != 1 || !flash.blockSize || (GBA_FW_RESCUE_OFFSET % flash.blockSize) != 0
             || flash.size < GBA_FW_RESCUE_OFFSET + newMain.size)
-            refuse = "这块闪存的规格我没把握写";
+            refuse = "无法确认该闪存的规格，不予写入";
         else if (!result.boot.superFw || !result.boot.rescueVersion)
-            refuse = "卡里还没有救砖程序：先在卡上自己升级一次（v0.59 以后）";
+            refuse = "卡里还无恢复程序：请先在卡上自行升级一次（v0.59 及以后）";
         if (refuse)
         {
             delete image;
-            job.Alert("不升级", refuse, AlertKind::Warning);
+            job.Alert("未升级", refuse, AlertKind::Warning);
             return;
         }
 
         char now[48], next[48], detail[200];
         formatVersion(now, sizeof(now), result.main);
         formatVersion(next, sizeof(next), newMain);
-        mini_snprintf(detail, sizeof(detail), "从 %s\n升级到 %s\n救砖程序 %u 不动，先备份闪存",
+        mini_snprintf(detail, sizeof(detail), "由 %s\n升级为 %s\n恢复程序 %u 保持不变，升级前先备份闪存",
             now, next, result.boot.rescueVersion);
         if (!job.Confirm("升级固件？", detail, "升级", "取消")
-            || !job.Confirm("真的升级？中途别断电", path_name(paths[choice]), "确定升级", "取消", true))
+            || !job.Confirm("确认升级？过程中请勿断电", path_name(paths[choice]), "确定升级", "取消", true))
         {
             delete image;
             return;
@@ -274,7 +274,7 @@ namespace
         if (copied != FileResult::Ok)
         {
             delete image;
-            job.Alert("闪存备份失败，不升级", FileJob::ResultText(copied), AlertKind::Error);
+            job.Alert("闪存备份失败，已取消升级", FileJob::ResultText(copied), AlertKind::Error);
             return;
         }
 
@@ -284,13 +284,13 @@ namespace
         delete image;
         if (written == GbaFwUpdateResult::Ok)
         {
-            job.Alert("固件升级好了", next, AlertKind::Done);
+            job.Alert("固件已升级", next, AlertKind::Done);
             return;
         }
         const char* what = written == GbaFwUpdateResult::EraseError ? "擦除失败"
-            : written == GbaFwUpdateResult::WriteError ? "写入失败" : "校验不对";
+            : written == GbaFwUpdateResult::WriteError ? "写入失败" : "校验不符";
         mini_snprintf(detail, sizeof(detail),
-            "%s。救砖程序没动：把 longge-rescue.fw 放到 GBA 卡 SD 根目录，按住 L 开机。", what);
+            "%s。恢复程序未受影响：请将 longge-rescue.fw 放入 GBA 卡 SD 卡的根目录，按住 L 键开机。", what);
         job.Alert("升级失败", detail, AlertKind::Error);
     }
 
@@ -301,7 +301,7 @@ namespace
         // no power cut in the middle: a low battery may stop the console mid-write
         if (gbaIpc_getBatteryLow() == 1)
         {
-            job.Alert("电量低", "先给主机充电：写到一半断电，卡还是坏的", AlertKind::Warning);
+            job.Alert("电量低", "请先为主机充电：写入中途断电会使存储卡无法使用", AlertKind::Warning);
             return;
         }
 
@@ -312,18 +312,18 @@ namespace
         if (!flash.ok || flash.regions != 1 || !flash.blockSize || flash.size < GBA_FW_MAX_SIZE
             || (GBA_FW_MAX_SIZE % flash.blockSize) != 0)
         {
-            job.Alert("认不到闪存芯片",
-                "卡没有应答：擦擦金手指、拔掉 SD 卡再试。还不行就是硬件问题，写不了。", AlertKind::Error);
+            job.Alert("未识别到闪存芯片",
+                "存储卡无应答：请清洁金手指并取下 SD 卡后重试。若仍无应答，则为硬件故障，无法写入。", AlertKind::Error);
             return;
         }
 
         static char paths[7][FILE_PATH_MAX];
-        job.Busy("正在找 .fw 文件");
+        job.Busy("正在查找 .fw 文件");
         int count = findFirmwareFiles(paths, 7);
         if (!count)
         {
             GbaVolume::Unmount();
-            job.Alert("没找到 .fw 文件", "放到 DS 卡的根目录或 /_pico/longge", AlertKind::Warning);
+            job.Alert("未找到 .fw 文件", "请放入 DS 卡的根目录或 /_pico/longge", AlertKind::Warning);
             return;
         }
         int choice = pickFirmware(job, paths, count);
@@ -333,22 +333,22 @@ namespace
             return;
         }
 
-        job.Busy("正在读文件", path_name(paths[choice]));
+        job.Busy("正在读取文件", path_name(paths[choice]));
         u32 size = 0;
         const char* error = nullptr;
         GbaFwSource* image = loadFirmware(paths[choice], size, error);
         GbaVolume::Unmount();
         if (!image)
         {
-            job.Alert("这个文件不能用", error, AlertKind::Error);
+            job.Alert("该文件无法使用", error, AlertKind::Error);
             return;
         }
 
         char detail[160];
-        mini_snprintf(detail, sizeof(detail), "闪存 %08lx，%lu MiB：重写开头 %lu KiB",
+        mini_snprintf(detail, sizeof(detail), "闪存 %08lx，%lu MiB：重写前 %lu KiB",
             (unsigned long)flash.deviceId, (unsigned long)(flash.size >> 20), (unsigned long)((size + 1023) >> 10));
         if (!job.Confirm("强制写入完整固件？", detail, "写入", "取消")
-            || !job.Confirm("真的写？中途别关机、别拔卡", path_name(paths[choice]), "确定写入", "取消", true))
+            || !job.Confirm("确认写入？过程中请勿关机或拔卡", path_name(paths[choice]), "确定写入", "取消", true))
         {
             delete image;
             return;
@@ -360,19 +360,19 @@ namespace
         delete image;
         if (written == GbaFwUpdateResult::Ok)
         {
-            job.Alert("固件写好了", "插到 GBA 上开机试试", AlertKind::Done);
+            job.Alert("固件已写入", "请将卡插入 GBA 主机开机验证", AlertKind::Done);
             return;
         }
         const char* what = written == GbaFwUpdateResult::EraseError ? "擦除失败"
-            : written == GbaFwUpdateResult::WriteError ? "写入失败" : "校验不对";
-        job.Alert("没写好", what, AlertKind::Error);
+            : written == GbaFwUpdateResult::WriteError ? "写入失败" : "校验不符";
+        job.Alert("写入未完成", what, AlertKind::Error);
     }
 
     void usb(FileJob& job)
     {
         if (!isDsPico())
         {
-            job.Alert("不能连电脑", "只有 DSpico 才能当 U 盘用", AlertKind::Warning);
+            job.Alert("无法连接电脑", "仅 DSpico 支持作为 U 盘使用", AlertKind::Warning);
             return;
         }
         GbaVolume::Unmount();
@@ -380,7 +380,7 @@ namespace
         GbaCart::ReleaseSlot();
         SHARED_USB_STATE = 0;
         gbaIpc_startUsb(&sUsbDiag);
-        job.ShowUsb("USB 连电脑"); // returns when B asks for the console to be switched off
+        job.ShowUsb("USB 连接电脑"); // returns when B asks for the console to be switched off
         gbaIpc_powerOff();
     }
 }
@@ -404,25 +404,25 @@ namespace GbaTools
     {
         if (Environment::IsDsiMode())
         {
-            job.Alert("不能切到 GBA 模式", "DSi 模式下不行", AlertKind::Warning);
+            job.Alert("无法切换到 GBA 模式", "DSi 模式下不支持", AlertKind::Warning);
             return;
         }
-        job.Busy("正在看 GBA 卡");
+        job.Busy("正在检测 GBA 卡");
         GbaVolume::Unmount();
         GbaCartInfo cart = GbaCart::Detect();
         if (!cart.present)
         {
-            job.Alert("没有 GBA 卡带", "插好卡带再试", AlertKind::Warning);
+            job.Alert("未检测到 GBA 卡带", "请插好卡带后重试", AlertKind::Warning);
             return;
         }
         if (!strncmp(game, "nor:", 4) && cart.longgeVersion < LONGGE_NOR_LAUNCH_VERSION)
         {
-            job.Alert("固件版本太旧", "从这里启动 NOR 游戏需要 Longge SC v0.67", AlertKind::Warning);
+            job.Alert("固件版本太旧", "从此处启动 NOR 游戏需要 Longge SC v0.67", AlertKind::Warning);
             return;
         }
         if (!strncmp(game, "gba:", 4) && cart.longgeVersion < LONGGE_LAUNCH_VERSION)
         {
-            job.Alert("固件版本太旧", "从这里直接打开文件需要 Longge SC v0.65", AlertKind::Warning);
+            job.Alert("固件版本太旧", "从此处直接打开文件需要 Longge SC v0.65", AlertKind::Warning);
             return;
         }
 
@@ -444,7 +444,7 @@ namespace GbaTools
             if (!ok || result.error)
             {
                 GbaVolume::Unmount();
-                if (!job.Confirm("存档备份出错", "还要照样启动吗？", "照样启动", "取消"))
+                if (!job.Confirm("存档备份出错", "是否仍然启动？", "仍然启动", "取消"))
                     return;
             }
         }
@@ -464,16 +464,16 @@ namespace GbaTools
         {
             mini_snprintf(status.lines[status.lineCount++], sizeof(status.lines[0]), "%s", text);
         };
-        add(!started ? "正在打开" : status.mounted ? "电脑已连上" : "插上 USB 线");
-        add(!started ? "" : status.mounted ? "DS 卡现在是 U 盘，拔线前先弹出" : "用 A 转 C 的线，C 转 C 不行");
+        add(!started ? "正在启动" : status.mounted ? "电脑已连接" : "请连接 USB 线");
+        add(!started ? "" : status.mounted ? "DS 卡已作为 U 盘，拔线前请先弹出" : "请使用 A 转 C 线，不支持 C 转 C 线");
         char line[96];
         if (monitor)
         {
-            mini_snprintf(line, sizeof(line), "调试通道已打开，%d 条命令", (int)(state >> 8));
+            mini_snprintf(line, sizeof(line), "调试通道已开启，%d 条命令", (int)(state >> 8));
             add(line);
         }
         else
-            add("调试通道：没有打开");
+            add("调试通道：未开启");
         // what the DSpico said, as counts: one photo of this shows where it stops
         DC_InvalidateRange(&sUsbDiag, sizeof(sUsbDiag));
         usb_diag_t d = sUsbDiag;

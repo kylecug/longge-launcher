@@ -27,14 +27,14 @@ namespace
     {
         if (result == FileResult::Cancelled)
         {
-            job.Alert("已中止", "已经做完的部分会保留。", AlertKind::Warning);
+            job.Alert("已中止", "已完成的部分将保留。", AlertKind::Warning);
             return false;
         }
         if (failed > 0 || result != FileResult::Ok)
         {
             char detail[96];
             mini_snprintf(detail, sizeof(detail), "%s（%d 项）", FileJob::ResultText(result), failed);
-            job.Alert("没有全部完成", detail, AlertKind::Error);
+            job.Alert("未能全部完成", detail, AlertKind::Error);
             return false;
         }
         if (skipped > 0)
@@ -80,9 +80,9 @@ namespace
         int items = (int)request.items.size();
         char title[96];
         if (items == 1)
-            mini_snprintf(title, sizeof(title), "%s\n删了就不能恢复，文件夹连同里面的东西一起删。", path_name(request.items[0].c_str()));
+            mini_snprintf(title, sizeof(title), "%s\n删除后无法恢复，文件夹将连同其中的内容一并删除。", path_name(request.items[0].c_str()));
         else
-            mini_snprintf(title, sizeof(title), "%d 项\n删了就不能恢复，文件夹连同里面的东西一起删。", items);
+            mini_snprintf(title, sizeof(title), "%d 项\n删除后无法恢复，文件夹将连同其中的内容一并删除。", items);
         if (!job.Confirm("确定永久删除？", title, "删除", "取消", true))
             return;
         job.SetOperation("正在删除", true);
@@ -116,9 +116,9 @@ namespace
             return;
         FileResult result = fileOps_rename(path, name);
         if (result == FileResult::Exists)
-            job.Alert("这个名字已经有了", name, AlertKind::Warning);
+            job.Alert("该名称已存在", name, AlertKind::Warning);
         else if (result != FileResult::Ok)
-            job.Alert("改名失败", FileJob::ResultText(result), AlertKind::Error);
+            job.Alert("重命名失败", FileJob::ResultText(result), AlertKind::Error);
     }
 
     void doNewFolder(FileJob& job, const FileActionRequest& request)
@@ -128,9 +128,9 @@ namespace
             return;
         FileResult result = fileOps_makeDir(request.targetDir.c_str(), name);
         if (result == FileResult::Exists)
-            job.Alert("这个名字已经有了", name, AlertKind::Warning);
+            job.Alert("该名称已存在", name, AlertKind::Warning);
         else if (result != FileResult::Ok)
-            job.Alert("新建失败", FileJob::ResultText(result), AlertKind::Error);
+            job.Alert("新建文件夹失败", FileJob::ResultText(result), AlertKind::Error);
     }
 
     void doInfo(FileJob& job, const FileActionRequest& request)
@@ -141,7 +141,7 @@ namespace
         FileStat stat;
         if (!fileOps_stat(path, stat))
         {
-            job.Alert("找不到", path_name(path), AlertKind::Warning);
+            job.Alert("未找到", path_name(path), AlertKind::Warning);
             return;
         }
         char size[32];
@@ -175,11 +175,11 @@ void fileActions_run(FileJob& job, const FileActionRequest& request)
     bool mounted = true;
     if (gba && !wasMounted)
     {
-        job.Busy("正在读 GBA 卡的 SD 卡");
+        job.Busy("正在读取 GBA 卡的 SD 卡");
         int error = 0;
         mounted = GbaVolume::Mount(error);
         if (!mounted)
-            job.Alert("用不了 GBA 卡的 SD 卡", GbaVolume::ErrorText(error, true), AlertKind::Warning);
+            job.Alert("无法使用 GBA 卡的 SD 卡", GbaVolume::ErrorText(error, true), AlertKind::Warning);
     }
     if (mounted)
     {

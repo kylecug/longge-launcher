@@ -59,7 +59,7 @@ static const char* const kLanguagesZh[8] =
 
 // every Chinese character the border and the handoff say: Chinese only when all of them have glyphs
 // (the built-in fonts are Japanese; simplified characters need /_pico/fonts/cjk.nft2)
-static const char kBorderChinese[] = "年月日周一二三四五六电量低时间没传到卡上生快乐，！";
+static const char kBorderChinese[] = "年月日周一二三四五六电量低时间未传至卡带生快乐，！";
 
 static u32 daysSince1970(int year, int month, int day)
 {
@@ -314,7 +314,7 @@ void GbaSlotProcess::BuildHandoff(t_lg_handoff& h, const Clock& clock, int batte
         if (h.bday_month >= 1 && h.bday_month <= 12)
             mini_snprintf(row, sizeof(row), zh ? "生日：%d月%d日" : "Birthday: %d-%d", h.bday_month, h.bday_day);
         else
-            mini_snprintf(row, sizeof(row), zh ? "生日：没设" : "Birthday: not set");
+            mini_snprintf(row, sizeof(row), zh ? "生日：未设置" : "Birthday: not set");
         copyUtf8(rows[n++], 48, row);
         mini_snprintf(row, sizeof(row), zh ? "NDS 语言：%s" : "NDS language: %s",
             zh ? kLanguagesZh[lang] : kLanguagesEn[lang]);
@@ -323,7 +323,7 @@ void GbaSlotProcess::BuildHandoff(t_lg_handoff& h, const Clock& clock, int batte
             zh ? (_bottom ? "下屏" : "上屏") : (_bottom ? "Bottom" : "Top"));
         copyUtf8(rows[n++], 48, row);
         mini_snprintf(row, sizeof(row), zh ? "亮度：%s" : "Brightness: %s",
-            _hasLevels ? level : (zh ? "初代 DS 只能开关" : "on/off only"));
+            _hasLevels ? level : (zh ? "初代 DS 仅支持开关" : "on/off only"));
         copyUtf8(rows[n++], 48, row);
         mini_snprintf(row, sizeof(row), zh ? "边框：%s，电量：%s" : "Border: %s, battery: %s",
             zh ? (_border ? "开" : "关") : (_border ? "on" : "off"),
@@ -407,7 +407,7 @@ void GbaSlotProcess::Launch()
         // didn't reach the cart (the firmware's NDS info page has the details)
         bool handoffFailed = _cart.superFw && !(written.Ok() && rechecked.Ok());
         if (handoffFailed)
-            copyUtf8(bottomLeft, sizeof(bottomLeft), _zh ? "时间没传到卡上" : "clock not passed on");
+            copyUtf8(bottomLeft, sizeof(bottomLeft), _zh ? "时间未传至卡带" : "clock not passed on");
         else if (batteryLow > 0)
             copyUtf8(bottomLeft, sizeof(bottomLeft), _zh ? "电量低" : "battery low");
         else

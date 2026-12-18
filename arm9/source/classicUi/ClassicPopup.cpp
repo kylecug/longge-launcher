@@ -258,13 +258,13 @@ const char* ClassicBrowserView::PopupTitle() const
     }
     switch (_popup)
     {
-        case Popup::Recents: return "最近玩过";
+        case Popup::Recents: return "最近游玩";
         case Popup::Favorites: return "收藏夹";
         case Popup::Statistics: return "游玩统计";
         case Popup::About: return "关于";
         case Popup::Saves: return _savesViewModel && _savesViewModel->IsBackups() ? "存档备份" : "选择存档";
         case Popup::Delete: return "删除游戏？";
-        case Popup::GbaLaunch: return "在 GBA 卡里运行？";
+        case Popup::GbaLaunch: return "在 GBA 卡中运行？";
         case Popup::Loading: return "正在启动";
         case Popup::Cheats: return "金手指";
         case Popup::Job: return _jobTitle;
@@ -444,8 +444,8 @@ void ClassicBrowserView::GetPopupEntry(int index, Entry& e) const
                 case 6: e.label = "检查固件"; StringUtil::Copy(e.value, "▶", sizeof(e.value)); break;
                 case 7: e.label = "备份闪存"; StringUtil::Copy(e.value, "▶", sizeof(e.value)); break;
                 case 8: e.label = "升级固件"; StringUtil::Copy(e.value, "▶", sizeof(e.value)); break;
-                case 9: e.label = "强制写入（救砖）"; StringUtil::Copy(e.value, "▶", sizeof(e.value)); break;
-                case 10: e.label = "USB 连电脑"; StringUtil::Copy(e.value, "▶", sizeof(e.value)); break;
+                case 9: e.label = "强制写入（恢复）"; StringUtil::Copy(e.value, "▶", sizeof(e.value)); break;
+                case 10: e.label = "USB 连接电脑"; StringUtil::Copy(e.value, "▶", sizeof(e.value)); break;
             }
         }
         return;
@@ -500,12 +500,12 @@ void ClassicBrowserView::GetPopupEntry(int index, Entry& e) const
             case 3: e.label = "存档备份"; e.enabled = vm.HasSaveBackups(); break;
             case 4: e.label = "说明书"; e.enabled = vm.HasManual(); break;
             case 5:
-                e.label = "隐藏这个游戏";
+                e.label = "隐藏此游戏";
                 e.enabled = vm.CanHideSelected();
                 StringUtil::Copy(e.value, OnOff(vm.IsSelectedHidden()), sizeof(e.value));
                 break;
             case 6: e.label = "删除游戏"; e.enabled = vm.CanDeleteSelected(); break;
-            case 7: e.label = "最近玩过"; break;
+            case 7: e.label = "最近游玩"; break;
             case 8: e.label = "收藏夹"; break;
             case 9: e.label = "游玩统计"; break;
             case 10:
@@ -930,7 +930,7 @@ namespace
                 }
                 else
                 {
-                    static const char* const kSpecial[5] = { "大写", "空格", "删字", "取消", "好" };
+                    static const char* const kSpecial[5] = { "大写", "空格", "删除", "取消", "确定" };
                     StringUtil::Copy(label, k == 0 && shift ? "小写" : kSpecial[k], sizeof(label));
                 }
                 classic::Utf8To16(label, text, 64);
@@ -1039,15 +1039,15 @@ void ClassicBrowserView::DrawPopup()
     else if (_popup == Popup::Statistics || _popup == Popup::About)
         keys = "B 关闭";
     else if (_popup == Popup::Loading)
-        keys = "读卡中，不是卡住了";
+        keys = "正在读取，请稍候";
     else if (_popup == Popup::Job)
     {
         switch (_jobKind)
         {
             case JobKind::Alert: keys = "A 确定"; break;
-            case JobKind::Progress: keys = _jobCancellable ? "B 停止" : "进行中，请别断电或拔卡"; break;
-            case JobKind::Text: keys = "B 删字  X 大小写  Y 取消  START 好"; break;
-            case JobKind::Usb: keys = "B 关机"; break;
+            case JobKind::Progress: keys = _jobCancellable ? "B 停止" : "进行中，请勿断电或拔卡"; break;
+            case JobKind::Text: keys = "B 删除  X 大小写  Y 取消  START 确定"; break;
+            case JobKind::Usb: keys = "B 关闭电源"; break;
             default: keys = "A 选择  B 取消"; break;
         }
     }
@@ -1306,7 +1306,7 @@ bool ClassicBrowserView::GetMorePopupEntry(int index, Entry& e) const
         {
             if (!_recentsViewModel || _recentsViewModel->GetItemCount() == 0)
             {
-                e.label = _popup == Popup::Recents ? "还没有玩过的游戏" : "还没有收藏";
+                e.label = _popup == Popup::Recents ? "暂无游玩记录" : "暂无收藏";
                 e.enabled = false;
                 return true;
             }
@@ -1327,13 +1327,13 @@ bool ClassicBrowserView::GetMorePopupEntry(int index, Entry& e) const
             e.enabled = true;
             switch (index)
             {
-                case 0: e.label = "这个文件夹的游戏"; mini_snprintf(e.value, sizeof(e.value), "%u", (unsigned)vm.GetFolderGameCount()); break;
-                case 1: e.label = "玩过的游戏"; mini_snprintf(e.value, sizeof(e.value), "%u", (unsigned)vm.GetPlayedCount()); break;
+                case 0: e.label = "本文件夹的游戏"; mini_snprintf(e.value, sizeof(e.value), "%u", (unsigned)vm.GetFolderGameCount()); break;
+                case 1: e.label = "已游玩的游戏"; mini_snprintf(e.value, sizeof(e.value), "%u", (unsigned)vm.GetPlayedCount()); break;
                 case 2: e.label = "收藏"; mini_snprintf(e.value, sizeof(e.value), "%u", (unsigned)vm.GetFavoriteCount()); break;
                 case 3: e.label = "已通关"; mini_snprintf(e.value, sizeof(e.value), "%u", (unsigned)vm.GetCompletedCount()); break;
                 case 4: e.label = "总游玩时间"; PlayTimeText(vm.GetTotalPlaySeconds(), e.value, sizeof(e.value)); break;
                 case 5:
-                    e.label = "最近玩的";
+                    e.label = "最近游玩";
                     if (vm.GetPlayedCount())
                         FileTitle(vm.GetLastPlayed().fileName.GetString(), e.value, sizeof(e.value));
                     break;
@@ -1353,9 +1353,9 @@ bool ClassicBrowserView::GetMorePopupEntry(int index, Entry& e) const
         {
             static const char* const kKeys[][2] =
             {
-                { "A", "打开 / 启动" }, { "B", "上一级 / 关闭" }, { "X", "收藏，按住：通关" },
-                { "Y", "游戏菜单" }, { "L R", "切换页" }, { "SELECT", "文件操作" },
-                { "SELECT+A", "随机启动一个游戏" }, { "START", "设置，按住：截图" },
+                { "A", "打开 / 启动" }, { "B", "上一级 / 关闭" }, { "X", "收藏；按住：标记通关" },
+                { "Y", "游戏菜单" }, { "L R", "切换页面" }, { "SELECT", "文件操作" },
+                { "SELECT+A", "随机启动游戏" }, { "START", "设置，按住：截图" },
             };
             if (index == 0)
             {
@@ -1406,7 +1406,7 @@ bool ClassicBrowserView::GetMorePopupEntry(int index, Entry& e) const
             {
                 case 0: StringUtil::Copy(e.labelText, _gbaAskName, sizeof(e.labelText)); e.enabled = false; break;
                 case 1:
-                    e.label = _gbaAskNor ? "存在 GBA 卡的 NOR 闪存里" : "存在 GBA 卡的 SD 卡里";
+                    e.label = _gbaAskNor ? "位于 GBA 卡的 NOR 闪存" : "位于 GBA 卡的 SD 卡";
                     e.enabled = false;
                     break;
                 case 2: e.label = "运行"; break;
@@ -1468,7 +1468,7 @@ bool ClassicBrowserView::GetMorePopupEntry(int index, Entry& e) const
             auto state = _cheatsViewModel->GetState();
             if (state != CheatsViewModel::State::DisplayCheats)
             {
-                e.label = state == CheatsViewModel::State::Loading ? "正在读取金手指…" : "这个游戏没有金手指";
+                e.label = state == CheatsViewModel::State::Loading ? "正在读取金手指…" : "此游戏没有金手指";
                 e.enabled = false;
                 return true;
             }
