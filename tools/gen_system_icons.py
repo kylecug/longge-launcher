@@ -39,6 +39,7 @@ SYSTEMS = [
     ("intv", ["int"],                     "#8a6d2f", "#3e3015", "#fff2d0", "INTV", "tall"),
     ("txt",  ["txt"],                     None, None, None, None, "text"),
     ("img",  ["bmp", "jpg", "jpeg", "png"], None, None, None, None, "image"),
+    ("unknown", [],                       None, None, None, None, "unknown"),
 ]
 
 
@@ -119,6 +120,25 @@ def draw_text_doc(d):
         d.rounded_rectangle((x0 + 3 * S, yy, x0 + (3 + w) * S, yy + S + S // 2), S // 2, fill=(95, 105, 130))
 
 
+def draw_unknown_doc(d):
+    """A blank grey page with a question mark: a file the launcher cannot open. Kept apart from
+    the text icon, which is a white page with lines of text."""
+    paper = (186, 192, 204)
+    edge = (84, 92, 110)
+    ink = (60, 68, 88)
+    x0, y0, x1, y1 = 6 * S, 2 * S, 26 * S, 30 * S
+    fold = 7 * S
+    d.polygon([(x0, y0), (x1 - fold, y0), (x1, y0 + fold), (x1, y1), (x0, y1)], fill=edge)
+    d.polygon([(x0 + S, y0 + S), (x1 - fold - S // 2, y0 + S), (x1 - S, y0 + fold + S // 2), (x1 - S, y1 - S), (x0 + S, y1 - S)], fill=paper)
+    d.polygon([(x1 - fold, y0), (x1 - fold, y0 + fold), (x1, y0 + fold)], fill=(140, 148, 164))
+    # the question mark: a hook, a stem and a dot
+    cx, cy, r = 16 * S, 14 * S, 4 * S
+    w = int(2.2 * S)
+    d.arc((cx - r, cy - r, cx + r, cy + r), 180, 450, fill=ink, width=w)
+    d.line([(cx, cy + r - S // 2), (cx, cy + r + 2 * S)], fill=ink, width=w)
+    d.ellipse((cx - int(1.2 * S), 25 * S - int(1.2 * S), cx + int(1.2 * S), 25 * S + int(1.2 * S)), fill=ink)
+
+
 def draw_image_doc(d):
     frame = (70, 80, 100)
     x0, y0, x1, y1 = 2 * S, 5 * S, 30 * S, 27 * S
@@ -138,6 +158,8 @@ def render(entry):
         draw_text_doc(d)
     elif shape == "image":
         draw_image_doc(d)
+    elif shape == "unknown":
+        draw_unknown_doc(d)
     else:
         info = draw_cart(d, shape, body, label, textc, text)
     small = big.resize((32, 32), Image.LANCZOS)
