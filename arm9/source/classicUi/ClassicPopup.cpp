@@ -416,7 +416,7 @@ void ClassicBrowserView::GetPopupEntry(int index, Entry& e) const
             {
                 case 0:
                     e.label = "启动 GBA 卡";
-                    StringUtil::Copy(e.value, !gba ? "没有卡槽" :
+                    StringUtil::Copy(e.value, !gba ? "无卡槽" :
                         vm.GetGbaCartTitle() ? vm.GetGbaCartTitle() : "固件菜单", sizeof(e.value));
                     break;
                 case 1:
@@ -1468,7 +1468,7 @@ bool ClassicBrowserView::GetMorePopupEntry(int index, Entry& e) const
             auto state = _cheatsViewModel->GetState();
             if (state != CheatsViewModel::State::DisplayCheats)
             {
-                e.label = state == CheatsViewModel::State::Loading ? "正在读取金手指…" : "此游戏没有金手指";
+                e.label = state == CheatsViewModel::State::Loading ? "正在读取金手指…" : "此游戏无金手指";
                 e.enabled = false;
                 return true;
             }

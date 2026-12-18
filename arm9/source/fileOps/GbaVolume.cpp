@@ -69,9 +69,9 @@ const char* GbaVolume::ErrorText(int error, bool chinese)
         return chinese ? "GBA 卡槽需要插入 Supercard" : "Needs a Supercard in the GBA slot";
     if (error >= 100)
     {
-        mini_snprintf(text, sizeof(text), chinese ? "无法读取 GBA 卡的 SD 卡（FAT 错误 %d）" : "Can't read the GBA card's SD card (FAT %d)", error - 100);
+        mini_snprintf(text, sizeof(text), chinese ? "无法读取 GBA 卡的 SD 卡（FAT 错误 %d）" : "Unable to read the GBA card's SD card (FAT %d)", error - 100);
         return text;
     }
-    mini_snprintf(text, sizeof(text), chinese ? "GBA 卡的 SD 卡无响应（错误 %d）" : "The GBA card's SD card doesn't answer (%d)", error);
+    mini_snprintf(text, sizeof(text), chinese ? "GBA 卡的 SD 卡无响应（错误 %d）" : "The GBA card's SD card does not respond (%d)", error);
     return text;
 }

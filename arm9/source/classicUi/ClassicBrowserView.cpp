@@ -983,7 +983,7 @@ void ClassicBrowserView::DrawPage()
                 second = "在游戏上按 X 可加入收藏";
                 break;
             case BrowserPage::GbaNor:
-                first = "NOR 中没有游戏";
+                first = "NOR 中无游戏";
                 second = "请通过 GBA 卡的菜单写入 NOR";
                 break;
             default:

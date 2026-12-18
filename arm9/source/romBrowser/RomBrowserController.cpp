@@ -630,7 +630,7 @@ void RomBrowserController::ShowMenu()
     // the favorites page is a list of paths: what the menu does is done in the game's folder
     if (_page == BrowserPage::Favorites || _page == BrowserPage::GbaNor)
     {
-        PostToast(_page == BrowserPage::Favorites ? "Open the game's folder first" : "NOR games: write or delete on the cart");
+        PostToast(_page == BrowserPage::Favorites ? "Open the game's folder first" : "Manage NOR games on the cart");
         return;
     }
     _stateMachine.Fire(RomBrowserStateTrigger::ShowMenu);
@@ -951,7 +951,7 @@ void RomBrowserController::ShowFileMenu()
 {
     if (!CanUseFileMenu())
     {
-        PostToast(_page == BrowserPage::Favorites ? "Open the game's folder first" : "Not for this page");
+        PostToast(_page == BrowserPage::Favorites ? "Open the game's folder first" : "Unavailable on this page");
         return;
     }
     _stateMachine.Fire(RomBrowserStateTrigger::ShowFileMenu);
@@ -967,7 +967,7 @@ void RomBrowserController::SetMultiSelect(bool multiSelect)
     _multiSelect = multiSelect;
     if (!multiSelect)
         _marked.clear();
-    PostToast(multiSelect ? "A marks, SELECT: menu" : "Marks cleared");
+    PostToast(multiSelect ? "A: mark   SELECT: menu" : "Marks cleared");
 }
 
 void RomBrowserController::ToggleMark(const char* name)
@@ -1065,7 +1065,7 @@ void RomBrowserController::RunFileAction(FileAction action)
         case FileAction::Paste:
             if (gFileClipboard.items.empty())
             {
-                PostToast("Nothing to paste");
+                PostToast("The clipboard is empty");
                 return;
             }
             request.items = gFileClipboard.items;
@@ -1227,7 +1227,7 @@ __attribute__((noinline)) std::unique_ptr<SdFolder> RomBrowserController::Create
     auto games = std::make_unique<std::vector<GbaNorGame>>();
     int error = GbaNor::Load(*games);
     if (error != 0)
-        PostToast(error == -1 ? "No Supercard found" : error == -2 ? "No NOR games on the cart" : "NOR table unreadable");
+        PostToast(error == -1 ? "No Supercard found" : error == -2 ? "No NOR games on the cart" : "NOR table cannot be read");
     auto fileInfos = (FileInfo**)malloc(sizeof(FileInfo*) * (games->size() + 1));
     int count = 0;
     if (fileInfos)
@@ -1260,7 +1260,7 @@ __attribute__((noinline)) bool RomBrowserController::PrepareVirtualPage(const TC
         int error = 0;
         if (GbaVolume::Mount(error))
             return false; // a real folder, read the usual way
-        PostToast(error < 0 ? "No Supercard found" : "GBA SD card failed");
+        PostToast(error < 0 ? "No Supercard found" : "GBA SD card unavailable");
         // nothing to list: an empty page, with the DS card as the current folder
         f_chdir("fat:/");
         auto files = (FileInfo**)malloc(sizeof(FileInfo*));
@@ -1431,7 +1431,7 @@ void RomBrowserController::Update()
                     }
                     else if (refusal == LaunchRefusal::DsiOnly)
                     {
-                        StringUtil::Copy(_launchRefusedText, "Needs a DSi or 3DS", sizeof(_launchRefusedText));
+                        StringUtil::Copy(_launchRefusedText, "Requires a DSi or 3DS", sizeof(_launchRefusedText));
                     }
                     else if (refusal == LaunchRefusal::SaveNameTooLong)
                     {
@@ -1446,7 +1446,7 @@ void RomBrowserController::Update()
                     }
                     else
                     {
-                        StringUtil::Copy(_launchRefusedText, "Couldn't read the game", sizeof(_launchRefusedText));
+                        StringUtil::Copy(_launchRefusedText, "Unable to read the game", sizeof(_launchRefusedText));
                     }
                     _stateMachine.Fire(RomBrowserStateTrigger::LaunchRefused);
                 }
@@ -2271,7 +2271,7 @@ void RomBrowserController::RestoreSaveBackup(u32 index)
         }
         else
         {
-            mini_snprintf(text, sizeof(text), "Couldn't restore the save");
+            mini_snprintf(text, sizeof(text), "Unable to restore the save");
         }
         PostToast(text);
         return TaskResult<void>::Completed();

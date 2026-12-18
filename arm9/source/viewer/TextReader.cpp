@@ -1238,7 +1238,7 @@ void TextReader::BookmarkRow(void* ctx, int index, char* label, u32 labelSize, c
     TextReader* r = (TextReader*)ctx;
     if (index == 0)
     {
-        StringUtil::Copy(label, r->_zh ? "+ 为当前页添加书签" : "+ Bookmark this page", labelSize);
+        StringUtil::Copy(label, r->_zh ? "+ 为当前页添加书签" : "+ Bookmark the current page", labelSize);
         return;
     }
     u32 offset = r->_bookmarks[index - 1];
@@ -1268,7 +1268,7 @@ void TextReader::OpenMenu(MenuKind kind)
         case MenuKind::Chapters:
         {
             int current = ChapterOfOffset(CurrentOffset());
-            _menu.Open(T("目录", "Contents"), _chapDone ? "" : T("仍在扫描", "still reading"),
+            _menu.Open(T("目录", "Contents"), _chapDone ? "" : T("仍在扫描", "scanning"),
                 (int)_chapters.size(), ChapterRow, this, current < 0 ? 0 : current);
             break;
         }
@@ -1507,7 +1507,7 @@ void TextReader::SaveAsUtf8()
     static File out; // main RAM: the card driver on the ARM7 can't reach the DTCM stack
     if (out.Open(outPath, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
     {
-        Toast(T("无法写入 SD 卡", "Can't write to the SD card"));
+        Toast(T("无法写入 SD 卡", "Unable to write to the SD card"));
         return;
     }
     static u8 buf[8192];
@@ -1551,7 +1551,7 @@ void TextReader::SaveAsUtf8()
     if (ok)
         snprintf(msg, sizeof(msg), T("已保存为 %s", "Saved %s"), name ? name + 1 : outPath);
     else
-        StringUtil::Copy(msg, T("SD 卡空间不足，未能完成写入", "Couldn't finish writing"), sizeof(msg));
+        StringUtil::Copy(msg, T("SD 卡空间不足，未能完成写入", "Writing was not completed"), sizeof(msg));
     Toast(msg);
 }
 

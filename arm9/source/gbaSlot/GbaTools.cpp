@@ -107,7 +107,7 @@ namespace
         GbaFwSource* image = strncmp(path, "gba:", 4) == 0 ? gbaFw_readFile(path) : gbaFw_openFile(path);
         if (!image)
         {
-            error = strncmp(path, "gba:", 4) == 0 ? "内存不足以载入该文件，请复制到 DS 卡后重新选择" : "读取文件出错";
+            error = strncmp(path, "gba:", 4) == 0 ? "内存不足以载入该文件，请复制到 DS 卡后重新选择" : "读取文件失败";
             return nullptr;
         }
         u8 header[512], mainHeader[512];
@@ -116,7 +116,7 @@ namespace
         if (!readOk)
         {
             delete image;
-            error = "读取文件出错";
+            error = "读取文件失败";
             return nullptr;
         }
         GbaFwHeader boot = gbaFw_parseHeader(header);
@@ -444,7 +444,7 @@ namespace GbaTools
             if (!ok || result.error)
             {
                 GbaVolume::Unmount();
-                if (!job.Confirm("存档备份出错", "是否仍然启动？", "仍然启动", "取消"))
+                if (!job.Confirm("存档备份失败", "是否仍然启动？", "仍然启动", "取消"))
                     return;
             }
         }
