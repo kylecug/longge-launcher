@@ -248,7 +248,7 @@ namespace
             || flash.size < GBA_FW_RESCUE_OFFSET + newMain.size)
             refuse = "无法确认该闪存的规格，不予写入";
         else if (!result.boot.superFw || !result.boot.rescueVersion)
-            refuse = "卡里还无恢复程序：请先在卡上自行升级一次（v0.59 及以后）";
+            refuse = "存储卡中尚无恢复程序，请先在卡上自行升级一次（v0.59 及以后）";
         if (refuse)
         {
             delete image;
