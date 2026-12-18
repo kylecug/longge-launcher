@@ -45,6 +45,7 @@ private:
         u8 theme = 1;      // the firmware's eight page colours (night), then the interface's
         u8 autoTurn = 0;   // off, 5, 10, 20, 30 seconds a page
         u8 full = 0;       // full screen: no footer
+        u8 hz75 = 1;       // the screens at 75 Hz
     };
 
     enum class MenuKind { None, Root, Chapters, Bookmarks };
@@ -65,6 +66,7 @@ private:
 
     // drawing
     void ApplyTheme();
+    void ApplyRefresh();
     void RenderFooter(const vgfx::Canvas8& canvas, u32 offset, bool first);
     // turned right or upside down, the touch screen comes first
     ViewerScreen& FirstScreen() { return _settings.rotation >= 2 ? _bottom : _top; }

@@ -14,6 +14,8 @@
 #include "TextReader.h"
 #include "ImageViewer.h"
 #include "ViewerProcess.h"
+#include "gui/FrameRate.h"
+#include <libtwl/gfx/gfxStatus.h>
 
 char ViewerProcess::sPath[256];
 
@@ -60,6 +62,20 @@ void ViewerProcess::Fade(bool in)
     }
 }
 
+/// The vblank and vcount irqs of the 75 Hz mode (gui/FrameRate.h), for a screen that draws in 2D only. The reader turns it
+/// on and off with its menu (FrameRate::SetLevel); at level 0 these do nothing but count the frames.
+static void viewerVBlankIrq(u32)
+{
+    rtos_ackIrqMask(RTOS_IRQ_VCOUNT);
+    FrameRate::VBlankIrq();
+    VBlank::NotifyIrq();
+}
+
+static void viewerVCountIrq(u32)
+{
+    FrameRate::VCountIrq();
+}
+
 void ViewerProcess::Run()
 {
     REG_MASTER_BRIGHT = 0x4010;
@@ -67,6 +83,12 @@ void ViewerProcess::Run()
     rtos_disableIrqMask(RTOS_IRQ_VCOUNT);
     rtos_setIrqFunc(RTOS_IRQ_VCOUNT, nullptr);
     InitVram();
+    // the reader runs at the refresh rate its menu says (75 Hz by default)
+    FrameRate::SetFrameUses3D(false);
+    rtos_setIrqFunc(RTOS_IRQ_VCOUNT, viewerVCountIrq);
+    rtos_ackIrqMask(RTOS_IRQ_VCOUNT);
+    rtos_enableIrqMask(RTOS_IRQ_VCOUNT);
+    rtos_setIrqFunc(RTOS_IRQ_VBLANK, viewerVBlankIrq);
     vgfx::TextFont::Init();
 
     auto top = std::make_unique<ViewerScreen>();
@@ -108,6 +130,14 @@ void ViewerProcess::Run()
         Fade(false);
         if (text) reader->Close(); else viewer->Close();
     }
+
+    // back to 60 Hz before anything else runs: the browser starts its own mode, and a game would meet the shortened frames
+    FrameRate::SetLevel(0);
+    for (int i = 0; i < 4; i++)
+        VBlank::Wait();
+    gfx_setVCountMatchIrqEnabled(false);
+    rtos_disableIrqMask(RTOS_IRQ_VCOUNT);
+    rtos_setIrqFunc(RTOS_IRQ_VCOUNT, nullptr);
 
     // leave the hardware as the browser expects it: its textures go in VRAM A and its
     // backgrounds assume plain text layers, so no bitmap or turned layer may remain

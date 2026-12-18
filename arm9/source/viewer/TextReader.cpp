@@ -9,6 +9,7 @@
 #include "fat/ff.h"
 #include "TextReader.h"
 #include "classicUi/ClassicColors.h"
+#include "gui/FrameRate.h"
 #include "probe/DebugProbe.h"
 
 using namespace vgfx;
@@ -49,6 +50,17 @@ static Colors ReaderTheme(int index)
 }
 
 static const int kAutoSeconds[] = { 0, 5, 10, 20, 30 };
+// SELECT turns the text as SuperFW does: 0, 90, 180, 270 degrees clockwise. The rotation values are how the console is
+// held (ViewerScreen::Rotation): none, left (the text 90), upside down (180), right (270).
+static const int kRotationOrder[4] = { 0, 1, 3, 2 };
+static int rotationStep(int rotation, int delta)
+{
+    int q = 0;
+    for (int i = 0; i < 4; i++)
+        if (kRotationOrder[i] == rotation)
+            q = i;
+    return kRotationOrder[(q + delta + 4) & 3];
+}
 static const int kLineSpace[] = { -1, 0, 2, 4 };    // the firmware's spacings, added to the font
 
 #define T(zh, en) (_zh ? (zh) : (en))
@@ -136,6 +148,7 @@ void TextReader::LoadSettings()
     if (iniValue(buf, "theme", v) && v >= 0 && v < READER_THEMES) _settings.theme = v;
     if (iniValue(buf, "full", v) && v >= 0 && v <= 1) _settings.full = v;
     if (iniValue(buf, "auto", v) && v >= 0 && v <= 4) _settings.autoTurn = v;
+    if (iniValue(buf, "hz75", v) && v >= 0 && v <= 1) _settings.hz75 = v;
 }
 
 void TextReader::SaveSettings()
@@ -145,8 +158,8 @@ void TextReader::SaveSettings()
     if (file.Open("/_pico/reader/reader.ini", FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
         return;
     static char buf[128];
-    int n = snprintf(buf, sizeof(buf), "rotation=%d\nspacing=%d\ntheme=%d\nauto=%d\nfull=%d\n",
-        _settings.rotation, _settings.spacing, _settings.theme, _settings.autoTurn, _settings.full);
+    int n = snprintf(buf, sizeof(buf), "rotation=%d\nspacing=%d\ntheme=%d\nauto=%d\nfull=%d\nhz75=%d\n",
+        _settings.rotation, _settings.spacing, _settings.theme, _settings.autoTurn, _settings.full, _settings.hz75);
     u32 written;
     file.Write(buf, n, written);
     file.Close();
@@ -217,6 +230,7 @@ bool TextReader::Open(const char* path)
     ApplyEncoding();
 
     ApplyTheme();
+    ApplyRefresh();
     _top.SetRotation((ViewerScreen::Rotation)_settings.rotation);
     _bottom.SetRotation((ViewerScreen::Rotation)_settings.rotation);
     _input.SetRotation(_settings.rotation);
@@ -236,6 +250,12 @@ void TextReader::ApplyEncoding()
     TextEncoding e = _encodingChoice == 0 ? _detected : kChoices[_encodingChoice];
     _renderSource.SetEncoding(e);
     _indexSource.SetEncoding(e);
+}
+
+void TextReader::ApplyRefresh()
+{
+    FrameRate::SetFrameUses3D(false);   // no 3D here: all the frame's lines but the blank ones are free for 75 Hz
+    FrameRate::SetLevel(_settings.hz75 ? 4 : 0);
 }
 
 void TextReader::ApplyTheme()
@@ -882,7 +902,7 @@ void TextReader::SmoothFrame()
     if (d == 0 && autoSeconds > 0 && _menuKind == MenuKind::None)
     {
         // a page's height over the seconds it is given, a fraction of a row a frame
-        int rate = _lines * lh256 / (autoSeconds * 60);
+        int rate = _lines * lh256 / (int)FrameRate::Frames(autoSeconds * 60);
         _posFx += rate < 1 ? 1 : rate;
         _targetFx = _posFx;
         _dirtyPosition = true;
@@ -890,11 +910,15 @@ void TextReader::SmoothFrame()
     }
     else if (d != 0)
     {
-        int step = d / 4;
-        if (step > 0 && step < 96) step = d < 96 ? d : 96;
-        if (step < 0 && step > -96) step = d > -96 ? d : -96;
-        if (step > 12 * 256) step = 12 * 256;
-        if (step < -12 * 256) step = -12 * 256;
+        // the glide takes the same time at 75 Hz as at 60: its per-frame steps shrink with the frame
+        const int divide = (int)FrameRate::Frames(4);
+        const int minStep = FrameRate::PerFrame(96) > 0 ? FrameRate::PerFrame(96) : 1;
+        const int maxStep = FrameRate::PerFrame(12 * 256);
+        int step = d / divide;
+        if (step > 0 && step < minStep) step = d < minStep ? d : minStep;
+        if (step < 0 && step > -minStep) step = d > -minStep ? d : -minStep;
+        if (step > maxStep) step = maxStep;
+        if (step < -maxStep) step = -maxStep;
         _posFx += step;
     }
     // lines that came into view
@@ -1080,8 +1104,8 @@ void TextReader::RootRow(void* ctx, int index, char* label, u32 labelSize, char*
     bool zh = r->_zh;
     static const char* const kAutoZh[] = { "关", "5 秒", "10 秒", "20 秒", "30 秒" };
     static const char* const kAutoEn[] = { "Off", "5 s", "10 s", "20 s", "30 s" };
-    static const char* const kRotZh[] = { "正常", "向左转", "向右转", "倒置" };
-    static const char* const kRotEn[] = { "Upright", "Left", "Right", "Upside down" };
+    static const char* const kRotZh[] = { "0°", "90°", "270°", "180°" };   // by the value: none, left, right, upside down
+    static const char* const kRotEn[] = { "0°", "90°", "270°", "180°" };
     static const char* const kSpaceZh[] = { "紧凑", "标准", "宽松", "很宽" };
     static const char* const kSpaceEn[] = { "Compact", "Normal", "Loose", "Wide" };
     static const char* const kThemeZh[] = { "日间", "夜间", "羊皮纸", "书页", "护眼", "无背光屏", "终端", "樱花", "跟随界面" };
@@ -1138,9 +1162,13 @@ void TextReader::RootRow(void* ctx, int index, char* label, u32 labelSize, char*
             StringUtil::Copy(value, r->_settings.full ? (zh ? "开" : "On") : (zh ? "关" : "Off"), valueSize);
             break;
         case 9:
-            StringUtil::Copy(label, zh ? "另存为 UTF-8" : "Save as UTF-8", labelSize);
+            StringUtil::Copy(label, zh ? "刷新率" : "Refresh rate", labelSize);
+            StringUtil::Copy(value, r->_settings.hz75 ? "75 Hz" : "60 Hz", valueSize);
             break;
         case 10:
+            StringUtil::Copy(label, zh ? "另存为 UTF-8" : "Save as UTF-8", labelSize);
+            break;
+        case 11:
             StringUtil::Copy(label, zh ? "关闭阅读" : "Close", labelSize);
             break;
     }
@@ -1199,7 +1227,7 @@ void TextReader::OpenMenu(MenuKind kind)
         {
             u32 size = _renderSource.Size() ? _renderSource.Size() : 1;
             _gotoPercent = (int)((u64)CurrentOffset() * 100 / size);
-            _menu.Open(T("阅读菜单", "Reader"), T("B 返回", "B back"), 11, RootRow, this, _menu.IsOpen() ? _menu.GetSelected() : 0);
+            _menu.Open(T("阅读菜单", "Reader"), T("B 返回", "B back"), 12, RootRow, this, _menu.IsOpen() ? _menu.GetSelected() : 0);
             break;
         }
         case MenuKind::Chapters:
@@ -1230,7 +1258,7 @@ void TextReader::CloseMenu()
 void TextReader::Toast(const char* text)
 {
     StringUtil::Copy(_toastText, text, sizeof(_toastText));
-    _toastFrames = 120;
+    _toastFrames = (int)FrameRate::Frames(120);
     Canvas8 c = _bottom.Menu();
     c.Fill(kClear);
     int tw = TextFont::MeasureUtf8(_toastText);
@@ -1283,7 +1311,7 @@ void TextReader::ActivateRoot(int row, int delta)
             _menuKind = MenuKind::None;
             _menu.Close();
             _menuAnim = 0;
-            Rotate(_settings.rotation + (delta < 0 ? 3 : 1));
+            Rotate(rotationStep(_settings.rotation, delta < 0 ? -1 : 1));
             break;
         case 5:
             _settings.spacing = (_settings.spacing + (delta < 0 ? 3 : 1)) % 4;
@@ -1317,6 +1345,12 @@ void TextReader::ActivateRoot(int row, int delta)
             Relayout();
             break;
         case 9:
+            // the screens run at 75 Hz (a frame of 210 lines instead of 263), the reader draws in 2D only
+            _settings.hz75 = !_settings.hz75;
+            ApplyRefresh();
+            SaveSettings();
+            break;
+        case 10:
             if (delta == 0)
             {
                 _menuKind = MenuKind::None;
@@ -1325,7 +1359,7 @@ void TextReader::ActivateRoot(int row, int delta)
                 SaveAsUtf8();
             }
             break;
-        case 10:
+        case 11:
             if (delta == 0)
                 _exit = true;
             break;
@@ -1527,7 +1561,7 @@ bool TextReader::Update()
         {
             // as in the firmware: SELECT turns the text, a quarter at a time
             KeySounds::Play(KeySounds::Sound::Select);
-            Rotate(_settings.rotation + 1);
+            Rotate(rotationStep(_settings.rotation, 1));
         }
         else if (down & (ViewerInput::Y | ViewerInput::X | ViewerInput::Start))
             OpenMenu(MenuKind::Root);
@@ -1578,7 +1612,7 @@ bool TextReader::Update()
     debugProbe_flush();
 
     // save the place once the reader has stayed on a page for a while
-    if (_dirtyPosition && ++_idleFrames > 300)
+    if (_dirtyPosition && ++_idleFrames > (int)FrameRate::Frames(300))
         SaveBook();
 
     if (_toastFrames > 0)
@@ -1598,7 +1632,7 @@ bool TextReader::Update()
                 _menuClosing = false;
             }
         }
-        else if (_menuAnim < 10)
+        else if (_menuAnim < (int)FrameRate::Frames(10))
             _menuAnim++;
         if (_menu.IsOpen() && _menu.IsDirty())
         {
@@ -1621,7 +1655,8 @@ void TextReader::Apply()
     if (menu)
     {
         int sheet = _menu.SheetHeight(_bottom.Height());
-        int t = _menuAnim * 256 / 10;
+        int t = _menuAnim * 256 / (int)FrameRate::Frames(10);
+        if (t > 256) t = 256;
         int inv = 256 - t;
         int e = 256 - (inv * inv / 256) * inv / 256;
         menuShift = -sheet * (256 - e) / 256;
