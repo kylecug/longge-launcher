@@ -1,7 +1,7 @@
 #pragma once
 
 /// @brief A short record of the launches, for finding out where a slow start spends its time: one
-///        line each, newest last, in /_pico/launches.log. The file never grows past 4 KiB: when a
+///        line each, newest last, in /_pico/launches.txt, plain UTF-8 text that the launcher's own reader opens. The file never grows past 4 KiB: when a
 ///        line would not fit, the oldest lines are dropped (down to about 2.5 KiB, so the file is
 ///        rewritten once in a score of launches, not at every one).
 ///

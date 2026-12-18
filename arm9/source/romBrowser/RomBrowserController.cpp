@@ -1836,7 +1836,7 @@ void RomBrowserController::BeginLaunch()
         u32 t2 = VBlank::GetFrames();
         LoadCheats();
         u32 t3 = VBlank::GetFrames();
-        // one line per launch in /_pico/launches.log (bounded, see LaunchLog.h): the game, then the steps in frames
+        // one line per launch in /_pico/launches.txt (bounded, see LaunchLog.h): the game, then the steps in frames
         char name[48];
         StringUtil::Copy(name, _triggerFileInfo.GetFileName(), sizeof(name));
         // the copy may end inside a UTF-8 character: drop the part of it

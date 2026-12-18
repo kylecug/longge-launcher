@@ -8,7 +8,7 @@ namespace
     constexpr u32 kMaxSize = 4096;
     constexpr u32 kKeepSize = 2560;
     constexpr u32 kMaxLine = 150;
-    constexpr const char* kPath = "/_pico/launches.log";
+    constexpr const char* kPath = "/_pico/launches.txt";
 
     // main RAM: the card driver on the ARM7 cannot reach the stack of a thread
     alignas(32) char sBuffer[kKeepSize + kMaxLine + 2];
